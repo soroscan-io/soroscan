@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -301,5 +303,117 @@ func TestGoldenLedger64146320(t *testing.T) {
 	want := `["GC6ZEX4LRNXAZZ75X3II7HTMOTCE2LOXXQLG7CULAWN6RI3NTMBPINN2",[179395,179396,179397,179398,179399]]`
 	if compact.String() != want {
 		t.Errorf("ArgsJSON = %s, want %s", compact.String(), want)
+	}
+}
+
+func TestExtractAcrossProtocol30(t *testing.T) {
+	// the archive objects the lake package pins by sha256; close times, tx
+	// counts and the sampled fees match Horizon for the same ledgers
+	server := httptest.NewServer(http.FileServer(http.Dir("../lake/testdata")))
+	defer server.Close()
+	client := lake.NewClient(server.URL, server.Client())
+
+	tests := []struct {
+		sequence    uint32
+		closedAt    string
+		txCount     int
+		invocations int
+		sample      string
+		contractID  string
+		function    string
+		feeCharged  int64
+	}{
+		{65633432, "2026-11-23T17:00:06Z", 594, 35, "8e0180f7bd35f855efb85237df6320ce8473a9bf744e98427492ba3d3a376ed2", "CA6XIZJXNW7ZTWGSA6VYQDTEUW3ZDAEPMA7YSONIQJZ4CWDIBZ5A2ZRF", "sm", 61261},
+		{65633433, "2026-11-23T17:00:11Z", 414, 85, "886ab8a1c1d2b576c7bc38cdaf0aab847107c465dd942ea52b4c6aba2b3732c5", "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3", "harvest", 17208},
+		{65633434, "2026-11-23T17:00:16Z", 520, 64, "05966a2b0a4dc818ba0419bd5e0e970871b756bd64d973d3d42793b2ac53e59b", "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3", "harvest", 17208},
+	}
+	for _, tt := range tests {
+		t.Run(strconv.FormatUint(uint64(tt.sequence), 10), func(t *testing.T) {
+			meta, err := client.FetchLedger(context.Background(), tt.sequence)
+			if err != nil {
+				t.Fatalf("FetchLedger(%d): %v", tt.sequence, err)
+			}
+			result, err := Extract(meta)
+			if err != nil {
+				t.Fatalf("Extract: %v", err)
+			}
+			if result.Sequence != tt.sequence {
+				t.Errorf("Sequence = %d, want %d", result.Sequence, tt.sequence)
+			}
+			if got := result.ClosedAt.Format(time.RFC3339); got != tt.closedAt {
+				t.Errorf("ClosedAt = %s, want %s", got, tt.closedAt)
+			}
+			if result.TxCount != tt.txCount {
+				t.Errorf("TxCount = %d, want %d", result.TxCount, tt.txCount)
+			}
+			if len(result.Invocations) != tt.invocations {
+				t.Errorf("Invocations = %d, want %d", len(result.Invocations), tt.invocations)
+			}
+
+			var inv *Invocation
+			for i := range result.Invocations {
+				if hex.EncodeToString(result.Invocations[i].TxHash[:]) == tt.sample {
+					inv = &result.Invocations[i]
+					break
+				}
+			}
+			if inv == nil {
+				t.Fatalf("no invocation with tx hash %s", tt.sample)
+			}
+			if inv.ContractID != tt.contractID || inv.Function != tt.function || inv.FeeCharged != tt.feeCharged {
+				t.Errorf("invocation = %s %s fee %d, want %s %s fee %d", inv.ContractID, inv.Function, inv.FeeCharged, tt.contractID, tt.function, tt.feeCharged)
+			}
+			if !json.Valid(inv.ArgsJSON) {
+				t.Errorf("ArgsJSON is not valid JSON: %s", inv.ArgsJSON)
+			}
+		})
+	}
+}
+
+func TestExtractMuxedContractArgument(t *testing.T) {
+	// constructed meta: none of the archived fixtures passes a muxed
+	// contract to a call, so the address is the SEP-23 test vector whose
+	// mux id sets the top bit of the u64
+	const muxedContract = "WA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAACWJY"
+	decoded, err := strkey.DecodeMuxedContract(muxedContract)
+	if err != nil {
+		t.Fatalf("decode %s: %v", muxedContract, err)
+	}
+	address := xdr.ScAddress{
+		Type: xdr.ScAddressTypeScAddressTypeMuxedContract,
+		MuxedContract: &xdr.MuxedContract{
+			Id:         xdr.Uint64(decoded.ID()),
+			ContractId: xdr.ContractId(decoded.Contract()),
+		},
+	}
+	argument := xdr.ScVal{Type: xdr.ScValTypeScvAddress, Address: &address}
+
+	var contractID [32]byte
+	contractID[31] = 9
+	built := xdr.TransactionMeta{V: 4, V4: &xdr.TransactionMetaV4{
+		SorobanMeta:      &xdr.SorobanTransactionMetaV2{},
+		DiagnosticEvents: []xdr.DiagnosticEvent{fnCallEvent(contractID, "transfer", vecVal(argument, u32Val(1)))},
+	}}
+	raw, err := built.MarshalBinary()
+	if err != nil {
+		t.Fatalf("marshal tx meta: %v", err)
+	}
+	var applyMeta xdr.TransactionMeta
+	if err := applyMeta.UnmarshalBinary(raw); err != nil { // the archive hands extract decoded bytes, not built structs
+		t.Fatalf("unmarshal tx meta: %v", err)
+	}
+
+	meta := xdr.LedgerCloseMeta{V: 2, V2: &xdr.LedgerCloseMetaV2{
+		TxProcessing: []xdr.TransactionResultMetaV1{{TxApplyProcessing: applyMeta}},
+	}}
+	result, err := Extract(&meta)
+	if err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	if len(result.Invocations) != 1 {
+		t.Fatalf("Invocations = %d, want 1", len(result.Invocations))
+	}
+	if got, want := string(result.Invocations[0].ArgsJSON), `["`+muxedContract+`",1]`; got != want {
+		t.Errorf("ArgsJSON = %s, want %s", got, want)
 	}
 }
