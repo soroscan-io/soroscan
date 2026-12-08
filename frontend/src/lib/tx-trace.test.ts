@@ -20,16 +20,21 @@ import {
   LedgerKeyContractData,
   Memo,
   MuxedAccount,
+  MuxedContract,
   Operation,
   OperationBody,
   OperationMeta,
   Preconditions,
+  PublicKey,
   ScAddress,
   ScVal,
+  SorobanAddressCredentials,
+  SorobanAddressCredentialsWithDelegates,
   SorobanAuthorizationEntry,
   SorobanAuthorizedFunction,
   SorobanAuthorizedInvocation,
   SorobanCredentials,
+  SorobanDelegateSignature,
   SorobanTransactionMeta,
   SorobanTransactionMetaExt,
   SorobanTransactionMetaExtV1,
@@ -41,6 +46,7 @@ import {
   TransactionV1Envelope,
   TtlEntry,
 } from "@stellar/stellar-sdk/xdr";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { countTraceCalls, decodeTrace } from "./tx-trace";
 
 const C1 = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -467,4 +473,107 @@ test("a frame's events and sub-calls keep the order they happened in", async () 
     .map((child) => child.name);
 
   expect(order).toEqual(["before", "mint", "after"]);
+});
+
+test("an envelope authorized with address v2 credentials yields its auth tree", async () => {
+  const { envelope } = await import("./ledger-lake-protocol30.fixture");
+  const trace = await decodeTrace(undefined, envelope);
+  expect(trace?.source).toBe("auth");
+  expect(trace?.calls).toHaveLength(1);
+  const root = trace!.calls[0];
+  expect(root.contract).toBe(
+    "CBUKYTAUPRPWZ76AENDIGCAYF2FUFKV37YZEPYJSYICMBPBPJBPKKZCR",
+  );
+  expect(root.fn).toBe("withdraw");
+  expect(root.args).toEqual([
+    {
+      kind: "address",
+      type: "address",
+      address: "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+    },
+    {
+      kind: "address",
+      type: "address",
+      address: "GDKHEHNM7M5EHIKKCAG7SZZGX6POTB6REAN4DDT7J3PASJMXMQASEZMI",
+    },
+    { kind: "text", type: "i128", text: "922300000" },
+  ]);
+});
+
+test("the archived meta of a protocol 30 call yields the executed tree", async () => {
+  const { envelope, meta } = await import("./ledger-lake-protocol30.fixture");
+  const trace = await decodeTrace(meta, envelope);
+  expect(trace?.source).toBe("diagnostics");
+  const root = trace!.calls[0];
+  expect(root.fn).toBe("withdraw");
+  expect(root.result).toEqual({
+    kind: "text",
+    type: "i128",
+    text: "803903659",
+  });
+  expect(root.calls.map((call) => call.fn)).toEqual(["submit", "get_reserve"]);
+  expect(root.calls[0].calls.map((call) => call.fn)).toEqual(["transfer"]);
+  expect(countTraceCalls(trace!.calls)).toBe(4);
+});
+
+test("delegate credentials around a muxed contract argument still yield the auth tree", async () => {
+  // constructed: a delegated authorization whose sub-call pays the SEP-23
+  // muxed contract test vector
+  const muxed =
+    "WA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAACWJY";
+  const payee = ScAddress.scAddressTypeMuxedContract(
+    new MuxedContract({
+      id: 1n << 63n,
+      contractId: new ContractId(
+        StrKey.decodeContract(
+          "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUWDA",
+        ),
+      ),
+    }),
+  );
+  const transfer = new SorobanAuthorizedInvocation({
+    function: SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new InvokeContractArgs({
+        contractAddress: ScAddress.scAddressTypeContract(
+          new ContractId(C1_BYTES),
+        ),
+        functionName: ascii("transfer"),
+        args: [ScVal.scvAddress(payee)],
+      }),
+    ),
+    subInvocations: [],
+  });
+  const credentials = SorobanCredentials.sorobanCredentialsAddressWithDelegates(
+    new SorobanAddressCredentialsWithDelegates({
+      addressCredentials: new SorobanAddressCredentials({
+        address: ScAddress.scAddressTypeContract(new ContractId(C1_BYTES)),
+        nonce: 1n,
+        signatureExpirationLedger: 100,
+        signature: ScVal.scvVoid(),
+      }),
+      delegates: [
+        new SorobanDelegateSignature({
+          address: ScAddress.scAddressTypeAccount(
+            PublicKey.publicKeyTypeEd25519(new Uint8Array(32).fill(7)),
+          ),
+          signature: ScVal.scvVoid(),
+          nestedDelegates: [],
+        }),
+      ],
+    }),
+  );
+  const envelope = envelopeOf([
+    new SorobanAuthorizationEntry({
+      credentials,
+      rootInvocation: invocation("harvest", [transfer]),
+    }),
+  ]);
+
+  const trace = await decodeTrace(undefined, envelope);
+  expect(trace?.source).toBe("auth");
+  const call = trace!.calls[0].calls[0];
+  expect(call.fn).toBe("transfer");
+  expect(call.args).toEqual([
+    { kind: "address", type: "address", address: muxed },
+  ]);
 });

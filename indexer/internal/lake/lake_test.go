@@ -3,9 +3,14 @@ package lake
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
@@ -80,5 +85,59 @@ func TestFetchLedger(t *testing.T) {
 	_, err = client.FetchLedger(context.Background(), sequence+1)
 	if !errors.Is(err, ErrNotYetPublished) {
 		t.Errorf("FetchLedger(%d) error = %v, want ErrNotYetPublished", sequence+1, err)
+	}
+}
+
+// unmodified pubnet objects from the public archive, kept under their
+// archive keys: 65633432 applies the protocol 30 upgrade, so 65633433 is
+// the first header with the millisecond close value
+var archiveLedgers = []struct {
+	sequence   uint32
+	sha256     string
+	ledgerHash string
+	closeValue xdr.StellarValueType
+}{
+	{65633432, "7eb3662b9b8188759367aa57b547f07e2aabaefc73ad89bd47cd2d46cddff205", "1800a6fe13f744ef688a55ad1b9fa71022ad5e4ec7e97d8b9b84c98b8c6a8eb4", xdr.StellarValueTypeStellarValueSigned},
+	{65633433, "db55a36ee7e50980b602107f8b8878ae9b7feabca50363a40f8bff187126319b", "624bd68b972b79ec0c7d5ad18e6c6c7133b35f9bbb94eefb271292834c42db07", xdr.StellarValueTypeStellarValueSignedMs},
+	{65633434, "d679a11cb8df399c8bd43bc7c6d5e32fa1e136c5e8cd526f0ddb09c1aa7d2d86", "ce5f6f645fc9b5473308a7e26ecec3ed443016f1e361c2303aacc3b57cbf06c3", xdr.StellarValueTypeStellarValueSignedMs},
+}
+
+func TestFetchLedgerAcrossProtocol30(t *testing.T) {
+	server := httptest.NewServer(http.FileServer(http.Dir("testdata")))
+	defer server.Close()
+	client := NewClient(server.URL, server.Client())
+
+	for _, tt := range archiveLedgers {
+		t.Run(strconv.FormatUint(uint64(tt.sequence), 10), func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("testdata", ObjectKey(tt.sequence)))
+			if err != nil {
+				t.Fatalf("read fixture: %v", err)
+			}
+			if sum := sha256.Sum256(raw); hex.EncodeToString(sum[:]) != tt.sha256 {
+				t.Fatalf("fixture sha256 = %x, want %s", sum, tt.sha256)
+			}
+
+			meta, err := client.FetchLedger(context.Background(), tt.sequence)
+			if err != nil {
+				t.Fatalf("FetchLedger(%d): %v", tt.sequence, err)
+			}
+			v2, ok := meta.GetV2()
+			if !ok {
+				t.Fatalf("close meta version = %d, want 2", meta.V)
+			}
+			entry := v2.LedgerHeader
+			if got := uint32(entry.Header.LedgerSeq); got != tt.sequence {
+				t.Errorf("ledger sequence = %d, want %d", got, tt.sequence)
+			}
+			if got := hex.EncodeToString(entry.Hash[:]); got != tt.ledgerHash {
+				t.Errorf("ledger hash = %s, want %s", got, tt.ledgerHash)
+			}
+			if got := entry.Header.LedgerVersion; got != 30 {
+				t.Errorf("protocol = %d, want 30", got)
+			}
+			if got := entry.Header.ScpValue.Ext.V; got != tt.closeValue {
+				t.Errorf("close value type = %s, want %s", got, tt.closeValue)
+			}
+		})
 	}
 }

@@ -66,6 +66,17 @@ test("the meta of the asked-for transaction is picked out of the ledger", async 
   await expect(fetchArchivedMeta("mainnet", 100, hash)).resolves.toBe(meta);
 });
 
+test("a ledger closed under protocol 30 still gives up its meta", async () => {
+  const { batch, hash, ledger, meta } =
+    await import("./ledger-lake-protocol30.fixture");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(batch.slice().buffer)),
+  );
+
+  await expect(fetchArchivedMeta("mainnet", ledger, hash)).resolves.toBe(meta);
+});
+
 test("a ledger without the transaction it was asked for resolves to nothing", async () => {
   const { batch } = await import("./ledger-lake.fixture");
   vi.stubGlobal(

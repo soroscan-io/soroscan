@@ -179,6 +179,14 @@ function readAddress(reader: Reader): ScDisplay {
     }
     case 4:
       return addressOf(StrKey.encodeLiquidityPool(reader.fixed(32)));
+    case 5: {
+      const id = reader.fixed(8);
+      const contract = reader.fixed(32);
+      const payload = new Uint8Array(40);
+      payload.set(contract, 0);
+      payload.set(id, 32); // the W strkey, like M, wants the mux id last
+      return addressOf(StrKey.encodeMuxedContract(payload));
+    }
     default:
       throw new RangeError("unknown address kind");
   }
@@ -325,8 +333,9 @@ export function decodeScVal(base64: string): ScDisplay | undefined {
 }
 
 /**
- * Decodes a base64 SCV_ADDRESS ScVal to its strkey, covering all five
- * CAP-67 address kinds (G, C, M, B, L). Anything else returns undefined.
+ * Decodes a base64 SCV_ADDRESS ScVal to its strkey, covering the five
+ * CAP-67 address kinds (G, C, M, B, L) and the CAP-84 muxed contract (W).
+ * Anything else returns undefined.
  */
 export function decodeScAddress(base64: string): string | undefined {
   const value = decodeScVal(base64);

@@ -799,6 +799,113 @@ test("an old transaction gets its trace from the public ledger archive", async (
   expect(columns.stem).toBe(columns.icon);
 });
 
+test("a protocol 30 transaction authorized with address v2 credentials traces from the archive", async ({
+  page,
+}) => {
+  // a real mainnet call from a ledger closed under protocol 30; RPC no
+  // longer has it, so the meta comes out of the archive
+  const { batch, envelope, hash, ledger } =
+    await import("../src/lib/ledger-lake-protocol30.fixture");
+  const operation = {
+    id: "282958119112814593",
+    paging_token: "282958119112814593",
+    transaction_hash: hash,
+    type: "invoke_host_function",
+    source_account: "GDIOCL3XM7K7F7PFD3XFFX4TYXU6A57ZX4X4KL7PKGOT62XTY36TDGQZ",
+    address: "",
+    function: "HostFunctionTypeHostFunctionTypeInvokeContract",
+    parameters: [
+      {
+        type: "Address",
+        value: "AAAAEgAAAAForEwUfF9s/8AjRoMIGC6LQqq7/jJH4TLCBMC8L0hepQ==",
+      },
+      { type: "Sym", value: "AAAADwAAAAh3aXRoZHJhdw==" },
+      {
+        type: "Address",
+        value: "AAAAEgAAAAGt785ZruUpaPdgYdSUwlJbdWWfpClqZfSZ7ynlZHfklg==",
+      },
+      {
+        type: "Address",
+        value: "AAAAEgAAAAAAAAAA1HIdrPs6Q6FKEA35Zya/numH0SAbwY5/Tt4JJZdkASI=",
+      },
+      { type: "I128", value: "AAAACgAAAAAAAAAAAAAAADb5LmA=" },
+    ],
+  };
+
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const url = route.request().url();
+      if (url.includes(`${hash}/operations`)) {
+        return route.fulfill({ json: { _embedded: { records: [operation] } } });
+      }
+      if (url.includes(hash)) {
+        return route.fulfill({
+          json: {
+            ...detail(hash, true),
+            ledger,
+            operation_count: 1,
+            envelope_xdr: envelope,
+          },
+        });
+      }
+      return horizonHandler(route);
+    });
+  }
+  await page.route(LEDGER_ARCHIVE, (route) =>
+    route.fulfill({
+      body: Buffer.from(batch),
+      contentType: "application/octet-stream",
+    }),
+  );
+
+  await page.goto(`/tx/${hash}?tab=trace`);
+
+  const tree = page.getByRole("tabpanel").getByRole("table").first();
+  await expect(tree).toContainText("withdraw(");
+  await expect(tree).toContainText("submit(");
+  await expect(tree).toContainText("get_reserve(");
+  await expect(page.getByRole("tabpanel")).not.toContainText(
+    "signed authorization data",
+  );
+
+  await page.getByRole("tab", { name: "XDR" }).click();
+  await page.getByRole("tab", { name: "Decoded" }).click();
+  await expect(
+    page.getByText("address_v2", { exact: false }).first(),
+  ).toBeVisible();
+});
+
+test("a muxed contract argument shows its W address", async ({ page }) => {
+  // constructed: the SEP-23 muxed contract test vector as a call argument
+  const muxedContractScVal =
+    "AAAAEgAAAAWAAAAAAAAAAD8MNL+TrQ2ZcdBMzJD3BVEcg4qtlzSkovsNegP8f+ia";
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      if (route.request().url().includes(`${SOROBAN_HASH}/operations`)) {
+        const body = sorobanOperations();
+        body._embedded.records[0].parameters = [
+          { type: "Address", value: CONTRACT_SCVAL },
+          { type: "Sym", value: TRANSFER_SCVAL },
+          { type: "Address", value: muxedContractScVal },
+        ];
+        return route.fulfill({ json: body });
+      }
+      return horizonHandler(route);
+    });
+  }
+
+  await page.goto(`/tx/${SOROBAN_HASH}`);
+
+  const signature = page.locator("code").first();
+  await expect(signature).toContainText("transfer(");
+  await expect(signature.getByText("WA7Q...CWJY")).toBeVisible();
+  await expect(
+    signature.getByLabel(
+      "WA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAACWJY",
+    ),
+  ).toBeVisible();
+});
+
 test("a failed transaction says so", async ({ page }) => {
   await page.goto(`/tx/${FAILED_HASH}`);
 

@@ -4,8 +4,10 @@ import {
   bigIntTo256Parts,
   ClaimableBalanceId,
   ContractExecutable,
+  ContractId,
   Int128Parts,
   Int256Parts,
+  MuxedContract,
   MuxedEd25519Account,
   PoolId,
   ScAddress,
@@ -16,6 +18,7 @@ import {
   Uint128Parts,
   Uint256Parts,
 } from "@stellar/stellar-sdk/xdr";
+import { StrKey } from "@stellar/stellar-sdk/base";
 import { decodeScAddress, decodeScSymbol, decodeScVal } from "./scval";
 
 const C1 = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -78,6 +81,19 @@ test("decodes the cap-67 address kinds to their strkeys", () => {
   expect(decodeScAddress(b64(ScVal.scvAddress(claimable)))).toBe(B1);
   const pool = ScAddress.scAddressTypeLiquidityPool(new PoolId(SEVENS));
   expect(decodeScAddress(b64(ScVal.scvAddress(pool)))).toBe(L1);
+});
+
+test("decodes a cap-84 muxed contract address to its W strkey", () => {
+  // the SEP-23 test vector whose mux id sets the top bit of the u64
+  const contract = StrKey.decodeContract(
+    "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUWDA",
+  );
+  const muxed = ScAddress.scAddressTypeMuxedContract(
+    new MuxedContract({ id: 1n << 63n, contractId: new ContractId(contract) }),
+  );
+  expect(decodeScAddress(b64(ScVal.scvAddress(muxed)))).toBe(
+    "WA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAACWJY",
+  );
 });
 
 test("decodes every numeric type to a decimal string", () => {
