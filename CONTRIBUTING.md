@@ -11,7 +11,7 @@ Thanks for your interest. This document keeps contributions smooth for everyone.
 ## Issues
 
 - Use the issue forms (bug report or feature request).
-- For bugs, always include the entity involved (tx hash, account, contract ID) and the network (mainnet or testnet); explorer bugs are almost always data-shape bugs, and the exact entity is the reproduction.
+- For bugs, always include the entity involved (tx hash, account, contract ID) and the network (mainnet, testnet, or futurenet); explorer bugs are almost always data-shape bugs, and the exact entity is the reproduction.
 - Open an issue before starting any non-trivial PR so the approach can be agreed first.
 
 ## Pull requests
@@ -25,7 +25,7 @@ Thanks for your interest. This document keeps contributions smooth for everyone.
 
 ## Code style
 
-- Formatting and linting are CI-enforced; run the project format task before pushing.
+- Formatting and linting are CI-enforced; run the project format task before pushing. The [Development section](README.md#development) of the README lists the commands for the frontend and the indexer.
 - Comments explain why, never what. No TODO comments in committed code, no dead code.
 - All on-chain data is untrusted input: user-facing rendering must go through the shared untrusted-text components; never bypass them.
 - Keep u64/i128 chain values as strings; JavaScript numbers corrupt them.

@@ -14,6 +14,7 @@ body:
       options:
         - Mainnet
         - Testnet
+        - Futurenet
     validations:
       required: true
   - type: input

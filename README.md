@@ -10,7 +10,6 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 ## Features
 
 - **Human-readable transactions** - decoded contract invocations, typed arguments, and events instead of raw XDR
-- **Failed transaction diagnostics** - result codes mapped to the failing operation, explained in plain language
 - **First-class contract pages** - interface, metadata, storage, and every direct invocation across a contract's entire history, filterable by function and date
 - **Live network view** - streaming ledgers and transactions as they close
 - **Built-in AI assistant** - answers questions about on-chain data, grounded in the same live Horizon, RPC, and index data the explorer shows
