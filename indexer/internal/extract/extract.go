@@ -62,21 +62,25 @@ func Extract(meta *xdr.LedgerCloseMeta) (LedgerResult, error) {
 	case 1:
 		result.TxCount = len(meta.V1.TxProcessing)
 		for _, tx := range meta.V1.TxProcessing {
-			appendInvocation(&result, tx.Result, tx.TxApplyProcessing)
+			if err := appendInvocation(&result, tx.Result, tx.TxApplyProcessing); err != nil {
+				return LedgerResult{}, err
+			}
 		}
 	case 2:
 		result.TxCount = len(meta.V2.TxProcessing)
 		for _, tx := range meta.V2.TxProcessing {
-			appendInvocation(&result, tx.Result, tx.TxApplyProcessing)
+			if err := appendInvocation(&result, tx.Result, tx.TxApplyProcessing); err != nil {
+				return LedgerResult{}, err
+			}
 		}
 	}
 	return result, nil
 }
 
-func appendInvocation(result *LedgerResult, pair xdr.TransactionResultPair, applyMeta xdr.TransactionMeta) {
-	events, ok := diagnosticEvents(applyMeta)
-	if !ok {
-		return
+func appendInvocation(result *LedgerResult, pair xdr.TransactionResultPair, applyMeta xdr.TransactionMeta) error {
+	events, _, err := diagnosticEvents(applyMeta)
+	if err != nil {
+		return fmt.Errorf("transaction %x: %w", pair.TransactionHash, err)
 	}
 	for _, ev := range events {
 		contractID, function, args, ok := fnCall(ev)
@@ -92,24 +96,52 @@ func appendInvocation(result *LedgerResult, pair xdr.TransactionResultPair, appl
 			ArgsJSON:   encodeArgs(args),
 			FeeCharged: int64(pair.Result.FeeCharged),
 		})
-		return // later fn_call events are nested sub-invocations
+		return nil // later fn_call events are nested sub-invocations
 	}
+	return nil
 }
 
-func diagnosticEvents(meta xdr.TransactionMeta) ([]xdr.DiagnosticEvent, bool) {
+// OmitsDiagnostics reports whether a contract call carries no diagnostic
+// events. A server can run with them turned off, and its ledgers would then
+// look as if no contract had been called.
+func OmitsDiagnostics(meta *xdr.LedgerCloseMeta) (bool, error) {
+	for i := range meta.CountTransactions() {
+		events, hasSorobanMeta, err := diagnosticEvents(meta.TxApplyProcessing(i))
+		if err != nil {
+			return false, fmt.Errorf("transaction %d: %w", i, err)
+		}
+		if hasSorobanMeta && len(events) == 0 && invokesHostFunction(meta.TransactionResultPair(i).Result) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// extending or restoring storage uses contract resources too, but runs no
+// contract, so having no diagnostic events is normal there
+func invokesHostFunction(result xdr.TransactionResult) bool {
+	operations, ok := result.OperationResults()
+	return ok && len(operations) > 0 && operations[0].Tr != nil &&
+		operations[0].Tr.Type == xdr.OperationTypeInvokeHostFunction
+}
+
+func diagnosticEvents(meta xdr.TransactionMeta) (events []xdr.DiagnosticEvent, hasSorobanMeta bool, err error) {
 	switch meta.V {
+	case 0, 1, 2:
+		return nil, false, nil // these versions predate contracts
 	case 3:
 		if meta.V3.SorobanMeta == nil {
-			return nil, false
+			return nil, false, nil
 		}
-		return meta.V3.SorobanMeta.DiagnosticEvents, true
+		return meta.V3.SorobanMeta.DiagnosticEvents, true, nil
 	case 4:
 		if meta.V4.SorobanMeta == nil {
-			return nil, false
+			return nil, false, nil
 		}
-		return meta.V4.DiagnosticEvents, true // v4 moved diagnostics off SorobanMeta
+		return meta.V4.DiagnosticEvents, true, nil // v4 moved diagnostics off SorobanMeta
+	default:
+		return nil, false, fmt.Errorf("unsupported transaction meta version %d", meta.V)
 	}
-	return nil, false
 }
 
 func fnCall(ev xdr.DiagnosticEvent) (contractID, function string, args xdr.ScVal, ok bool) {

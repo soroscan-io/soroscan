@@ -1,5 +1,6 @@
 // Package lake reads ledger close meta from the public S3 ledger archive,
-// which publishes pubnet ledgers in the SEP-54 object layout.
+// which publishes pubnet ledgers in the SEP-54 object layout, and from
+// Stellar RPC servers.
 package lake
 
 import (
@@ -17,9 +18,9 @@ import (
 // DefaultBaseURL is the AWS public blockchain mirror of pubnet ledgers.
 const DefaultBaseURL = "https://aws-public-blockchain.s3.amazonaws.com/v1.1/stellar/ledgers/pubnet"
 
-// ErrNotYetPublished reports that the archive has no object for the
-// requested sequence, which is normal near the tip while uploads lag
-// ledger close.
+// ErrNotYetPublished reports that the source does not hold the requested
+// sequence, which is normal near the tip. An RPC server also returns it for
+// ledgers older than its range.
 var ErrNotYetPublished = errors.New("ledger not yet published to the archive")
 
 const partitionSize = 64000

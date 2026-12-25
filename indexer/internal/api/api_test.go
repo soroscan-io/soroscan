@@ -2,16 +2,20 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/soroscan-io/soroscan/indexer/internal/icons"
 	"github.com/soroscan-io/soroscan/indexer/internal/store"
 )
 
-type stubStore struct{}
+type stubStore struct {
+	fresh store.Freshness
+}
 
 func (stubStore) TransactionsByContract(context.Context, string, *store.Cursor, int, store.TransactionFilter) (store.Page, error) {
 	return store.Page{}, nil
@@ -19,6 +23,10 @@ func (stubStore) TransactionsByContract(context.Context, string, *store.Cursor, 
 
 func (stubStore) LedgerStats(context.Context, uint32) (store.LedgerStats, error) {
 	return store.LedgerStats{}, nil
+}
+
+func (s stubStore) Freshness(context.Context) (store.Freshness, error) {
+	return s.fresh, nil
 }
 
 type stubIcons struct {
@@ -140,5 +148,25 @@ func TestParseCursor(t *testing.T) {
 				t.Fatalf("continueScan = %v, want %v", continueScan, tt.continueScan)
 			}
 		})
+	}
+}
+
+func TestStatusReportsHowFarBehindTheIndexIs(t *testing.T) {
+	get := func(fresh store.Freshness) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		New(stubStore{fresh: fresh}, stubIcons{}).Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/status", nil))
+		return recorder
+	}
+
+	served := get(store.Freshness{LastLedger: 65633433, ClosedAt: time.Now().Add(-time.Hour)})
+	var body statusOut
+	if err := json.Unmarshal(served.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.LastLedger != 65633433 || body.BehindSeconds < 3600 || body.BehindSeconds > 3660 {
+		t.Errorf("status = %+v", body)
+	}
+	if empty := get(store.Freshness{}); empty.Code != http.StatusServiceUnavailable {
+		t.Errorf("empty index: status %d", empty.Code)
 	}
 }
