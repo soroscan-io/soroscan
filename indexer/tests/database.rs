@@ -26,6 +26,7 @@ use soroscan_indexer::run::{backfill, check, follow};
 use soroscan_indexer::source::Source;
 use soroscan_indexer::store::{Progress, Range, Row, Store, WORKER, connect, rows_of, stored_rows};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::task::Poll;
 use std::time::Duration;
 use stellar_strkey::Contract;
 use stellar_xdr::{LedgerCloseMeta, ScMap, ScMapEntry, ScSymbol, ScVal};
@@ -414,6 +415,14 @@ async fn blocked(store: &Store) -> Object {
   client
 }
 
+// queries that still wait for the lock a moment after their clients left
+async fn left_behind(lock: &Object) -> String {
+  let sql = "SELECT coalesce(string_agg(backend_type || ': ' || query, '; '), '')
+    FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+  tokio::time::sleep(Duration::from_millis(500)).await;
+  lock.query_one(sql, &[]).await.unwrap().get(0)
+}
+
 #[tokio::test]
 async fn requests_whose_client_left_free_their_connections() {
   with_store(|store| async move {
@@ -423,14 +432,39 @@ async fn requests_whose_client_left_free_their_connections() {
     let filter = Filter::default();
     let pages = (0..16).map(|_| transactions(store.pool(), CONTRACT, None, 5, &filter));
     let all = futures_util::future::join_all(pages);
-    assert!(tokio::time::timeout(Duration::from_secs(1), all).await.is_err());
+    assert!(
+      tokio::time::timeout(Duration::from_secs(1), all)
+        .await
+        .is_err()
+    );
 
     let answer = tokio::time::timeout(Duration::from_secs(3), freshness(store.pool())).await;
     assert_eq!(answer.unwrap().unwrap().unwrap().last_ledger, 1);
-    let waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let waiting: i64 = lock.query_one(waiting, &[]).await.unwrap().get(0);
-    assert_eq!(waiting, 0, "their queries still run");
+    assert_eq!(left_behind(&lock).await, "");
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_client_may_leave_at_any_moment() {
+  with_store(|store| async move {
+    let rows = [row(1, 1, "a", json!([ADDRESS]))];
+    store.save(&rows, Progress::Follow(1)).await.unwrap();
+    let lock = blocked(&store).await;
+    let filter = Filter::default();
+    for steps in (0..40).cycle().take(120) {
+      let mut page = Box::pin(transactions(store.pool(), CONTRACT, None, 5, &filter));
+      let mut left = steps;
+      let leave = std::future::poll_fn(|context| {
+        if left == 0 {
+          return Poll::Ready(());
+        }
+        left -= 1;
+        page.as_mut().poll(context).map(|_| ())
+      });
+      let _ = tokio::time::timeout(Duration::from_millis(20), leave).await;
+    }
+    assert_eq!(left_behind(&lock).await, "");
   })
   .await;
 }
