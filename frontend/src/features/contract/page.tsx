@@ -320,11 +320,11 @@ function StorageEntry({
 }) {
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <code className="font-mono">
+      <code className="min-w-0 font-mono wrap-break-word">
         <ScValView value={entry.key} />
       </code>
       <span className="text-muted-foreground">=</span>
-      <code className="font-mono">
+      <code className="min-w-0 font-mono wrap-break-word">
         <ScValView value={entry.value} />
       </code>
     </span>
@@ -664,7 +664,7 @@ function ListSkeleton() {
 function ContractSkeleton({ tab }: { tab: string }) {
   return (
     <Tabs value={tab}>
-      <TabsList className="h-auto gap-2 bg-transparent p-0">
+      <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
         {TAB_PLACEHOLDER_WIDTHS.map((width, index) => (
           <TabsTrigger
             key={index}
@@ -743,7 +743,7 @@ export function ContractPage() {
           setParams(next, { replace: true });
         }}
       >
-        <TabsList className="h-auto gap-2 bg-transparent p-0">
+        <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
           <TabsTrigger value="details" className={TAB_PILL}>
             Details
           </TabsTrigger>

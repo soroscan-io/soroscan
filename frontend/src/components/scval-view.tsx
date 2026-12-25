@@ -60,7 +60,7 @@ export function CallSignature({
     // padding; on its own it is one box, so wrapped lines share a left edge
     <code
       className={cn(
-        "rounded-sm bg-muted px-1.5 py-0.5 font-mono",
+        "rounded-sm bg-muted px-1.5 py-0.5 font-mono wrap-break-word",
         standalone
           ? "inline-block max-w-full align-top"
           : "box-decoration-clone",

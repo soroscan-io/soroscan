@@ -532,7 +532,7 @@ function TxSkeleton({ tab, hash }: { tab: string; hash: string }) {
     // the real Tabs render the strip, so its height cannot drift from the
     // loaded page the way a hand-sized placeholder would
     <Tabs value={tab}>
-      <TabsList className="h-auto gap-2 bg-transparent p-0">
+      <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
         {TAB_PLACEHOLDER_WIDTHS.map((width) => (
           <TabsTrigger key={width} value={width} className={TAB_PILL} disabled>
             <ValueBar className={width} />
@@ -1133,7 +1133,7 @@ export function TxPage() {
           setParams(next, { replace: true });
         }}
       >
-        <TabsList className="h-auto gap-2 bg-transparent p-0">
+        <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
           <TabsTrigger value="details" className={TAB_PILL}>
             Details
           </TabsTrigger>

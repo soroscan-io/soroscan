@@ -32,8 +32,9 @@ export function DataTable({
   return (
     // the wrapper stops scrolling once the table fits, because a scroll
     // container of its own would anchor the sticky header to itself and
-    // the header would scroll away with the rows
-    <div className="-mx-3 overflow-x-auto lg:overflow-visible">
+    // the header would scroll away with the rows. It is positioned so that
+    // hidden screen reader text inside a wide row is clipped with that row
+    <div className="relative -mx-3 overflow-x-auto lg:overflow-visible">
       {/* the header row's rounded corners let a pointer through to whatever
           scrolled behind it, which then hovers and shows in the corner; this
           catches those points before they reach a row. Its height is the

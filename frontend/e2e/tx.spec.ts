@@ -26,6 +26,7 @@ const HARVEST_SCVAL = "AAAADwAAAAdoYXJ2ZXN0AA=="; // symbol "harvest"
 const U32_SCVAL = "AAAAAwACuds="; // u32 178651
 const I128_SCVAL = "AAAACgAAAAAAAAAAAAAAAABJAAE="; // i128 4784129
 const VEC_SCVAL = "AAAAEAAAAAEAAAACAAAAAwAAAAEAAAADAAAAAg=="; // vec [u32 1, u32 2]
+const BYTES_SCVAL = "AAAADQAAACABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIA=="; // 32 bytes, 01 to 20
 const ACCOUNT_SCVAL =
   "AAAAEgAAAAAAAAAABwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 // TransactionMetaV3: return value i128 7878706; diagnostic events tracing
@@ -905,6 +906,45 @@ test("a muxed contract argument shows its W address", async ({ page }) => {
     ),
   ).toBeVisible();
 });
+
+for (const width of [320, 390]) {
+  test(`every tab and a long argument fit a ${width}px screen`, async ({
+    page,
+  }) => {
+    for (const pattern of HORIZON_PROVIDERS) {
+      await page.route(pattern, (route) => {
+        if (route.request().url().includes(`${SOROBAN_HASH}/operations`)) {
+          const body = sorobanOperations();
+          body._embedded.records[0].parameters = [
+            { type: "Address", value: CONTRACT_SCVAL },
+            { type: "Sym", value: HARVEST_SCVAL },
+            { type: "Bytes", value: BYTES_SCVAL },
+          ];
+          return route.fulfill({ json: body });
+        }
+        return horizonHandler(route);
+      });
+    }
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/tx/${SOROBAN_HASH}`);
+
+    await expect(page.locator("code").first()).toContainText("1f20bytes");
+    await expect(page.getByRole("tab")).toHaveCount(6);
+    for (const tab of await page.getByRole("tab").all()) {
+      await expect(tab).toBeInViewport({ ratio: 1 });
+    }
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+    expect(await overflow()).toBe(0);
+
+    // this table is wider than the screen and has to scroll on its own
+    await page.getByRole("tab", { name: "Operations" }).click();
+    await expect(page.getByRole("table")).toBeVisible();
+    expect(await overflow()).toBe(0);
+  });
+}
 
 test("a failed transaction says so", async ({ page }) => {
   await page.goto(`/tx/${FAILED_HASH}`);
