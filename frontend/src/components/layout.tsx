@@ -147,13 +147,15 @@ export function Layout() {
           <Button
             variant="outline"
             onClick={() => setSearchOpen(true)}
-            className="ml-auto w-full max-w-xs justify-between border-0 bg-muted/60 text-muted-foreground shadow-none hover:bg-muted sm:flex"
+            className="ml-auto w-full max-w-xs shrink justify-between border-0 bg-muted/60 text-muted-foreground shadow-none hover:bg-muted sm:flex"
           >
             <span className="flex items-center gap-2">
               <SearchIcon className="size-4" aria-hidden="true" />
-              Search
+              <span className="max-[375px]:sr-only">Search</span>
             </span>
-            <kbd className="rounded bg-muted px-1.5 font-mono text-xs">/</kbd>
+            <kbd className="hidden rounded bg-muted px-1.5 font-mono text-xs sm:block">
+              /
+            </kbd>
           </Button>
           <NetworkSwitcher />
           <ThemeToggle />
