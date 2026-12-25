@@ -417,8 +417,10 @@ async fn blocked(store: &Store) -> Object {
 
 // queries that still wait for the lock a moment after their clients left
 async fn left_behind(lock: &Object) -> String {
-  let sql = "SELECT coalesce(string_agg(backend_type || ': ' || query, '; '), '')
-    FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+  // the database also runs workers of its own, which may wait for the lock too
+  let sql = "SELECT coalesce(string_agg(query, '; '), '') FROM pg_stat_activity
+    WHERE datname = current_database() AND wait_event_type = 'Lock'
+      AND backend_type = 'client backend'";
   tokio::time::sleep(Duration::from_millis(500)).await;
   lock.query_one(sql, &[]).await.unwrap().get(0)
 }
