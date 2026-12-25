@@ -892,6 +892,32 @@ test("the open tab travels in the url", async ({ page }) => {
   );
 });
 
+test("another account's history opens at its first page", async ({ page }) => {
+  const other = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      new URL(route.request().url()).pathname === `/accounts/${other}`
+        ? route.fulfill({ json: account() })
+        : horizonHandler(route),
+    );
+  }
+  await page.goto(`/account/${other}?tab=history`);
+  await expect(page.getByLabel("Page 1")).toBeVisible();
+  const visit = (path: string) =>
+    page.evaluate((target) => {
+      window.history.pushState({}, "", target);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+  await visit(`/account/${G}?tab=history`);
+  await expect(page.locator("main")).toContainText(G);
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByLabel("Page 2")).toBeVisible();
+
+  await page.goBack();
+  await expect(page.locator("main")).toContainText(other);
+  await expect(page.getByLabel("Page 1")).toBeVisible();
+});
+
 test("offers show what the account has standing on the order book", async ({
   page,
 }) => {

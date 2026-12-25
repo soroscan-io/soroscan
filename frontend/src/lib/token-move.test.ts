@@ -62,6 +62,43 @@ test("a burn has a sender and no receiver", () => {
   expect(move?.to).toBeUndefined();
 });
 
+test("mint and clawback before protocol 23 skip the admin", () => {
+  const admin = address(ISSUER);
+  const minted = tokenMove(
+    event([sym("mint"), admin, address(TO), str("native")], i128("10000000")),
+  );
+  expect(minted?.from).toBeUndefined();
+  expect(minted?.to).toBe(TO);
+
+  const clawed = tokenMove(
+    event(
+      [sym("clawback"), admin, address(FROM), str("native")],
+      i128("10000000"),
+    ),
+  );
+  expect(clawed?.from).toBe(FROM);
+  expect(clawed?.to).toBeUndefined();
+});
+
+test("a transfer to a muxed address carries its amount in a map", () => {
+  const data = {
+    kind: "map" as const,
+    type: "map" as const,
+    entries: [
+      { key: sym("amount"), value: i128("10000000") },
+      {
+        key: sym("to_muxed_id"),
+        value: { kind: "text" as const, type: "u64", text: "7" },
+      },
+    ],
+  };
+  expect(
+    tokenMove(
+      event([sym("transfer"), address(FROM), address(TO), str("native")], data),
+    ),
+  ).toEqual({ from: FROM, to: TO, amount: "1", code: "XLM" });
+});
+
 test("precision survives an amount a float would round", () => {
   expect(
     tokenMove(

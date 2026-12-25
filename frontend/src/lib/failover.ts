@@ -16,7 +16,16 @@ export interface JsonFetchResult<T> {
   body: T;
 }
 
-const PER_ATTEMPT_TIMEOUT_MS = 10_000;
+export const PER_ATTEMPT_TIMEOUT_MS = 10_000;
+
+/** Ends a request on the caller's signal or after the timeout. */
+export function withTimeout(
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
 
 const lastHealthy = new Map<string, number>();
 
@@ -49,14 +58,11 @@ export async function fetchJsonWithFailover<T>(
 
   for (let attempt = 0; attempt < baseUrls.length; attempt++) {
     const index = (start + attempt) % baseUrls.length;
-    const attemptSignal = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(PER_ATTEMPT_TIMEOUT_MS)])
-      : AbortSignal.timeout(PER_ATTEMPT_TIMEOUT_MS);
     try {
       const requestStarted = Date.now();
       const response = await fetch(baseUrls[index] + path, {
         ...init,
-        signal: attemptSignal,
+        signal: withTimeout(signal, PER_ATTEMPT_TIMEOUT_MS),
       });
       if (isRetriableStatus(response.status)) {
         lastError = new UpstreamError(

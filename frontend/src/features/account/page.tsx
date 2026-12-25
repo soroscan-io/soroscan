@@ -570,10 +570,10 @@ export function AccountPage() {
           <Details account={account.data} muxed={muxed} />
         </TabsContent>
         <TabsContent value="history" className="pt-5">
-          <History address={ledgerAddress} />
+          <History key={ledgerAddress} address={ledgerAddress} />
         </TabsContent>
         <TabsContent value="offers" className="pt-5">
-          <Offers address={ledgerAddress} />
+          <Offers key={ledgerAddress} address={ledgerAddress} />
         </TabsContent>
       </Tabs>
     );

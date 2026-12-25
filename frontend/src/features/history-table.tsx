@@ -30,6 +30,7 @@ import type { OperationRecord } from "@/lib/horizon/client";
 import type { HistoryEntry } from "@/lib/history";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import {
+  MAX_TX_EFFECTS,
   txEffectsQuery,
   txOperationsQuery,
   txQuery,
@@ -241,9 +242,16 @@ function BalanceMoves({ hash }: { hash: string }) {
   if (!effects.isSuccess) {
     return null;
   }
-  const changes = netBalanceChanges(effects.data._embedded.records);
+  const records = effects.data._embedded.records;
+  const changes = netBalanceChanges(records);
   return (
-    <StepGroup label="Net change">
+    <StepGroup
+      label={
+        records.length < MAX_TX_EFFECTS
+          ? "Net change"
+          : `Net change in the first ${MAX_TX_EFFECTS} effects`
+      }
+    >
       {changes.map((change, index) => (
         <NetChangeLine key={index} change={change} />
       ))}

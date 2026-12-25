@@ -1,3 +1,4 @@
+import { withTimeout } from "@/lib/failover";
 import type { NetworkId } from "@/lib/network";
 
 // the public archive of Stellar ledger metadata, served by the AWS Open
@@ -9,6 +10,8 @@ const LAKE_BASE =
 // SEP-54 layout, as the pubnet lake is written: one ledger per file, in
 // partitions of 64000
 const LEDGERS_PER_PARTITION = 64000;
+
+const LAKE_TIMEOUT_MS = 30_000; // one file can be several MB on a slow line
 
 const MAX_UINT32 = 0xffffffff;
 
@@ -57,7 +60,7 @@ export async function fetchArchivedMeta(
   }
   try {
     const response = await fetch(`${LAKE_BASE}/${lakeObjectKey(sequence)}`, {
-      signal,
+      signal: withTimeout(signal, LAKE_TIMEOUT_MS),
     });
     if (!response.ok) {
       return undefined;

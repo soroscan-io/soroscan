@@ -1,6 +1,14 @@
 import type { NetworkId } from "@/lib/network";
 
-export type AiEntityKind = "tx" | "account" | "contract" | "ledger" | "asset";
+const AI_ENTITY_KINDS = [
+  "tx",
+  "account",
+  "contract",
+  "ledger",
+  "asset",
+] as const;
+
+export type AiEntityKind = (typeof AI_ENTITY_KINDS)[number];
 
 export interface AiRef {
   kind: AiEntityKind;
@@ -13,7 +21,7 @@ export interface AiAsset {
 }
 
 export interface AiView {
-  kind: string;
+  kind: AiEntityKind;
   id: string;
   tab: string;
 }
@@ -27,15 +35,17 @@ export interface AiAnalysis {
   cached: boolean;
 }
 
+// the kind opens the path of a link, so an unknown one could lead off the site
 function parseView(v: unknown): AiView | undefined {
   if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
+    const kind = AI_ENTITY_KINDS.find((known) => known === o.kind);
     if (
-      typeof o.kind === "string" &&
+      kind !== undefined &&
       typeof o.id === "string" &&
       typeof o.tab === "string"
     ) {
-      return { kind: o.kind, id: o.id, tab: o.tab };
+      return { kind, id: o.id, tab: o.tab };
     }
   }
   return undefined;

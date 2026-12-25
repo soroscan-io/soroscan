@@ -946,6 +946,24 @@ for (const width of [320, 390]) {
   });
 }
 
+test("balance changes say when only a part was loaded", async ({ page }) => {
+  const [first] = effects()._embedded.records;
+  const records = Array.from({ length: 200 }, (_, index) => ({
+    ...first,
+    id: `e${index}`,
+  }));
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/effects")
+        ? route.fulfill({ json: { _embedded: { records } } })
+        : horizonHandler(route),
+    );
+  }
+  await page.goto(`/tx/${HASH}?tab=balance-changes`);
+
+  await expect(page.getByText("cover the first 200 only")).toBeVisible();
+});
+
 test("a failed transaction says so", async ({ page }) => {
   await page.goto(`/tx/${FAILED_HASH}`);
 
