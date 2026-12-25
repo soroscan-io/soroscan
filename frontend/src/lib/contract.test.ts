@@ -134,3 +134,78 @@ test("a ledger key entry decoded as an instance returns undefined, not a crash",
   // variant for decodeContractInstance to read as an instance
   await expect(decodeContractInstance(CODE_XDR)).resolves.toBeUndefined();
 });
+
+function bytesOf(text: string): Uint8Array {
+  return Uint8Array.from(new TextEncoder().encode(text)); // jsdom and the sdk disagree on what a Uint8Array is
+}
+
+async function wasmWithHostileSpec(): Promise<Uint8Array> {
+  const xdr = await import("@stellar/stellar-sdk/xdr");
+  const udt = xdr.ScSpecTypeDef.scSpecTypeUdt(
+    new xdr.ScSpecTypeUdt({ name: bytesOf("type\u202E") }),
+  );
+  const entries = [
+    xdr.ScSpecEntry.scSpecEntryFunctionV0(
+      new xdr.ScSpecFunctionV0({
+        doc: bytesOf("doc\u202E"),
+        name: bytesOf("fn\u202E"),
+        inputs: [
+          new xdr.ScSpecFunctionInputV0({
+            doc: bytesOf(""),
+            name: bytesOf("arg\u202E"),
+            type: udt,
+          }),
+        ],
+        outputs: [udt],
+      }),
+    ),
+    xdr.ScSpecEntry.scSpecEntryUdtErrorEnumV0(
+      new xdr.ScSpecUdtErrorEnumV0({
+        doc: bytesOf("doc\u202E"),
+        lib: bytesOf(""),
+        name: bytesOf("enum\u202E"),
+        cases: [
+          new xdr.ScSpecUdtErrorEnumCaseV0({
+            doc: bytesOf("doc\u202E"),
+            name: bytesOf("case\u202E"),
+            value: 1,
+          }),
+        ],
+      }),
+    ),
+  ];
+  const sectionName = bytesOf("contractspecv0");
+  const section = [
+    sectionName.length,
+    ...sectionName,
+    ...entries.flatMap((entry) => [...entry.toXdr()]),
+  ];
+  const sectionSize = [(section.length & 0x7f) | 0x80, section.length >> 7];
+  return new Uint8Array([
+    ...[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00], // wasm magic and version
+    0, // custom section id
+    ...sectionSize,
+    ...section,
+  ]);
+}
+
+test("direction-changing characters in a contract's own names and docs are replaced", async () => {
+  const info = await contractInterface(await wasmWithHostileSpec());
+  expect(info).toEqual({
+    functions: [
+      {
+        name: "fn\uFFFD",
+        doc: "doc\uFFFD",
+        inputs: [{ name: "arg\uFFFD", type: "type\uFFFD" }],
+        outputs: ["type\uFFFD"],
+      },
+    ],
+    errors: [
+      {
+        name: "enum\uFFFD",
+        doc: "doc\uFFFD",
+        cases: [{ name: "case\uFFFD", value: 1, doc: "doc\uFFFD" }],
+      },
+    ],
+  });
+});

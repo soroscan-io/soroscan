@@ -1,5 +1,6 @@
 import { useState } from "react";
 import xlmIcon from "@/assets/xlm.svg";
+import { isNativeAsset } from "@/lib/asset-meta";
 import { assetIconUrl } from "@/lib/indexer/client";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { cn } from "@/lib/utils";
@@ -32,7 +33,7 @@ export function AssetIcon({
 }) {
   const [loadedSrc, setLoadedSrc] = useState<string>();
   const [failedSrc, setFailedSrc] = useState<string>();
-  if (code === "XLM") {
+  if (isNativeAsset(code, issuer)) {
     return (
       <img
         src={xlmIcon}

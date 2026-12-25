@@ -4,6 +4,7 @@ import type {
   ScSpecTypeDef,
   ScSpecUdtErrorEnumV0,
 } from "@stellar/stellar-sdk/xdr";
+import { sanitizeChainText } from "@/lib/format";
 import { decodeScVal, type ScDisplay } from "@/lib/scval";
 
 type Xdr = typeof import("@stellar/stellar-sdk/xdr");
@@ -181,7 +182,7 @@ function specTypeLabel(type: ScSpecTypeDef, depth: number): string {
     case "scSpecTypeBytesN":
       return `BytesN<${type.bytesN.n}>`;
     case "scSpecTypeUdt":
-      return type.udt.name.toString();
+      return sanitizeChainText(type.udt.name.toString());
     default:
       return "unknown";
   }
@@ -202,10 +203,10 @@ export interface ContractFunctionSpec {
 
 function functionOf(spec: ScSpecFunctionV0): ContractFunctionSpec {
   return {
-    name: spec.name.toString(),
-    doc: spec.doc.toString(),
+    name: sanitizeChainText(spec.name.toString()),
+    doc: sanitizeChainText(spec.doc.toString()),
     inputs: spec.inputs.map((input) => ({
-      name: input.name.toString(),
+      name: sanitizeChainText(input.name.toString()),
       type: specTypeLabel(input.type, 0),
     })),
     outputs: spec.outputs.map((output) => specTypeLabel(output, 0)),
@@ -226,12 +227,12 @@ export interface ContractErrorEnum {
 
 function errorEnumOf(entry: ScSpecUdtErrorEnumV0): ContractErrorEnum {
   return {
-    name: entry.name.toString(),
-    doc: entry.doc.toString(),
+    name: sanitizeChainText(entry.name.toString()),
+    doc: sanitizeChainText(entry.doc.toString()),
     cases: entry.cases.map((errorCase) => ({
-      name: errorCase.name.toString(),
+      name: sanitizeChainText(errorCase.name.toString()),
       value: errorCase.value,
-      doc: errorCase.doc.toString(),
+      doc: sanitizeChainText(errorCase.doc.toString()),
     })),
   };
 }
