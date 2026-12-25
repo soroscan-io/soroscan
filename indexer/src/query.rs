@@ -1,0 +1,499 @@
+use std::time::{Duration, Instant};
+
+use deadpool_postgres::{Object, Pool, Transaction};
+use jiff::{SignedDuration, Timestamp};
+use serde_json::Value;
+use tokio_postgres::Row as DbRow;
+use tokio_postgres::error::SqlState;
+use tokio_postgres::types::ToSql;
+
+use crate::error::{Error, Result};
+use crate::store::{Lease, WORKER, bytes32, parse_json, unpack};
+
+// a function-filtered page first tries the streaming plan, which is fast
+// whenever the function occurs recently but must read the whole history when
+// it does not; past this deadline the windowed scan takes over
+const FAST_PATH_LIMIT: Duration = Duration::from_secs(2);
+
+// no single request may hold a connection longer than this
+const REQUEST_LIMIT: Duration = Duration::from_secs(25);
+
+// the windowed scan's budget per request keeps the densest contract around a
+// second: each window decompresses only its own slice
+const WINDOW_LEDGERS: i64 = 30_000;
+const WINDOWS_PER_PAGE: usize = 4;
+
+const COLUMNS: &str =
+  "ct.ledger, ct.tx_hash, ct.ledger_closed_at, f.name, ct.args::text, ct.fee_charged";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredCall {
+  pub ledger: u32,
+  pub tx_hash: [u8; 32],
+  pub closed_at: Timestamp,
+  pub function: String,
+  pub args: Value,
+  pub fee_charged: i64,
+}
+
+/// Pins a page boundary to an exact row. One ledger can hold more rows than a
+/// page, so the ledger alone would skip the rest of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cursor {
+  After {
+    ledger: u32,
+    tx_hash: [u8; 32],
+  },
+  /// Continues a windowed scan strictly below this ledger.
+  Scan(u32),
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Filter {
+  pub function: Option<String>,
+  pub from: Option<Timestamp>,
+  pub to: Option<Timestamp>,
+}
+
+/// A page shorter than the limit can still carry `continue_below`: the scan
+/// ran out of budget, not history.
+#[derive(Debug, Default, PartialEq)]
+pub struct Page {
+  pub transactions: Vec<StoredCall>,
+  pub continue_below: Option<u32>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct LedgerStats {
+  pub invocations: i64,
+  pub contracts: i64,
+  pub functions: i64,
+  /// Zeros in an indexed ledger mean real silence, otherwise nothing yet.
+  pub indexed: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Freshness {
+  pub last_ledger: u32,
+  pub closed_at: Timestamp,
+}
+
+struct Query<'a> {
+  sql: String,
+  params: Vec<&'a (dyn ToSql + Sync)>,
+}
+
+impl<'a> Query<'a> {
+  fn new(sql: impl Into<String>) -> Self {
+    Self {
+      sql: sql.into(),
+      params: Vec::new(),
+    }
+  }
+
+  // appends `before $n after`
+  fn bind(&mut self, before: &str, value: &'a (dyn ToSql + Sync), after: &str) -> &mut Self {
+    self.params.push(value);
+    self
+      .sql
+      .push_str(&format!("{before}${}{after}", self.params.len()));
+    self
+  }
+}
+
+// one request: its connection, its deadline and the rows it looks for
+struct Scan<'a> {
+  transaction: Transaction<'a>,
+  deadline: Instant,
+  contract: i32,
+  function: Option<i32>,
+  filter: &'a Filter,
+}
+
+impl Scan<'_> {
+  async fn rows(&self, query: &Query<'_>) -> Result<Vec<DbRow>> {
+    limit_time(&self.transaction, self.deadline).await?;
+    Ok(self.transaction.query(&query.sql, &query.params).await?)
+  }
+
+  fn filtered<'q>(&'q self, query: &mut Query<'q>) {
+    if let Some(function) = &self.function {
+      query.bind(" AND ct.function = ", function, "::int");
+    }
+    if let Some(from) = &self.filter.from {
+      query.bind(" AND ct.ledger_closed_at >= ", from, "");
+    }
+    if let Some(to) = &self.filter.to {
+      query.bind(" AND ct.ledger_closed_at <= ", to, "");
+    }
+  }
+
+  fn select(&self) -> Query<'_> {
+    let mut query = Query::new(format!(
+      "SELECT {COLUMNS} FROM contract_transactions ct JOIN functions f ON f.id = ct.function"
+    ));
+    query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
+    query
+  }
+
+  // a page made of pieces that each prune by ledger: the rest of the cursor's
+  // own ledger first, then whole ledgers below it. One query ordered by
+  // (ledger, tx_hash) cannot stream from the compressed chunks, whose order
+  // covers the ledger alone
+  async fn by_ledgers(&self, before: Option<(u32, [u8; 32])>, limit: usize) -> Result<Vec<DbRow>> {
+    let mut out = Vec::new();
+    let mut below = i64::MAX; // no cursor: every real ledger is below this
+    if let Some((ledger, hash)) = before {
+      below = i64::from(ledger);
+      let hash = hash.as_slice();
+      let rest = to_i64(limit);
+      let mut query = self.select();
+      query.bind(" AND ct.ledger = ", &below, "::bigint");
+      query.bind(" AND ct.tx_hash < ", &hash, "::bytea");
+      self.filtered(&mut query);
+      query.bind(" ORDER BY ct.tx_hash DESC LIMIT ", &rest, "::bigint");
+      out = self.rows(&query).await?;
+    }
+    let missing = to_i64(limit.saturating_sub(out.len()));
+    if missing == 0 {
+      return Ok(out);
+    }
+    let mut query = Query::new("SELECT DISTINCT ct.ledger FROM contract_transactions ct");
+    query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
+    query.bind(" AND ct.ledger < ", &below, "::bigint");
+    self.filtered(&mut query);
+    query.bind(" ORDER BY ct.ledger DESC LIMIT ", &missing, "::bigint");
+    let ledgers = self
+      .rows(&query)
+      .await?
+      .iter()
+      .map(|row| Ok(i64::from(row.try_get::<_, i32>(0)?)))
+      .collect::<Result<Vec<i64>>>()?;
+    if ledgers.is_empty() {
+      return Ok(out);
+    }
+    let mut query = self.select();
+    query.bind(" AND ct.ledger = ANY(", &ledgers, "::bigint[])");
+    self.filtered(&mut query);
+    query.bind(
+      " ORDER BY ct.ledger DESC, ct.tx_hash DESC LIMIT ",
+      &missing,
+      "::bigint",
+    );
+    out.extend(self.rows(&query).await?);
+    Ok(out)
+  }
+
+  // walks fixed ledger windows downward, so a function too rare for the
+  // streaming plan still makes steady progress
+  async fn by_windows(
+    &self,
+    cursor: Option<Cursor>,
+    limit: usize,
+  ) -> Result<(Vec<DbRow>, Option<u32>)> {
+    let Some(floor) = self.edge(self.filter.from, ">=", "ASC").await? else {
+      return Ok((Vec::new(), None));
+    };
+    let mut boundary = None;
+    let mut high = match cursor {
+      Some(Cursor::Scan(ledger)) => i64::from(ledger),
+      Some(Cursor::After { ledger, tx_hash }) => {
+        boundary = Some((i64::from(ledger), tx_hash));
+        i64::from(ledger).saturating_add(1) // this ledger still owes rows below the hash
+      }
+      // windows above the real history would use up the budget on nothing
+      None => match self.edge(self.filter.to, "<=", "DESC").await? {
+        Some(ceiling) => ceiling.saturating_add(1),
+        None => return Ok((Vec::new(), None)),
+      },
+    };
+    let mut out: Vec<DbRow> = Vec::new();
+    for _ in 0..WINDOWS_PER_PAGE {
+      if high <= floor || out.len() >= limit {
+        break;
+      }
+      let low = high.saturating_sub(WINDOW_LEDGERS).max(floor);
+      let missing = to_i64(limit.saturating_sub(out.len()));
+      let boundary = boundary.take();
+      let hash = boundary.map(|(_, hash)| hash.to_vec());
+      let mut query = self.select();
+      query.bind(" AND ct.ledger >= ", &low, "::bigint");
+      query.bind(" AND ct.ledger < ", &high, "::bigint");
+      self.filtered(&mut query);
+      if let (Some((ledger, _)), Some(hash)) = (&boundary, &hash) {
+        query.bind(" AND (ct.ledger < ", ledger, "::bigint");
+        query.bind(" OR ct.tx_hash < ", hash, "::bytea)");
+      }
+      query.bind(
+        " ORDER BY ct.ledger DESC, ct.tx_hash DESC LIMIT ",
+        &missing,
+        "::bigint",
+      );
+      out.extend(self.rows(&query).await?);
+      high = low;
+    }
+    let more = out.len() < limit && high > floor;
+    let continue_below = more.then(|| u32::try_from(high).ok()).flatten();
+    Ok((out, continue_below))
+  }
+
+  // the oldest or newest ledger of the contract inside its time bound
+  async fn edge(
+    &self,
+    bound: Option<Timestamp>,
+    comparison: &str,
+    order: &str,
+  ) -> Result<Option<i64>> {
+    let mut query = Query::new("SELECT ledger FROM contract_transactions");
+    query.bind(" WHERE contract_id = ", &self.contract, "::int");
+    if let Some(bound) = &bound {
+      query.bind(&format!(" AND ledger_closed_at {comparison} "), bound, "");
+    }
+    query
+      .sql
+      .push_str(&format!(" ORDER BY ledger {order} LIMIT 1"));
+    let rows = self.rows(&query).await?;
+    rows
+      .first()
+      .map(|row| Ok(i64::from(row.try_get::<_, i32>(0)?)))
+      .transpose()
+  }
+}
+
+/// Up to `limit` calls of a contract, newest first, ordered by ledger and then
+/// by transaction hash. An unknown contract or function yields no rows.
+pub async fn transactions(
+  pool: &Pool,
+  contract: [u8; 32],
+  cursor: Option<Cursor>,
+  limit: usize,
+  filter: &Filter,
+) -> Result<Page> {
+  transactions_within(pool, contract, cursor, limit, filter, FAST_PATH_LIMIT).await
+}
+
+/// Like `transactions`, with the time a function filter gets before the
+/// windowed scan takes over; zero goes straight to the scan.
+pub async fn transactions_within(
+  pool: &Pool,
+  contract: [u8; 32],
+  cursor: Option<Cursor>,
+  limit: usize,
+  filter: &Filter,
+  fast_path_limit: Duration,
+) -> Result<Page> {
+  let mut lease = Lease::new(pool).await?;
+  let page = read_page(
+    lease.client()?,
+    contract,
+    cursor,
+    limit,
+    filter,
+    fast_path_limit,
+  )
+  .await;
+  lease.release();
+  page
+}
+
+async fn read_page(
+  client: &mut Object,
+  contract: [u8; 32],
+  cursor: Option<Cursor>,
+  limit: usize,
+  filter: &Filter,
+  fast_path_limit: Duration,
+) -> Result<Page> {
+  let start = Instant::now();
+  let end = deadline(start, REQUEST_LIMIT);
+  let id = "SELECT id::int FROM contracts WHERE contract_id = $1";
+  let Some(contract) = client.query_opt(id, &[&contract.as_slice()]).await? else {
+    return Ok(Page::default());
+  };
+  let contract = contract.try_get(0)?;
+  let mut function = None;
+  if let Some(name) = &filter.function {
+    let id = "SELECT id::int FROM functions WHERE name = $1";
+    let Some(row) = client.query_opt(id, &[name]).await? else {
+      return Ok(Page::default());
+    };
+    function = Some(row.try_get(0)?);
+  }
+
+  let before = match cursor {
+    Some(Cursor::After { ledger, tx_hash }) => Some((ledger, tx_hash)),
+    Some(Cursor::Scan(_)) | None => None,
+  };
+  let scanning = matches!(cursor, Some(Cursor::Scan(_)));
+  let skips_fast_path = function.is_some() && fast_path_limit.is_zero();
+  if !scanning && !skips_fast_path {
+    let scan = Scan {
+      transaction: client.transaction().await?,
+      deadline: if function.is_some() {
+        deadline(start, fast_path_limit)
+      } else {
+        end
+      },
+      contract,
+      function,
+      filter,
+    };
+    match scan.by_ledgers(before, limit).await {
+      Ok(rows) => return page(&scan.transaction, end, &rows, None).await,
+      Err(error) if function.is_some() && ran_out_of_time(&error) => {}
+      Err(error) => return Err(error),
+    }
+  }
+  let scan = Scan {
+    transaction: client.transaction().await?,
+    deadline: end,
+    contract,
+    function,
+    filter,
+  };
+  let (rows, continue_below) = scan.by_windows(cursor, limit).await?;
+  page(&scan.transaction, end, &rows, continue_below).await
+}
+
+fn deadline(start: Instant, limit: Duration) -> Instant {
+  start.checked_add(limit).unwrap_or(start)
+}
+
+fn ran_out_of_time(error: &Error) -> bool {
+  matches!(error, Error::Database(error) if error.code() == Some(&SqlState::QUERY_CANCELED))
+}
+
+fn to_i64(count: usize) -> i64 {
+  i64::try_from(count).unwrap_or(i64::MAX)
+}
+
+async fn limit_time(transaction: &Transaction<'_>, end: Instant) -> Result<()> {
+  let left = end.saturating_duration_since(Instant::now());
+  let left = left.as_millis().max(1); // zero would mean no limit at all
+  let sql = format!("SET LOCAL statement_timeout = {left}");
+  Ok(transaction.batch_execute(&sql).await?)
+}
+
+async fn page(
+  transaction: &Transaction<'_>,
+  end: Instant,
+  rows: &[DbRow],
+  continue_below: Option<u32>,
+) -> Result<Page> {
+  let mut args = Vec::with_capacity(rows.len());
+  let mut transactions = Vec::with_capacity(rows.len());
+  for row in rows {
+    let text: Option<String> = row.try_get(4)?;
+    args.push(text.map_or(Ok(Value::Null), |text| parse_json(&text))?);
+    transactions.push(StoredCall {
+      ledger: ledger_of(row)?,
+      tx_hash: bytes32(row.try_get(1)?)?,
+      closed_at: row.try_get(2)?,
+      function: row.try_get(3)?,
+      args: Value::Null,
+      fee_charged: row.try_get(5)?,
+    });
+  }
+  limit_time(transaction, end).await?; // the rows may have used up a shorter limit
+  unpack(transaction, &mut args).await?;
+  for (transaction, args) in transactions.iter_mut().zip(args) {
+    transaction.args = args;
+  }
+  Ok(Page {
+    transactions,
+    continue_below,
+  })
+}
+
+fn ledger_of(row: &DbRow) -> Result<u32> {
+  let ledger: i32 = row.try_get(0)?;
+  u32::try_from(ledger).map_err(|_| Error::Usage(format!("stored ledger is {ledger}")))
+}
+
+pub async fn ledger_stats(pool: &Pool, sequence: u32) -> Result<LedgerStats> {
+  let mut lease = Lease::new(pool).await?;
+  let stats = read_ledger_stats(lease.client()?, sequence).await;
+  lease.release();
+  stats
+}
+
+async fn read_ledger_stats(client: &mut Object, sequence: u32) -> Result<LedgerStats> {
+  let transaction = client.transaction().await?;
+  limit_time(&transaction, deadline(Instant::now(), REQUEST_LIMIT)).await?;
+  let sequence = i64::from(sequence);
+  let row = transaction
+    .query_one(
+      "SELECT count(*), count(DISTINCT contract_id), count(DISTINCT function),
+              EXISTS (SELECT 1 FROM checkpoints WHERE name = $2 AND last_ledger >= $1::bigint)
+       FROM contract_transactions WHERE ledger = $1::bigint",
+      &[&sequence, &WORKER],
+    )
+    .await?;
+  Ok(LedgerStats {
+    invocations: row.try_get(0)?,
+    contracts: row.try_get(1)?,
+    functions: row.try_get(2)?,
+    indexed: row.try_get(3)?,
+  })
+}
+
+/// The newest ledger with a contract call, up to where the index is complete:
+/// calls stored beyond a gap do not make it fresh. On pubnet nearly every
+/// ledger has a call, so the close time shows how far behind the index is.
+pub async fn freshness(pool: &Pool) -> Result<Option<Freshness>> {
+  let mut lease = Lease::new(pool).await?;
+  let fresh = read_freshness(lease.client()?).await;
+  lease.release();
+  fresh
+}
+
+async fn read_freshness(client: &mut Object) -> Result<Option<Freshness>> {
+  let transaction = client.transaction().await?;
+  let end = deadline(Instant::now(), REQUEST_LIMIT);
+  limit_time(&transaction, end).await?;
+  let sql = "SELECT last_ledger FROM checkpoints WHERE name = $1";
+  let Some(row) = transaction.query_opt(sql, &[&WORKER]).await? else {
+    return Ok(None);
+  };
+  let complete: i64 = row.try_get(0)?;
+  let mut found = newest(&transaction, None).await?;
+  // only the close time has an index. Ledgers close at least a second apart,
+  // so each step can go back that far without passing the ledger looked for,
+  // and the time falls with every step
+  while let Some(fresh) = &found {
+    let beyond = i64::from(fresh.last_ledger).saturating_sub(complete);
+    if beyond <= 0 {
+      break;
+    }
+    let step = SignedDuration::from_secs(beyond.saturating_sub(1));
+    let before = fresh
+      .closed_at
+      .saturating_sub(step)
+      .unwrap_or(Timestamp::MIN);
+    limit_time(&transaction, end).await?;
+    found = newest(&transaction, Some(before)).await?;
+  }
+  Ok(found)
+}
+
+async fn newest(
+  transaction: &Transaction<'_>,
+  before: Option<Timestamp>,
+) -> Result<Option<Freshness>> {
+  let mut query = Query::new("SELECT ledger, ledger_closed_at FROM contract_transactions");
+  if let Some(before) = &before {
+    query.bind(" WHERE ledger_closed_at < ", before, "");
+  }
+  query
+    .sql
+    .push_str(" ORDER BY ledger_closed_at DESC LIMIT 1");
+  let row = transaction.query_opt(&query.sql, &query.params).await?;
+  row
+    .map(|row| {
+      Ok(Freshness {
+        last_ledger: ledger_of(&row)?,
+        closed_at: row.try_get(1)?,
+      })
+    })
+    .transpose()
+}

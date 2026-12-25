@@ -28,12 +28,12 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 
 - Frontend: React, TypeScript, Vite
 - Data: Stellar RPC and Horizon with provider failover, plus Soroscan's own indexer
-- Indexer: Go and TimescaleDB, reading ledgers from the public Stellar ledger archive, with two RPC servers as a backup
+- Indexer: Rust and TimescaleDB, reading ledgers from the public Stellar ledger archive, with two RPC servers as a backup
 
 ## Repository layout
 
 - `frontend/` - the React SPA
-- `indexer/` - the Go services that index contract invocations and serve the read API
+- `indexer/` - the Rust services that index contract invocations and serve the read API
 
 ## Development
 
@@ -51,13 +51,25 @@ Indexer:
 
 ```bash
 cd indexer
-go build ./...
-go test ./...
+cargo build --release
+cargo test
 ```
 
-The services read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension. `cmd/watch` raises an alarm when the index falls behind; it also needs `ALERT_URL`, an address that accepts a plain text POST. Storage tests need `TEST_DATABASE_URL` pointing at a disposable database and skip without it.
+One program, `target/release/indexer`, holds every service:
 
-CI runs the frontend format check, lint, typecheck, tests, and build, plus the Go suite against TimescaleDB, on every pull request.
+| Command                          | Does                                                            |
+| -------------------------------- | --------------------------------------------------------------- |
+| `follow [--start N]`             | indexes each new ledger; the first run needs `--start`          |
+| `backfill --start N --end N`     | indexes a closed range, and can be stopped and run again        |
+| `check [--start N] [--sample N]` | compares stored calls with the public archive, column by column |
+| `api`                            | serves the read API on `LISTEN_ADDR`                            |
+| `watch`                          | raises an alarm when the index falls behind                     |
+
+All of them read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension, reached without TLS. `watch` also needs `ALERT_URL`, an address that accepts a plain text POST. Storage tests need `TEST_DATABASE_URL`, a server where they may create databases, and skip without it.
+
+After an outage, `backfill` the missing range from the last indexed ledger + 1. `follow` continues from the end of it, but only when no ledger is missing in between.
+
+CI runs the frontend format check, lint, typecheck, tests, and build, plus the indexer format check, lint, and tests against TimescaleDB, on every pull request.
 
 ## Contributing
 
