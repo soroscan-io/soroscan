@@ -42,7 +42,7 @@ export function DataTable({
       {headless ? null : (
         <div
           aria-hidden="true"
-          className="sticky top-[var(--table-sticky-top,3.5rem)] z-[9] -mb-[calc(1lh+1rem)] h-[calc(1lh+1rem)] bg-background"
+          className="sticky top-[var(--table-sticky-top,3.5rem)] z-[9] -mb-[calc(1lh+1rem)] hidden h-[calc(1lh+1rem)] bg-background lg:block"
         />
       )}
       <table
@@ -53,12 +53,13 @@ export function DataTable({
       >
         {/* the header stops under the site header, or under whatever the
             page parks above it, so the columns stay readable while the
-            rows scroll past */}
+            rows scroll past. While the wrapper scrolls sideways the header
+            would stick to the wrapper and cover the first row */}
         {headless ? null : (
           // the row's rounded top corners leave the corners themselves
           // uncovered, and rows scroll through them while the header is
           // stuck, so the head carries the page colour behind them
-          <thead className="sticky top-[var(--table-sticky-top,3.5rem)] z-10 bg-background">
+          <thead className="top-[var(--table-sticky-top,3.5rem)] z-10 bg-background lg:sticky">
             <tr className="bg-muted text-muted-foreground">
               {columns.map((column, index) => (
                 <th

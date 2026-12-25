@@ -743,6 +743,30 @@ test("history pages forward and back by cursor", async ({ page }) => {
   await expect(firstPayment).toContainText("sent 1 XLM");
 });
 
+for (const width of [390, 768, 1100]) {
+  test(`the column headers sit above the first row at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/account/${G}`);
+    await expect(
+      page.getByRole("columnheader", { name: "Signer" }),
+    ).toBeVisible();
+
+    const gaps = await page
+      .getByRole("table")
+      .evaluateAll((tables) =>
+        (tables as HTMLTableElement[]).map(
+          (table) =>
+            table.tBodies[0].getBoundingClientRect().top -
+            table.tHead!.getBoundingClientRect().bottom,
+        ),
+      );
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(gaps.every((gap) => gap === 0)).toBe(true);
+  });
+}
+
 test("the pager and the column headers stay in view while rows scroll", async ({
   page,
 }) => {
