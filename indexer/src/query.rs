@@ -158,6 +158,12 @@ impl Scan<'_> {
     if missing == 0 {
       return Ok(out);
     }
+    // for a busy contract the planner prefers to hash its whole history, when
+    // reading the newest ledgers in order can stop after one page
+    self
+      .transaction
+      .batch_execute("SET LOCAL enable_hashagg = off")
+      .await?;
     let mut query = Query::new("SELECT DISTINCT ct.ledger FROM contract_transactions ct");
     query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
     query.bind(" AND ct.ledger < ", &below, "::bigint");
