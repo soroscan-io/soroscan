@@ -56,6 +56,7 @@ import {
 } from "@/lib/horizon/client";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import {
+  MAX_TX_EFFECTS,
   txEffectsQuery,
   txOperationsQuery,
   txQuery,
@@ -862,7 +863,8 @@ function BalanceChanges({
     );
   }
   const causedBy = new Map(operations.map((record) => [record.id, record]));
-  const rows = effects.data._embedded.records.filter(
+  const records = effects.data._embedded.records;
+  const rows = records.filter(
     (record) =>
       record.type.endsWith("credited") || record.type.endsWith("debited"),
   );
@@ -875,6 +877,12 @@ function BalanceChanges({
   }
   return (
     <>
+      {records.length < MAX_TX_EFFECTS ? null : (
+        <p className="pb-4 text-muted-foreground">
+          This transaction may have more effects than are loaded here. The
+          totals and the list cover the first {MAX_TX_EFFECTS} only.
+        </p>
+      )}
       <NetChanges effects={rows} />
       <DataTable minWidth={BALANCE_MIN_WIDTH} columns={BALANCE_COLUMNS}>
         {rows.map((record) => (
@@ -1166,7 +1174,7 @@ export function TxPage() {
           {tx.data.successful ? null : (
             <p className="mb-4 rounded-lg bg-red-500/10 px-4 py-3 text-red-700 dark:text-red-400">
               This transaction failed: its state changes were rolled back, but
-              the fee was still charged. Failure diagnostics land here soon.
+              the fee was still charged.
             </p>
           )}
           <Overview

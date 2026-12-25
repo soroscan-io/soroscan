@@ -611,6 +611,12 @@ function Invocations({
             continues where this one stopped.
           </p>
         )}
+        {data.entries.length < data.txCount && (
+          <p className="pb-2 text-muted-foreground">
+            {data.txCount - data.entries.length} of {data.txCount} transactions
+            on this page could not be loaded.
+          </p>
+        )}
         {data.entries.length === 0 ? (
           <p className="text-muted-foreground">
             {data.nextCursor !== undefined
@@ -771,6 +777,7 @@ export function ContractPage() {
         </TabsContent>
         <TabsContent value="invocations" className="pt-5">
           <Invocations
+            key={target.value}
             contractId={target.value}
             functionNames={
               code.data?.interface?.functions.map((fn) => fn.name) ?? []
@@ -782,7 +789,8 @@ export function ContractPage() {
   } else {
     body = (
       <p className="text-muted-foreground">
-        Could not load this contract; the data providers are unreachable.
+        Could not load this contract; the data providers are unreachable or sent
+        something this page cannot read.
       </p>
     );
   }

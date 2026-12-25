@@ -33,6 +33,19 @@ function codeOf(value: ScDisplay | undefined): string | undefined {
   return code === "" ? undefined : code;
 }
 
+// a transfer to a muxed address wraps its amount in a map with the muxed id
+function amountOf(data: ScDisplay | undefined): string | undefined {
+  const value =
+    data?.kind === "map"
+      ? data.entries.find(
+          ({ key }) => key.kind === "text" && key.text === "amount",
+        )?.value
+      : data;
+  return value?.kind === "text" && AMOUNT_TYPES.has(value.type)
+    ? value.text
+    : undefined;
+}
+
 /**
  * What a token event did to somebody's balance. A contract event carries the
  * amount as raw stroops among its arguments, which says little on its own;
@@ -47,18 +60,25 @@ export function tokenMove(event: TraceEvent): TokenMove | undefined {
   if (name?.kind !== "text" || !MOVE_EVENTS.has(name.text)) {
     return undefined;
   }
-  const data = event.data;
-  if (data?.kind !== "text" || !AMOUNT_TYPES.has(data.type)) {
+  const amount = amountOf(event.data);
+  if (amount === undefined) {
     return undefined;
   }
   const parties = event.topics.slice(1);
-  // mint and clawback name one counterparty, transfer names two
-  const from = name.text === "mint" ? undefined : addressOf(parties[0]);
+  const [first, second] = parties.map(addressOf);
+  // before protocol 23 mint and clawback named the admin ahead of the holder
+  const holder = second ?? first;
+  const from =
+    name.text === "mint"
+      ? undefined
+      : name.text === "clawback"
+        ? holder
+        : first;
   const to =
     name.text === "mint"
-      ? addressOf(parties[0])
+      ? holder
       : name.text === "transfer"
-        ? addressOf(parties[1])
+        ? second
         : undefined;
   if (from === undefined && to === undefined) {
     return undefined;
@@ -66,7 +86,7 @@ export function tokenMove(event: TraceEvent): TokenMove | undefined {
   return {
     from,
     to,
-    amount: formatAmount(data.text),
+    amount: formatAmount(amount),
     code: codeOf(parties[parties.length - 1]),
   };
 }

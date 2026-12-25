@@ -287,11 +287,14 @@ export function txDecodedXdrQuery(
   });
 }
 
+/** Horizon's page limit; a transaction can have more effects than this. */
+export const MAX_TX_EFFECTS = 200;
+
 export function txEffectsQuery(network: NetworkId, hash: string) {
   return queryOptions({
     queryKey: [network, "horizon", "tx", hash, "effects"],
     queryFn: ({ signal }) =>
-      fetchTransactionEffects(network, hash, 200, signal),
+      fetchTransactionEffects(network, hash, MAX_TX_EFFECTS, signal),
     staleTime: Infinity,
   });
 }
@@ -369,8 +372,12 @@ export function contractInstanceQuery(network: NetworkId, contractId: string) {
       if (entry === undefined) {
         return { instance: undefined };
       }
+      const instance = await decodeContractInstance(entry.dataXdr);
+      if (instance === undefined) {
+        throw new Error("the contract's ledger entry could not be decoded");
+      }
       return {
-        instance: await decodeContractInstance(entry.dataXdr),
+        instance,
         lastModifiedLedgerSeq: entry.lastModifiedLedgerSeq,
         liveUntilLedgerSeq: entry.liveUntilLedgerSeq,
       };
@@ -525,6 +532,9 @@ export function contractInvocationsQuery(
           });
         }
       });
+      if (entries.length === 0 && page.transactions.length > 0) {
+        throw new Error("no indexed transaction could be loaded");
+      }
       return {
         entries,
         txCount: page.transactions.length,

@@ -297,6 +297,27 @@ test("a contract with no live entry says so without guessing why", async ({
   await expect(page.getByText("no live instance")).toBeVisible();
 });
 
+test("an entry that cannot be read is not called missing", async ({ page }) => {
+  for (const pattern of RPC_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            entries: [{ key: "", xdr: "AAAAbad=", lastModifiedLedgerSeq: 1 }],
+            latestLedger: 1,
+          },
+        },
+      }),
+    );
+  }
+  await page.goto(`/contract/${MISSING_CONTRACT}`);
+
+  await expect(page.getByText("Could not load this contract")).toBeVisible();
+  await expect(page.getByText("No live entry was found")).toHaveCount(0);
+});
+
 test("tabs are shareable through the url", async ({ page }) => {
   await page.goto(`/contract/${WASM_CONTRACT}?tab=storage`);
   await expect(page.getByText("FARM")).toBeVisible();
@@ -356,6 +377,43 @@ test("invocations explains an empty result instead of implying nothing happened"
   await expect(page.getByText("No direct invocations")).toBeVisible();
   // an empty page still points at the one way activity can hide from it
   await expect(page.getByText("through cross-contract calls")).toBeVisible();
+});
+
+test("invocations that cannot be loaded are not called absent", async ({
+  page,
+}) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => route.abort());
+  }
+  await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
+
+  await expect(
+    page.getByText("Could not load this contract's invocations"),
+  ).toBeVisible();
+  await expect(page.getByText("No direct invocations")).toHaveCount(0);
+});
+
+test("invocations says how many of a page are missing", async ({ page }) => {
+  await page.route(INDEXER, (route) =>
+    route.fulfill({
+      json: {
+        transactions: [INVOCATION_HASH, "ccdd".repeat(16)].map((hash) => ({
+          tx_hash: hash,
+          ledger: 99_000,
+          closed_at: "2026-08-24T10:00:00Z",
+          function: "harvest",
+          args: [],
+          fee_charged: "189",
+        })),
+      },
+    }),
+  );
+  await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
+
+  await expect(page.getByText("harvest(")).toBeVisible();
+  await expect(
+    page.getByText("1 of 2 transactions on this page could not be loaded."),
+  ).toBeVisible();
 });
 
 test("invocations filter narrows the list by function", async ({ page }) => {

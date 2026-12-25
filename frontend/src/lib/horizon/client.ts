@@ -1,4 +1,9 @@
-import { fetchJsonWithFailover, UpstreamError } from "@/lib/failover";
+import {
+  fetchJsonWithFailover,
+  PER_ATTEMPT_TIMEOUT_MS,
+  UpstreamError,
+  withTimeout,
+} from "@/lib/failover";
 import { NETWORKS, type NetworkId } from "@/lib/network";
 
 /** Horizon's 410: the record predates this instance's recorded history. */
@@ -453,7 +458,7 @@ export async function fetchTransactionMeta(
     try {
       const response = await fetch(`${base}/transactions/${hash}`, {
         headers: { Accept: "application/json" },
-        signal,
+        signal: withTimeout(signal, PER_ATTEMPT_TIMEOUT_MS),
       });
       if (!response.ok) {
         continue;
