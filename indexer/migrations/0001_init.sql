@@ -1,12 +1,12 @@
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
 CREATE TABLE contracts (
-  id smallserial PRIMARY KEY,
+  id serial PRIMARY KEY,
   contract_id bytea NOT NULL UNIQUE
 );
 
 CREATE TABLE functions (
-  id smallserial PRIMARY KEY,
+  id serial PRIMARY KEY,
   name text NOT NULL UNIQUE
 );
 
@@ -16,11 +16,11 @@ CREATE TABLE arg_addresses (
 );
 
 CREATE TABLE contract_transactions (
-  contract_id smallint NOT NULL,
+  contract_id integer NOT NULL,
   tx_hash bytea NOT NULL,
   ledger integer NOT NULL,
   ledger_closed_at timestamptz NOT NULL,
-  function smallint NOT NULL,
+  function integer NOT NULL,
   args jsonb,
   fee_charged bigint NOT NULL,
   PRIMARY KEY (tx_hash, ledger_closed_at)
