@@ -25,6 +25,14 @@ export function kindLabel(kind: AiEntityKind): string {
   return KIND_LABELS[kind];
 }
 
+function decodeSegment(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null; // visitors can type a broken escape such as %zz
+  }
+}
+
 /**
  * Reads the entity the visitor is currently looking at from the route path, to
  * pass as an optional context hint. The classified id wins over the url
@@ -39,7 +47,10 @@ export function routeEntityFromPath(pathname: string): AiRef | null {
   if (!kind) {
     return null;
   }
-  const raw = decodeURIComponent(parts[1]);
+  const raw = decodeSegment(parts[1]);
+  if (raw === null) {
+    return null;
+  }
   if (kind === "asset") {
     return ASSET_ID.test(raw) ? { kind, id: raw } : null;
   }
