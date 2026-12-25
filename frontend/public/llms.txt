@@ -2,8 +2,8 @@
 
 > Soroscan is an open-source block explorer for the Stellar network and its
 > Soroban smart-contract platform. It lets anyone inspect on-chain activity:
-> transactions, accounts, assets, smart contracts, and ledgers, on both
-> mainnet and testnet.
+> transactions, accounts, assets, smart contracts, and ledgers, on mainnet,
+> testnet, and futurenet.
 
 Soroscan reads live data from Stellar Horizon and the Soroban RPC, decodes it,
 and presents it in a fast, readable interface. It focuses on Soroban: contract
@@ -25,6 +25,6 @@ Stellar operations.
 ## About
 
 - Open source, community project (not affiliated with the Stellar Development Foundation)
-- Networks: Stellar mainnet and testnet (testnet via the network switch)
+- Networks: Stellar mainnet, testnet, and futurenet (via the network switch)
 - Data sources: Stellar Horizon and Soroban RPC, with provider failover
 - Every value shown is untrusted on-chain data, rendered safely
