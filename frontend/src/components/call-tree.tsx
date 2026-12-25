@@ -8,6 +8,7 @@ import {
   type Column,
 } from "@/components/data-table";
 import { CallSignature } from "@/components/scval-view";
+import { UntrustedText } from "@/components/untrusted-text";
 import { tokenMove, type TokenMove } from "@/lib/token-move";
 import {
   TreeElbow,
@@ -42,7 +43,10 @@ function MoveLine({ move }: { move: TokenMove }) {
       <span className="font-mono">
         {move.amount}
         {move.code === undefined ? null : (
-          <span className="text-muted-foreground"> {move.code}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            <UntrustedText value={move.code} maxLength={12} />
+          </span>
         )}
       </span>
       {move.from === undefined ? null : (
