@@ -476,7 +476,7 @@ function DetailsSkeleton() {
 function AccountSkeleton({ tab }: { tab: string }) {
   return (
     <Tabs value={tab}>
-      <TabsList className="h-auto gap-2 bg-transparent p-0">
+      <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
         {TAB_PLACEHOLDER_WIDTHS.map((width) => (
           <TabsTrigger key={width} value={width} className={TAB_PILL} disabled>
             <ValueBar className={width} />
@@ -555,7 +555,7 @@ export function AccountPage() {
           setParams(next, { replace: true });
         }}
       >
-        <TabsList className="h-auto gap-2 bg-transparent p-0">
+        <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
           <TabsTrigger value="details" className={TAB_PILL}>
             Details
           </TabsTrigger>

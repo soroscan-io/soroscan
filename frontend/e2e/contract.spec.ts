@@ -306,6 +306,22 @@ test("tabs are shareable through the url", async ({ page }) => {
   );
 });
 
+for (const width of [320, 390]) {
+  test(`every tab fits a ${width}px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/contract/${WASM_CONTRACT}`);
+
+    await expect(page.getByRole("tab")).toHaveCount(4);
+    for (const tab of await page.getByRole("tab").all()) {
+      await expect(tab).toBeInViewport({ ratio: 1 });
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBe(0);
+  });
+}
+
 test("an invalid address is rejected before any request goes out", async ({
   page,
 }) => {
