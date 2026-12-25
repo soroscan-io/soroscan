@@ -66,3 +66,20 @@ test("degrades to network unreachable when every provider is down", async ({
     timeout: 20000,
   });
 });
+
+for (const width of [320, 360, 390]) {
+  test(`every header control fits a ${width}px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+
+    const header = page.getByRole("banner");
+    for (const name of [/Search/, /Switch network/, /Switch to the/]) {
+      const control = header.getByRole("button", { name });
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    const overflow = await header.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  });
+}
