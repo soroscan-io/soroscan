@@ -253,6 +253,28 @@ func (s *Store) SetCheckpoint(ctx context.Context, name string, ledger int64) er
 	return nil
 }
 
+// Freshness tells how recent the index is.
+type Freshness struct {
+	LastLedger int64
+	ClosedAt   time.Time // zero while the index is empty
+}
+
+// Freshness returns the newest ledger that holds a contract call. On pubnet
+// nearly every ledger does, so its close time shows how far behind we are.
+func (s *Store) Freshness(ctx context.Context) (Freshness, error) {
+	var fresh Freshness
+	err := s.pool.QueryRow(ctx,
+		`SELECT ledger, ledger_closed_at FROM contract_transactions ORDER BY ledger_closed_at DESC LIMIT 1`,
+	).Scan(&fresh.LastLedger, &fresh.ClosedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Freshness{}, nil
+	}
+	if err != nil {
+		return Freshness{}, fmt.Errorf("query freshness: %w", err)
+	}
+	return fresh, nil
+}
+
 // LedgerStats summarizes one ledger's contract activity. Indexed reports
 // whether the worker has reached the ledger at all: zeros in an indexed
 // ledger mean real silence, zeros in an unindexed one mean nothing yet.

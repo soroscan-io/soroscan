@@ -28,7 +28,7 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 
 - Frontend: React, TypeScript, Vite
 - Data: Stellar RPC and Horizon with provider failover, plus Soroscan's own indexer
-- Indexer: Go and TimescaleDB, reading ledgers from the public Stellar ledger archive
+- Indexer: Go and TimescaleDB, reading ledgers from the public Stellar ledger archive, with two RPC servers as a backup
 
 ## Repository layout
 
@@ -55,7 +55,7 @@ go build ./...
 go test ./...
 ```
 
-The services read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension. Storage tests need `TEST_DATABASE_URL` pointing at a disposable database and skip without it.
+The services read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension. `cmd/watch` raises an alarm when the index falls behind; it also needs `ALERT_URL`, an address that accepts a plain text POST. Storage tests need `TEST_DATABASE_URL` pointing at a disposable database and skip without it.
 
 CI runs the frontend format check, lint, typecheck, tests, and build, plus the Go suite against TimescaleDB, on every pull request.
 

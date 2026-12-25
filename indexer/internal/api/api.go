@@ -38,6 +38,7 @@ var functionPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 type reader interface {
 	TransactionsByContract(ctx context.Context, contractStrkey string, before *store.Cursor, limit int, filter store.TransactionFilter) (store.Page, error)
 	LedgerStats(ctx context.Context, sequence uint32) (store.LedgerStats, error)
+	Freshness(ctx context.Context) (store.Freshness, error)
 }
 
 type iconSource interface {
@@ -59,10 +60,35 @@ func (h *Handler) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /contracts/{id}/transactions", h.contractTransactions)
 	mux.HandleFunc("GET /ledgers/{sequence}/soroban", h.ledgerSoroban)
+	mux.HandleFunc("GET /status", h.status)
 	mux.HandleFunc("GET /assets/{code}/{issuer}/icon", h.assetIcon)
 	mux.HandleFunc("GET /assets/{code}/{issuer}/meta", h.assetMeta)
 	mux.HandleFunc("GET /assets/icons", h.cachedIcons)
 	return mux
+}
+
+type statusOut struct {
+	LastLedger    int64     `json:"last_ledger"`
+	LastClosedAt  time.Time `json:"last_closed_at"`
+	BehindSeconds int64     `json:"behind_seconds"`
+}
+
+func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
+	fresh, err := h.store.Freshness(r.Context())
+	if err != nil {
+		log.Printf("api: status: %v", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if fresh.ClosedAt.IsZero() {
+		writeError(w, http.StatusServiceUnavailable, "nothing indexed yet")
+		return
+	}
+	writeJSON(w, statusOut{
+		LastLedger:    fresh.LastLedger,
+		LastClosedAt:  fresh.ClosedAt.UTC(),
+		BehindSeconds: int64(time.Since(fresh.ClosedAt).Seconds()),
+	})
 }
 
 // FeeCharged is a string: stroop amounts are 64-bit and json numbers

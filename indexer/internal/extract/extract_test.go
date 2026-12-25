@@ -417,3 +417,51 @@ func TestExtractMuxedContractArgument(t *testing.T) {
 		t.Errorf("ArgsJSON = %s, want %s", got, want)
 	}
 }
+
+func TestUnknownMetaVersionIsAnError(t *testing.T) {
+	meta := &xdr.LedgerCloseMeta{V: 1, V1: &xdr.LedgerCloseMetaV1{
+		TxProcessing: []xdr.TransactionResultMeta{{TxApplyProcessing: xdr.TransactionMeta{V: 5}}},
+	}}
+	if _, err := Extract(meta); err == nil {
+		t.Error("Extract accepted transaction meta version 5")
+	}
+	if _, err := OmitsDiagnostics(meta); err == nil {
+		t.Error("OmitsDiagnostics accepted transaction meta version 5")
+	}
+}
+
+func TestOmitsDiagnosticsOnlyExpectsThemFromContractCalls(t *testing.T) {
+	event := xdr.DiagnosticEvent{}
+	call := xdr.OperationResultTr{Type: xdr.OperationTypeInvokeHostFunction, InvokeHostFunctionResult: &xdr.InvokeHostFunctionResult{}}
+	extend := xdr.OperationResultTr{Type: xdr.OperationTypeExtendFootprintTtl, ExtendFootprintTtlResult: &xdr.ExtendFootprintTtlResult{}}
+	restore := xdr.OperationResultTr{Type: xdr.OperationTypeRestoreFootprint, RestoreFootprintResult: &xdr.RestoreFootprintResult{}}
+	tests := []struct {
+		name      string
+		operation xdr.OperationResultTr
+		events    []xdr.DiagnosticEvent
+		want      bool
+	}{
+		{"call with events", call, []xdr.DiagnosticEvent{event}, false},
+		{"call without events", call, nil, true},
+		{"storage extension without events", extend, nil, false},
+		{"storage restore without events", restore, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			results := []xdr.OperationResult{{Code: xdr.OperationResultCodeOpInner, Tr: &tt.operation}}
+			meta := &xdr.LedgerCloseMeta{V: 1, V1: &xdr.LedgerCloseMetaV1{TxProcessing: []xdr.TransactionResultMeta{{
+				Result: xdr.TransactionResultPair{Result: xdr.TransactionResult{
+					Result: xdr.TransactionResultResult{Code: xdr.TransactionResultCodeTxSuccess, Results: &results},
+				}},
+				TxApplyProcessing: xdr.TransactionMeta{V: 4, V4: &xdr.TransactionMetaV4{
+					SorobanMeta:      &xdr.SorobanTransactionMetaV2{},
+					DiagnosticEvents: tt.events,
+				}},
+			}}}}
+			got, err := OmitsDiagnostics(meta)
+			if err != nil || got != tt.want {
+				t.Errorf("OmitsDiagnostics = %v, %v, want %v", got, err, tt.want)
+			}
+		})
+	}
+}

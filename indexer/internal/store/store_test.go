@@ -365,3 +365,45 @@ func testStrkey(t *testing.T, version byte, payload byte) string {
 	raw[34] = byte(crc >> 8)
 	return strkeyEncoding.EncodeToString(raw)
 }
+
+func TestFreshnessIsTheNewestLedgerWithACall(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	st := New(pool)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	_, err = pool.Exec(ctx, `TRUNCATE contract_transactions, contracts, functions, arg_addresses, checkpoints RESTART IDENTITY`)
+	if err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if fresh, err := st.Freshness(ctx); err != nil || !fresh.ClosedAt.IsZero() {
+		t.Errorf("empty index: %+v, %v", fresh, err)
+	}
+
+	newest := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	for ledger, closedAt := range map[uint32]time.Time{900: newest, 100: newest.Add(-30 * 24 * time.Hour)} {
+		row := InvocationRow{
+			ContractID: testStrkey(t, strkeyVersionContract, 0x01),
+			TxHash:     [32]byte{byte(ledger)},
+			Ledger:     ledger,
+			ClosedAt:   closedAt,
+			Function:   "swap",
+		}
+		if err := st.SaveLedger(ctx, ledger, []InvocationRow{row}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh, err := st.Freshness(ctx)
+	if err != nil || fresh.LastLedger != 900 || !fresh.ClosedAt.Equal(newest) {
+		t.Errorf("freshness = %+v, %v", fresh, err)
+	}
+}

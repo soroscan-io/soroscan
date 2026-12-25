@@ -78,7 +78,7 @@ func run(args []string, databaseURL string) error {
 		if err := flags.Parse(args[1:]); err != nil {
 			return fmt.Errorf("parse follow flags: %w", err)
 		}
-		return follow(ctx, client, st, uint32(*start))
+		return follow(ctx, newSource(client, rpcFallbacks()), st, uint32(*start))
 	case "backfill":
 		flags := flag.NewFlagSet("backfill", flag.ContinueOnError)
 		start := flags.Uint64("start", 0, "first ledger sequence")
@@ -99,7 +99,7 @@ func run(args []string, databaseURL string) error {
 	}
 }
 
-func follow(ctx context.Context, client *lake.Client, st *store.Store, startFlag uint32) error {
+func follow(ctx context.Context, src *source, st *store.Store, startFlag uint32) error {
 	last, err := st.CheckpointLedger(ctx, "worker")
 	if err != nil {
 		return fmt.Errorf("read checkpoint: %w", err)
@@ -119,7 +119,7 @@ func follow(ctx context.Context, client *lake.Client, st *store.Store, startFlag
 			log.Printf("follow: stopping at ledger %d", next-1)
 			return nil
 		}
-		saved, err := indexOne(ctx, client, st, next)
+		saved, err := indexOne(ctx, src, st, next)
 		if errors.Is(err, lake.ErrNotYetPublished) {
 			sleep(ctx, tipPollInterval)
 			continue
@@ -217,14 +217,10 @@ func indexBatch(ctx context.Context, client *lake.Client, st *store.Store, from,
 	return nil
 }
 
-func indexOne(ctx context.Context, client *lake.Client, st *store.Store, seq uint32) (int, error) {
-	meta, err := client.FetchLedger(ctx, seq)
+func indexOne(ctx context.Context, src *source, st *store.Store, seq uint32) (int, error) {
+	result, err := src.read(ctx, seq)
 	if err != nil {
 		return 0, err
-	}
-	result, err := extract.Extract(meta)
-	if err != nil {
-		return 0, fmt.Errorf("extract %d: %w", seq, err)
 	}
 	return len(result.Invocations), saveResult(ctx, st, result)
 }
