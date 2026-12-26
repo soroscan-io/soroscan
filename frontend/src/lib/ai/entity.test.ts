@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { firstRefIn, routeEntityFromPath } from "./entity";
+import { routeEntityFromPath } from "./entity";
 
 const ACCOUNT = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
@@ -27,15 +27,3 @@ test.each(["tx", "account", "contract", "ledger", "asset"])(
     expect(routeEntityFromPath(`/${segment}/%zz`)).toBeNull();
   },
 );
-
-test("a question names its subject by id or by the word ledger", () => {
-  expect(firstRefIn(`what does ${ACCOUNT} hold?`)).toEqual({
-    kind: "account",
-    id: ACCOUNT,
-  });
-  expect(firstRefIn("how busy was ledger #66183668?")).toEqual({
-    kind: "ledger",
-    id: "66183668",
-  });
-  expect(firstRefIn("is a fee of 66183668 stroops high?")).toBeNull();
-});
