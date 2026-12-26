@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { ACTIVE_NETWORK, networkUrl } from "@/lib/network";
 
 export const DEFAULT_DESCRIPTION =
   "Explore Stellar and Soroban on-chain: transactions, accounts, assets, smart contracts, and ledgers, on mainnet, testnet, and futurenet.";
@@ -27,12 +28,6 @@ function upsertCanonical(href: string) {
   el.href = href;
 }
 
-function seoOrigin(): string {
-  return window.location.hostname.startsWith("testnet.")
-    ? "https://testnet.soroscan.io"
-    : "https://soroscan.io";
-}
-
 /**
  * Sets the document title, description, canonical link, and social tags for
  * the current route. The app serves one static <head>, so each page keeps its
@@ -52,7 +47,14 @@ export function useSeo(opts: {
     upsertMeta("name", "twitter:title", title);
     upsertMeta("name", "twitter:description", description);
 
-    const url = seoOrigin() + window.location.pathname;
+    const url = networkUrl(
+      {
+        hostname: "soroscan.io",
+        pathname: window.location.pathname,
+        search: "",
+      },
+      ACTIVE_NETWORK,
+    );
     upsertMeta("property", "og:url", url);
     upsertCanonical(url);
 

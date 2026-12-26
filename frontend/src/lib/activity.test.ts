@@ -455,3 +455,25 @@ test("a path payment in one asset is not labelled a swap", () => {
 
   expect(op.label).toBe("Path payment");
 });
+
+test("two assets that share a code but not an issuer are a swap", () => {
+  const op = presentOperation({
+    id: "1",
+    paging_token: "1",
+    transaction_hash: "abc",
+    type: "path_payment_strict_send",
+    source_account: G1,
+    from: G1,
+    to: G1,
+    amount: "5.0000000",
+    asset_type: "credit_alphanum4",
+    asset_code: "USDC",
+    asset_issuer: G1,
+    source_amount: "5.0000000",
+    source_asset_type: "credit_alphanum4",
+    source_asset_code: "USDC",
+    source_asset_issuer: G2,
+  });
+
+  expect(op.label).toBe("Swap");
+});

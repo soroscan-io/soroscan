@@ -72,7 +72,8 @@ export function ActionSummary({
         op.sourceAssetCode &&
         amount &&
         op.assetCode &&
-        op.sourceAssetCode !== op.assetCode;
+        (op.sourceAssetCode !== op.assetCode ||
+          op.sourceAssetIssuer !== op.assetIssuer);
       const via =
         op.hops === undefined || op.hops === 0
           ? null

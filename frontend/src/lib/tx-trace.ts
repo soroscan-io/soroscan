@@ -448,7 +448,7 @@ function changesOf(meta: MetaArm): LedgerEntryChange[] {
   return operations.flatMap((operation) => operation.changes);
 }
 
-function callOf(xdr: Xdr, invocation: InvokeContractArgs, seq = 0): TraceCall {
+function callOf(xdr: Xdr, invocation: InvokeContractArgs): TraceCall {
   return {
     contract: decodeScAddress(
       xdr.ScVal.scvAddress(invocation.contractAddress).toXdr("base64"),
@@ -460,7 +460,7 @@ function callOf(xdr: Xdr, invocation: InvokeContractArgs, seq = 0): TraceCall {
     args: invocation.args.map((arg) => decodeScVal(arg.toXdr("base64"))),
     events: [],
     calls: [],
-    seq,
+    seq: 0,
   };
 }
 
@@ -477,8 +477,8 @@ function fromAuthInvocation(
   const fn = invocation.function;
   const node =
     fn.type === "sorobanAuthorizedFunctionTypeContractFn"
-      ? callOf(xdr, fn.contractFn, depth)
-      : { fn: "create_contract", args: [], events: [], calls: [], seq: depth };
+      ? callOf(xdr, fn.contractFn)
+      : { fn: "create_contract", args: [], events: [], calls: [], seq: 0 };
   // an authorization tree has no interleaved events, so position among
   // siblings is simply the order the entries are listed in
   node.calls = invocation.subInvocations
@@ -540,6 +540,7 @@ function walkEnvelope(xdr: Xdr, envelopeXdr: string): TraceCall[] {
         }
       }
     }
+    root.calls = root.calls.map((call, index) => ({ ...call, seq: index }));
     calls.push(root);
   }
   return calls;

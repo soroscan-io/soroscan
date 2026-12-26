@@ -25,6 +25,18 @@ function errorMessage(error: unknown) {
   return typeof error === "string" ? error : JSON.stringify(error);
 }
 
+const INVALID_PARAMS = -32602;
+
+// every provider refuses the same bad call, so asking the next one is waste
+function isCallersFault(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === "object" &&
+    "code" in error &&
+    error.code === INVALID_PARAMS
+  );
+}
+
 export async function rpcCall<T>(
   network: NetworkId,
   method: string,
@@ -41,18 +53,26 @@ export async function rpcCall<T>(
       body: JSON.stringify({ jsonrpc: "2.0", id: requestId, method, params }),
     },
     signal,
+    (reply) => {
+      if (reply.error !== undefined) {
+        return isCallersFault(reply.error)
+          ? undefined
+          : new UpstreamError(`${method}: ${errorMessage(reply.error)}`);
+      }
+      if (!("result" in reply)) {
+        return new UpstreamError(`${method}: response has no result`);
+      }
+      if (reply.id !== undefined && String(reply.id) !== String(requestId)) {
+        return new UpstreamError(`${method}: response id mismatch`);
+      }
+      return undefined;
+    },
   );
   if (!ok) {
     throw new UpstreamError(`rpc ${status} for ${method}`, status);
   }
   if (body.error !== undefined) {
     throw new UpstreamError(`${method}: ${errorMessage(body.error)}`);
-  }
-  if (!("result" in body)) {
-    throw new UpstreamError(`${method}: response has no result`);
-  }
-  if (body.id !== undefined && String(body.id) !== String(requestId)) {
-    throw new UpstreamError(`${method}: response id mismatch`);
   }
   return body.result as T;
 }

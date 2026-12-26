@@ -164,7 +164,8 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
       const swapped =
         assetCode !== undefined &&
         sourceAssetCode !== undefined &&
-        assetCode !== sourceAssetCode;
+        (assetCode !== sourceAssetCode ||
+          op.asset_issuer !== op.source_asset_issuer);
       return {
         ...base,
         label: swapped ? "Swap" : base.label,

@@ -221,6 +221,29 @@ test("falls back to the envelope auth tree when diagnostics are missing", async 
   expect(root.calls[0].fn).toBe("mint");
 });
 
+test("authorized sub-calls keep the order they were signed in", async () => {
+  const signed = [
+    invocation("harvest", [invocation("mint", []), invocation("burn", [])]),
+    invocation("transfer", []),
+  ];
+  const envelope = envelopeOf(
+    signed.map(
+      (rootInvocation) =>
+        new SorobanAuthorizationEntry({
+          credentials: SorobanCredentials.sorobanCredentialsSourceAccount(),
+          rootInvocation,
+        }),
+    ),
+  );
+  const trace = await decodeTrace(undefined, envelope);
+  const calls = trace!.calls[0].calls.map(({ fn, seq }) => ({ fn, seq }));
+  expect(calls).toEqual([
+    { fn: "mint", seq: 0 },
+    { fn: "burn", seq: 1 },
+    { fn: "transfer", seq: 2 },
+  ]);
+});
+
 test("caps a hostile number of calls and reports the truncation", async () => {
   const events: DiagnosticEvent[] = [];
   for (let index = 0; index < 520; index++) {
