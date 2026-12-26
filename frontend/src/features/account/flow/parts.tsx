@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { TriangleAlert } from "lucide-react";
 import { Identicon } from "@/components/identicon";
 import { UntrustedText } from "@/components/untrusted-text";
 import { useFlowScene } from "@/features/account/flow/context";
@@ -25,8 +26,19 @@ export function Who({ address }: { address: string }) {
   const isDoubled =
     flow.lookAlikes.has(address) ||
     [...flow.lookAlikes.values()].includes(address);
+  const isSuspect =
+    flow.labels.reports.has(address) || flow.lookAlikes.has(address);
   return (
-    <span data-address={address} className="flex min-w-0 items-center gap-1.5">
+    <span
+      data-address={address}
+      className="flex w-fit max-w-full min-w-0 items-center gap-1.5"
+    >
+      {isSuspect ? (
+        <TriangleAlert
+          className="size-3.5 shrink-0 text-destructive"
+          aria-hidden="true"
+        />
+      ) : null}
       <Identicon address={address} />
       {known === undefined ? (
         <UntrustedText

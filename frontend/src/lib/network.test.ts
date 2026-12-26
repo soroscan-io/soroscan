@@ -1,5 +1,6 @@
+import { Asset, Networks } from "@stellar/stellar-sdk/base";
 import { expect, test } from "vitest";
-import { networkUrl, resolveNetwork } from "./network";
+import { NETWORKS, networkUrl, resolveNetwork } from "./network";
 
 test("resolveNetwork picks the network from the subdomain", () => {
   expect(resolveNetwork("testnet.soroscan.io", "")).toBe("testnet");
@@ -48,4 +49,12 @@ test("networkUrl uses the query param elsewhere", () => {
       "mainnet",
     ),
   ).toBe("/ledger/5");
+});
+
+test("knows the contract of XLM on every network", () => {
+  const contractOn = (passphrase: string) =>
+    Asset.native().contractId(passphrase);
+  expect(NETWORKS.mainnet.xlmContract).toBe(contractOn(Networks.PUBLIC));
+  expect(NETWORKS.testnet.xlmContract).toBe(contractOn(Networks.TESTNET));
+  expect(NETWORKS.futurenet.xlmContract).toBe(contractOn(Networks.FUTURENET));
 });

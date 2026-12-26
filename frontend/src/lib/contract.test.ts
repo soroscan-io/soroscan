@@ -1,11 +1,16 @@
 import { expect, test } from "vitest";
 import {
+  adminOf,
   contractCodeKey,
   contractInstanceKey,
   contractInterface,
   decodeContractCode,
   decodeContractInstance,
+  tokenOf,
+  type ContractInstance,
 } from "./contract";
+import { contractNotes } from "./contract-notes";
+import type { ScDisplay } from "./scval";
 
 function hexOf(bytes: Uint8Array): string {
   let hex = "";
@@ -77,6 +82,48 @@ test("decodes a real contract's wasm code entry", async () => {
     "70fe44694c9fe6b0abc69a6da4858fc2aaba04fa10492a466a1d426d04ca8560",
   );
   expect(code?.wasmBytes.length).toBeGreaterThan(0);
+  // what its author wrote into it, read by hand from the same bytes
+  expect(contractNotes(code!.wasmBytes)).toMatchObject({
+    title: "KaleFail Tractor",
+    version: "2.0.0",
+    sdk: "22.0.7",
+  });
+});
+
+test("a contract of the built-in kind names the token it stands for", () => {
+  const text = (value: string): ScDisplay => ({
+    kind: "text",
+    type: "str",
+    text: value,
+  });
+  const instanceOf = (
+    kind: "stellarAsset" | "wasm",
+    name: string,
+  ): ContractInstance => ({
+    executable: kind === "wasm" ? { kind, wasmHash: "a".repeat(64) } : { kind },
+    storage: [
+      {
+        key: text("METADATA"),
+        value: {
+          kind: "map",
+          type: "map",
+          entries: [{ key: text("name"), value: text(name) }],
+        },
+      },
+    ],
+  });
+  expect(tokenOf(instanceOf("stellarAsset", "native"))).toEqual({
+    code: "XLM",
+  });
+  expect(tokenOf(instanceOf("stellarAsset", "USDC:GA5Z"))).toEqual({
+    code: "USDC",
+    issuer: "GA5Z",
+  });
+  // code of its own can claim the same words about itself
+  expect(tokenOf(instanceOf("wasm", "USDC:GA5Z"))).toBeUndefined();
+  expect(
+    tokenOf({ executable: { kind: "stellarAsset" }, storage: [] }),
+  ).toBeUndefined();
 });
 
 test("reads a real contract's interface from its wasm's spec section", async () => {
@@ -208,4 +255,23 @@ test("direction-changing characters in a contract's own names and docs are repla
       },
     ],
   });
+});
+
+test("a built-in contract names who can make more of its token", async () => {
+  // captured from mainnet.sorobanrpc.com for the contract of BLND, whose
+  // issuer gave the right to make more to another contract
+  const instance = await decodeContractInstance(
+    "AAAABgAAAAAAAAAB9dY2s8jXzG7hE8SbmuCde2oc7rMwUvMBIanSieZmJ1MAAAAUAAAAAQAAABMAAAABAAAAAQAAAAMAAAAPAAAACE1FVEFEQVRBAAAAEQAAAAEAAAADAAAADwAAAAdkZWNpbWFsAAAAAAMAAAAHAAAADwAAAARuYW1lAAAADgAAAD1CTE5EOkdESkVIVEJFNlpIVVhTV0ZJNjQyRENHTFVPRUNMSFBGM0tTWEhQWFRTVEo3RTNKRjZNUTVFWllZAAAAAAAADwAAAAZzeW1ib2wAAAAAAA4AAAAEQkxORAAAABAAAAABAAAAAQAAAA8AAAAFQWRtaW4AAAAAAAASAAAAAZ0Gel9AkUsDWuu6+SbUCRlzFlK2nwK7xX8HAimS6MEoAAAAEAAAAAEAAAABAAAADwAAAAlBc3NldEluZm8AAAAAAAAQAAAAAQAAAAIAAAAPAAAACUFscGhhTnVtNAAAAAAAABEAAAABAAAAAgAAAA8AAAAKYXNzZXRfY29kZQAAAAAADgAAAARCTE5EAAAADwAAAAZpc3N1ZXIAAAAAAA0AAAAg0kPMJPZPS8rFR7mhiMujiCWd5dqlc77zlNPybSXzIdI=",
+  );
+  expect(tokenOf(instance!)?.code).toBe("BLND");
+  expect(adminOf(instance!)).toBe(
+    "CCOQM6S7ICIUWA225O5PSJWUBEMXGFSSW2PQFO6FP4DQEKMS5DASRGRR",
+  );
+  // code of its own can keep the same words
+  expect(
+    adminOf({
+      ...instance!,
+      executable: { kind: "wasm", wasmHash: "a".repeat(64) },
+    }),
+  ).toBeUndefined();
 });

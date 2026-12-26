@@ -13,7 +13,8 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 - **First-class contract pages** - interface, metadata, storage, and every direct invocation across a contract's entire history, filterable by function and date
 - **Money flow** - follow where an account's money came from and where it went, hop by hop, with every trail shareable as a link
 - **Names and warnings** - who is behind an address or a token, and which ones were reported, from a [public list](https://github.com/soroscan-io/address-labels) that everybody can add to
-- **Live network view** - streaming ledgers and transactions as they close
+- **Token pages** - price and trades on Stellar's own exchange, where the supply is, and a check for danger signs, such as a token that nobody buys back
+- **Live network view** - prices, new ledgers, and what happens in them as they close, with the most used contracts of the day
 - **Built-in AI assistant** - answers questions about on-chain data, grounded in the same live Horizon, RPC, and index data the explorer shows
 - **Honest data boundaries** - the UI always tells you how far history goes and where the data comes from
 

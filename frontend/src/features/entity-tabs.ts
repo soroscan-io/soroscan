@@ -1,7 +1,27 @@
+import { useState, type FocusEvent } from "react";
 import { useSearchParams } from "react-router";
 
 export const TAB_PILL =
-  "flex-none rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none";
+  "flex-none rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none in-data-pressed:focus-visible:border-transparent in-data-pressed:focus-visible:outline-none in-data-pressed:focus-visible:ring-0";
+
+/**
+ * For the list around the tabs. A tab gives itself the focus when it is
+ * pressed, which to the browser looks like the keyboard, so that every tab
+ * that is clicked would get the ring meant for the keyboard.
+ */
+export function usePressed() {
+  const [isPressed, setIsPressed] = useState(false);
+  return {
+    "data-pressed": isPressed ? "" : undefined,
+    onPointerDown: () => setIsPressed(true),
+    onKeyDown: () => setIsPressed(false),
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        setIsPressed(false);
+      }
+    },
+  };
+}
 
 const TAB_PARAM = "tab";
 

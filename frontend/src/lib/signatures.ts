@@ -40,22 +40,12 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-/**
- * Recovers the signer hints for a transaction's signatures. The
- * decorated signature vector is the last field of every envelope shape,
- * and its exact size follows from the signature lengths Horizon
- * reports, so the tail parses without decoding the transaction itself.
- * Every parsed signature must byte-match Horizon's copy; any mismatch
- * discards the whole parse instead of risking a wrong attribution.
- */
-export function extractSignatureHints(
-  envelopeXdr: string,
+/** Reads a list of signatures that ends at a place, and where it begins. */
+function signaturesBefore(
+  envelope: Uint8Array,
+  end: number,
   signatures: string[],
-): DecoratedSignature[] | undefined {
-  const envelope = bytesOf(envelopeXdr);
-  if (envelope === undefined || signatures.length === 0) {
-    return undefined;
-  }
+): { start: number; found: DecoratedSignature[] } | undefined {
   const expected: Uint8Array[] = [];
   for (const signature of signatures) {
     const bytes = bytesOf(signature);
@@ -64,17 +54,15 @@ export function extractSignatureHints(
     }
     expected.push(bytes);
   }
-  const tailLength =
-    4 + expected.reduce((sum, bytes) => sum + 8 + padded(bytes.length), 0);
-  if (envelope.length < tailLength) {
+  const start =
+    end -
+    4 -
+    expected.reduce((sum, bytes) => sum + 8 + padded(bytes.length), 0);
+  if (start < 0 || u32At(envelope, start) !== signatures.length) {
     return undefined;
   }
-  let at = envelope.length - tailLength;
-  if (u32At(envelope, at) !== signatures.length) {
-    return undefined;
-  }
-  at += 4;
-  const out: DecoratedSignature[] = [];
+  let at = start + 4;
+  const found: DecoratedSignature[] = [];
   for (let index = 0; index < expected.length; index++) {
     const hint = envelope.subarray(at, at + 4);
     at += 4;
@@ -87,9 +75,43 @@ export function extractSignatureHints(
     if (!sameBytes(body, expected[index])) {
       return undefined;
     }
-    out.push({ hint: hexOf(hint), signature: signatures[index] });
+    found.push({ hint: hexOf(hint), signature: signatures[index] });
   }
-  return out;
+  return { start, found };
+}
+
+const EXTENSION_BYTES = 4; // between the two lists of a fee bump, always zero
+
+/**
+ * Recovers the signer hints for a transaction's signatures. The
+ * decorated signature vector is the last field of every envelope shape,
+ * and its exact size follows from the signature lengths Horizon
+ * reports, so the tail parses without decoding the transaction itself.
+ * Every parsed signature must byte-match Horizon's copy; any mismatch
+ * discards the whole parse instead of risking a wrong attribution.
+ *
+ * @param inner - the signatures of the transaction a fee bump wraps, which
+ * stand right before its own and follow them in the answer
+ */
+export function extractSignatureHints(
+  envelopeXdr: string,
+  signatures: string[],
+  inner: string[] = [],
+): DecoratedSignature[] | undefined {
+  const envelope = bytesOf(envelopeXdr);
+  if (envelope === undefined || signatures.length === 0) {
+    return undefined;
+  }
+  const outer = signaturesBefore(envelope, envelope.length, signatures);
+  if (outer === undefined || inner.length === 0) {
+    return outer?.found;
+  }
+  const wrapped = signaturesBefore(
+    envelope,
+    outer.start - EXTENSION_BYTES,
+    inner,
+  );
+  return wrapped && [...outer.found, ...wrapped.found];
 }
 
 /** The 4-byte hint (hex) of a G address, for matching signatures to signers. */

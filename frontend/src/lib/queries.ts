@@ -1,23 +1,28 @@
-import { QueryClient, queryOptions } from "@tanstack/react-query";
 import {
+  QueryClient,
+  queryOptions,
+  type Query,
+  type QueryCache,
+  type QueryState,
+} from "@tanstack/react-query";
+import {
+  BeforeHistoryError,
   fetchAccount,
   fetchAccountOffers,
   fetchAccountOperations,
+  fetchAssetStat,
   fetchTransactionMeta,
   fetchLatestOperations,
-  fetchLatestTransactions,
   fetchLedger,
   fetchLedgerOperations,
+  fetchOldestLedger,
   fetchTransaction,
   fetchTransactionEffects,
   fetchTransactionOperations,
   NotFoundError,
+  type AssetRef,
+  type EffectRecord,
 } from "@/lib/horizon/client";
-import {
-  buildActivityRows,
-  presentOperation,
-  type ActivityRow,
-} from "@/lib/activity";
 import { chainNow } from "@/lib/clock";
 import {
   fetchFeeStats,
@@ -27,9 +32,11 @@ import {
 } from "@/lib/rpc/client";
 import { groupByTransaction, type HistoryEntry } from "@/lib/history";
 import {
+  fetchBusiestContracts,
   fetchContractTransactions,
   fetchIndexStatus,
   fetchLedgerSoroban,
+  type IndexedTransaction,
   type IndexStatus,
   type TransactionsQuery,
 } from "@/lib/indexer/client";
@@ -43,6 +50,8 @@ import {
   type ContractInterfaceInfo,
   type ContractInstance,
 } from "@/lib/contract";
+import { contractNotes, type ContractNotes } from "@/lib/contract-notes";
+import { fetchAccountOpening, openingLedger } from "@/lib/account-opening";
 import { decodeReturnValue } from "@/lib/tx-meta";
 import { fetchArchivedMeta } from "@/lib/ledger-lake";
 import { builtInError } from "@/lib/failure-text";
@@ -57,18 +66,72 @@ import { decodeXdrJson } from "@/lib/xdr-decode";
 import type { ScDisplay } from "@/lib/scval";
 import type { NetworkId } from "@/lib/network";
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: false, // one attempt already rotates through every provider
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
-const LEDGER_CLOSE_MS = 5000;
+export const LEDGER_CLOSE_MS = 5000;
 const INDEX_WAIT_TRIES = 12;
-const ERROR_BACKOFF_MS = 30_000;
+export const ERROR_BACKOFF_MS = 30_000;
+
+/** That something does not exist is an answer, not a failure. */
+function isAnswer(error: Error | null): boolean {
+  return error instanceof NotFoundError || error instanceof BeforeHistoryError;
+}
+
+/** Whether the last try failed, also where an earlier one did not. */
+function hasFailed(state: QueryState<unknown>): boolean {
+  return state.errorUpdatedAt > state.dataUpdatedAt && !isAnswer(state.error);
+}
+
+/** When to ask again for what could not be loaded, while it is on screen. */
+function retryDelay({ state }: { state: QueryState<unknown> }): number | false {
+  return hasFailed(state) ? ERROR_BACKOFF_MS : false;
+}
+
+/** Asks again at this pace while something is on screen, or sooner after a failure. */
+export function refreshEvery(pace: number, isPaused: boolean) {
+  return ({ state }: { state: QueryState<unknown> }): number | false =>
+    isPaused ? false : hasFailed(state) ? ERROR_BACKOFF_MS : pace;
+}
+
+/**
+ * Asking again changes nothing on screen until there is an answer. The library
+ * drops a failure as soon as it asks again, so a page would jump between its
+ * message and an empty outline. And it calls failed what only could not be
+ * refreshed, so a page would take back what it shows.
+ */
+function keepWhatIsShown(cache: QueryCache) {
+  const failures = new WeakMap<Query, Error>();
+  cache.subscribe((event) => {
+    const { query } = event;
+    if (event.type === "observerRemoved" && query.getObserversCount() === 0) {
+      failures.delete(query); // whoever comes back starts anew
+    }
+    if (event.type !== "updated") {
+      return;
+    }
+    const { action } = event;
+    const isEmpty = query.state.data === undefined;
+    if (action.type === "error" && isEmpty) {
+      failures.set(query, action.error);
+    } else if (action.type === "error" && !isAnswer(action.error)) {
+      query.setState({ status: "success", error: null });
+    } else if (action.type === "fetch" && isEmpty && failures.has(query)) {
+      query.setState({ status: "error", error: failures.get(query) });
+    }
+  });
+}
+
+export function createQueryClient(): QueryClient {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false, // one attempt already rotates through every provider
+        refetchOnWindowFocus: false,
+        refetchInterval: retryDelay,
+      },
+    },
+  });
+  keepWhatIsShown(client.getQueryCache());
+  return client;
+}
 
 const EXPECTED_DETECT_MS = 7500; // one cadence (~5.5s) + RPC ingest lag (~2s)
 
@@ -96,7 +159,7 @@ export function healthQuery(network: NetworkId) {
     queryKey: [network, "rpc", "health"],
     queryFn: ({ signal }) => fetchHealth(network, signal),
     refetchInterval: (query) => {
-      if (query.state.status === "error") {
+      if (hasFailed(query.state)) {
         return ERROR_BACKOFF_MS;
       }
       const data = query.state.data;
@@ -116,8 +179,7 @@ export function feeStatsQuery(network: NetworkId) {
   return queryOptions({
     queryKey: [network, "rpc", "fee-stats"],
     queryFn: ({ signal }) => fetchFeeStats(network, signal),
-    refetchInterval: (query) =>
-      query.state.status === "error" ? ERROR_BACKOFF_MS : 30_000,
+    refetchInterval: refreshEvery(30_000, false),
     staleTime: 25_000,
   });
 }
@@ -130,57 +192,12 @@ export function ledgerQuery(network: NetworkId, sequence: string) {
   });
 }
 
-const OPS_LOOKBACK = 25; // first ops for ~8 txs without joining heavy tx envelopes
-
-// one mass-payout tx can hold 100+ operations and eat the whole lookback,
-// leaving the other rows untyped; those few fetch their first op directly
-async function fillMissingOps(
-  network: NetworkId,
-  rows: ActivityRow[],
-  signal: AbortSignal,
-): Promise<ActivityRow[]> {
-  const fetched = await Promise.all(
-    rows.map(async (row) => {
-      if (row.op !== undefined) {
-        return row; // hashes were already shape-checked in buildActivityRows
-      }
-      try {
-        const page = await fetchTransactionOperations(
-          network,
-          row.tx.hash,
-          1,
-          signal,
-        );
-        const op = page._embedded.records[0];
-        return op === undefined ? row : { ...row, op: presentOperation(op) };
-      } catch {
-        return row; // an untyped row beats failing the whole feed
-      }
-    }),
-  );
-  return fetched;
-}
-
-// polled, not streamed: Horizon tx records carry full XDR envelopes, so a
-// mainnet-volume SSE feed moves hundreds of KB per reconnect for 8 rows;
-// an operations lookback rides the same beat to say what each tx does
-export function latestActivityQuery(network: NetworkId, limit: number) {
+/** Where the history that can be read begins. */
+export function oldestLedgerQuery(network: NetworkId) {
   return queryOptions({
-    queryKey: [network, "horizon", "activity", "latest", limit],
-    queryFn: async ({ signal }) => {
-      const [txs, ops] = await Promise.all([
-        fetchLatestTransactions(network, limit, signal),
-        fetchLatestOperations(network, OPS_LOOKBACK, signal),
-      ]);
-      const rows = buildActivityRows(
-        txs._embedded.records,
-        ops._embedded.records,
-      );
-      return fillMissingOps(network, rows, signal);
-    },
-    refetchInterval: (query) =>
-      query.state.status === "error" ? ERROR_BACKOFF_MS : LEDGER_CLOSE_MS,
-    staleTime: LEDGER_CLOSE_MS - 1000,
+    queryKey: [network, "horizon", "ledger", "oldest"],
+    queryFn: ({ signal }) => fetchOldestLedger(network, signal),
+    staleTime: 60 * 60 * 1000,
   });
 }
 
@@ -192,7 +209,7 @@ export function txQuery(network: NetworkId, hash: string) {
     // a just-submitted transaction reaches Horizon within seconds; keep
     // looking while the page is open instead of leaving a stale 404
     refetchInterval: (query) =>
-      query.state.error instanceof NotFoundError ? 10_000 : false,
+      query.state.error instanceof NotFoundError ? 10_000 : retryDelay(query),
   });
 }
 
@@ -202,6 +219,11 @@ export function txOperationsQuery(network: NetworkId, hash: string) {
     queryFn: ({ signal }) =>
       fetchTransactionOperations(network, hash, 200, signal),
     staleTime: Infinity,
+    // every transaction has some, so whoever knows of none is a bit behind
+    refetchInterval: (query) =>
+      query.state.error instanceof NotFoundError
+        ? LEDGER_CLOSE_MS
+        : retryDelay(query),
   });
 }
 
@@ -264,10 +286,11 @@ export function txSorobanQuery(
           ? undefined
           : await fetchArchivedMeta(network, ledger, hash, signal)) ??
         (await fetchTransactionMeta(network, hash, signal));
+      // a failed call answered nothing, and its meta holds a filler there
       const returnValue =
-        tx.status === "SUCCESS" && metaXdr !== undefined
-          ? await decodeReturnValue(metaXdr)
-          : undefined;
+        tx.status === "FAILED" || metaXdr === undefined
+          ? undefined
+          : await decodeReturnValue(metaXdr);
       const trace = await decodeTrace(metaXdr, envelopeXdr);
       const lastError =
         metaXdr === undefined ? undefined : await decodeHostError(metaXdr);
@@ -314,14 +337,35 @@ export function txDecodedXdrQuery(
   });
 }
 
-/** Horizon's page limit; a transaction can have more effects than this. */
-export const MAX_TX_EFFECTS = 200;
+const EFFECTS_AT_ONCE = 200; // the most Horizon gives per request
 
+/** How many effects are read. Hardly any transaction has more. */
+export const MAX_TX_EFFECTS = 1000;
+
+/** All effects of a transaction, because totals need every one of them. */
 export function txEffectsQuery(network: NetworkId, hash: string) {
   return queryOptions({
     queryKey: [network, "horizon", "tx", hash, "effects"],
-    queryFn: ({ signal }) =>
-      fetchTransactionEffects(network, hash, MAX_TX_EFFECTS, signal),
+    queryFn: async ({ signal }) => {
+      const effects: EffectRecord[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await fetchTransactionEffects(
+          network,
+          hash,
+          EFFECTS_AT_ONCE,
+          cursor,
+          signal,
+        );
+        const { records } = page._embedded;
+        effects.push(...records);
+        cursor =
+          records.length < EFFECTS_AT_ONCE
+            ? undefined
+            : records.at(-1)?.paging_token;
+      } while (cursor !== undefined && effects.length < MAX_TX_EFFECTS);
+      return effects;
+    },
     staleTime: Infinity,
   });
 }
@@ -337,6 +381,33 @@ export function accountQuery(network: NetworkId, address: string) {
   });
 }
 
+export function assetStatQuery(
+  network: NetworkId,
+  { code, issuer }: Required<AssetRef>,
+) {
+  return queryOptions({
+    queryKey: [network, "horizon", "asset", code, issuer],
+    queryFn: ({ signal }) => fetchAssetStat(network, code, issuer, signal),
+    staleTime: 60 * 1000,
+  });
+}
+
+// an opening never changes. The ledger in the key tells the lives of an
+// address apart when it was closed and opened again
+export function accountOpeningQuery(
+  network: NetworkId,
+  address: string,
+  sequence: string,
+) {
+  const ledger = openingLedger(sequence);
+  return queryOptions({
+    queryKey: [network, "account", address, "opening", ledger],
+    queryFn: async ({ signal }) =>
+      (await fetchAccountOpening(network, address, ledger, signal)) ?? null,
+    staleTime: Infinity,
+  });
+}
+
 // history is walked page by page rather than accumulated, so each page is
 // its own cache entry and going back is free
 export function accountOperationsQuery(
@@ -346,7 +417,15 @@ export function accountOperationsQuery(
   cursor?: string,
 ) {
   return queryOptions({
-    queryKey: [network, "horizon", "account", address, "operations", cursor],
+    queryKey: [
+      network,
+      "horizon",
+      "account",
+      address,
+      "operations",
+      limit,
+      cursor,
+    ],
     queryFn: ({ signal }) =>
       fetchAccountOperations(network, address, limit, cursor, signal),
     staleTime: LEDGER_CLOSE_MS,
@@ -407,6 +486,7 @@ export interface ContractCodeDetails {
   code: ContractCode | undefined;
   /** undefined when the wasm has no spec section, or is too malformed to parse */
   interface: ContractInterfaceInfo | undefined;
+  notes: ContractNotes;
 }
 
 // keyed by hash alone, not by contract id: every contract deployed from
@@ -426,7 +506,11 @@ export function contractCodeQuery(network: NetworkId, wasmHash: string) {
         code === undefined
           ? undefined
           : await contractInterface(code.wasmBytes);
-      return { code, interface: contractInterfaceInfo };
+      return {
+        code,
+        interface: contractInterfaceInfo,
+        notes: code === undefined ? {} : contractNotes(code.wasmBytes),
+      };
     },
     staleTime: Infinity,
   });
@@ -491,8 +575,8 @@ export function contractErrorQuery(
 export interface ContractInvocations {
   /** one row per top-level invocation of the contract, most recent first */
   entries: HistoryEntry[];
-  /** how many transactions the indexer page held before Horizon lookups */
-  txCount: number;
+  /** all of them as the index has them, also those Horizon did not answer for */
+  indexed: IndexedTransaction[];
   nextCursor?: string;
   /** how far the index had read when it gave this page */
   indexStatus?: IndexStatus;
@@ -510,9 +594,17 @@ export interface LedgerActivity {
   truncated: boolean;
 }
 
-export function ledgerOperationsQuery(network: NetworkId, sequence: string) {
+/**
+ * What a ledger did. The fees are part of the transactions, which take four
+ * times as much data, so a page that shows no fees does without them.
+ */
+export function ledgerOperationsQuery(
+  network: NetworkId,
+  sequence: string,
+  hasFees = true,
+) {
   return queryOptions({
-    queryKey: [network, "horizon", "ledger", sequence, "operations"],
+    queryKey: [network, "horizon", "ledger", sequence, "operations", hasFees],
     queryFn: async ({ signal }): Promise<LedgerActivity> => {
       const records = [];
       let cursor: string | undefined;
@@ -521,8 +613,7 @@ export function ledgerOperationsQuery(network: NetworkId, sequence: string) {
         const batch = await fetchLedgerOperations(
           network,
           sequence,
-          LEDGER_OPS_PAGE,
-          cursor,
+          { limit: LEDGER_OPS_PAGE, cursor, hasTransactions: hasFees },
           signal,
         );
         records.push(...batch._embedded.records);
@@ -541,6 +632,33 @@ export function ledgerOperationsQuery(network: NetworkId, sequence: string) {
   });
 }
 
+/** What happened last on the whole network, the newest first. */
+export function latestOperationsQuery(network: NetworkId) {
+  return queryOptions({
+    queryKey: [network, "horizon", "operations", "latest"],
+    queryFn: async ({ signal }): Promise<LedgerActivity> => {
+      const page = await fetchLatestOperations(
+        network,
+        LEDGER_OPS_PAGE,
+        signal,
+      );
+      return {
+        entries: groupByTransaction(page._embedded.records),
+        truncated: false,
+      };
+    },
+    staleTime: LEDGER_CLOSE_MS,
+  });
+}
+
+export function busiestContractsQuery(network: NetworkId) {
+  return queryOptions({
+    queryKey: [network, "indexer", "busiest-contracts"],
+    queryFn: ({ signal }) => fetchBusiestContracts(network, signal),
+    staleTime: 60_000,
+  });
+}
+
 export function ledgerSorobanQuery(network: NetworkId, sequence: number) {
   return queryOptions({
     queryKey: [network, "indexer", "ledger", sequence, "soroban"],
@@ -548,10 +666,11 @@ export function ledgerSorobanQuery(network: NetworkId, sequence: number) {
     // the answer is final once indexed; until then the worker may catch up,
     // which takes seconds for a new ledger, so asking again soon is enough
     staleTime: LEDGER_CLOSE_MS,
-    refetchInterval: ({ state }) =>
-      state.data?.indexed === false && state.dataUpdateCount < INDEX_WAIT_TRIES
+    refetchInterval: (query) =>
+      query.state.data?.indexed === false &&
+      query.state.dataUpdateCount < INDEX_WAIT_TRIES
         ? LEDGER_CLOSE_MS
-        : false,
+        : retryDelay(query),
   });
 }
 
@@ -614,7 +733,7 @@ export function contractInvocationsQuery(
       }
       return {
         entries,
-        txCount: page.transactions.length,
+        indexed: page.transactions,
         nextCursor: page.nextCursor,
         indexStatus,
       };

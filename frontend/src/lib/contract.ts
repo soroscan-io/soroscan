@@ -6,6 +6,7 @@ import type {
 } from "@stellar/stellar-sdk/xdr";
 import { sanitizeChainText } from "@/lib/format";
 import { decodeScVal, type ScDisplay } from "@/lib/scval";
+import type { AssetRef } from "@/lib/horizon/client";
 import { hexOf } from "@/lib/hex";
 
 type Xdr = typeof import("@stellar/stellar-sdk/xdr");
@@ -90,6 +91,47 @@ export async function decodeContractInstance(
   } catch {
     return undefined;
   }
+}
+
+/** Who can make more of the asset that a contract of the built-in kind stands for. */
+export function adminOf({
+  executable,
+  storage,
+}: ContractInstance): string | undefined {
+  if (executable.kind !== "stellarAsset") {
+    return undefined;
+  }
+  const admin = storage.find(
+    ({ key }) =>
+      key.kind === "vec" &&
+      key.items[0]?.kind === "text" &&
+      key.items[0].text === "Admin",
+  )?.value;
+  return admin?.kind === "address" ? admin.address : undefined;
+}
+
+/** The asset a contract of the built-in kind stands for. */
+export function tokenOf({
+  executable,
+  storage,
+}: ContractInstance): AssetRef | undefined {
+  // anyone can store the same words in a contract with code of its own
+  if (executable.kind !== "stellarAsset") {
+    return undefined;
+  }
+  const entriesOf = (value?: ScDisplay) =>
+    value?.kind === "map" ? value.entries : [];
+  const valueOf = (
+    entries: Array<{ key: ScDisplay; value: ScDisplay }>,
+    name: string,
+  ) =>
+    entries.find(({ key }) => key.kind === "text" && key.text === name)?.value;
+  const named = valueOf(entriesOf(valueOf(storage, "METADATA")), "name");
+  if (named?.kind !== "text") {
+    return undefined;
+  }
+  const [code, issuer] = named.text.split(":");
+  return code === "native" ? { code: "XLM" } : { code, issuer };
 }
 
 export interface ContractCode {

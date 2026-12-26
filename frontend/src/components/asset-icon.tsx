@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import xlmIcon from "@/assets/xlm.svg";
 import { isNativeAsset } from "@/lib/asset-meta";
 import { assetIconUrl } from "@/lib/indexer/client";
+import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
@@ -13,24 +15,27 @@ function hueOf(code: string) {
   return hash % 360;
 }
 
+interface AssetIconProps {
+  code: string;
+  issuer?: string;
+  size?: number;
+  className?: string;
+}
+
 /**
- * XLM ships its bundled logo. An issued asset starts as a deterministic
+ * The logo alone, for a place that says itself who issued the asset. XLM
+ * ships its bundled logo. An issued asset starts as a deterministic
  * letter chip and upgrades in place once the soroscan icon proxy serves
  * the logo its issuer published over SEP-1; the proxy fetches and caches
  * issuer images so viewers never talk to issuer hosts themselves. No
  * logo, a failed load, or a network without the proxy keeps the chip.
  */
-export function AssetIcon({
+export function AssetLogo({
   code,
   issuer,
   size = 20,
   className,
-}: {
-  code: string;
-  issuer?: string;
-  size?: number;
-  className?: string;
-}) {
+}: AssetIconProps) {
   const [loadedSrc, setLoadedSrc] = useState<string>();
   const [failedSrc, setFailedSrc] = useState<string>();
   if (isNativeAsset(code, issuer)) {
@@ -41,7 +46,7 @@ export function AssetIcon({
         height={size}
         alt=""
         aria-hidden="true"
-        className={cn("shrink-0 -translate-y-px", className)}
+        className={cn("shrink-0", className)}
       />
     );
   }
@@ -51,9 +56,7 @@ export function AssetIcon({
       : assetIconUrl(ACTIVE_NETWORK, code, issuer);
   return (
     <span
-      // sentence codes are uppercase, whose optical center sits above the
-      // line-box center the flex centering uses; one pixel up corrects it
-      className={cn("relative flex shrink-0 -translate-y-px", className)}
+      className={cn("relative flex shrink-0", className)}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
@@ -89,5 +92,33 @@ export function AssetIcon({
         />
       ) : null}
     </span>
+  );
+}
+
+/**
+ * The logo of an asset next to its code, behind a warning when its issuer was
+ * reported: the issuer picks the logo, and copying a known one is how a fake
+ * token passes for the real one.
+ */
+export function AssetIcon(props: AssetIconProps) {
+  const { reports } = useLabels();
+  const isReported = props.issuer !== undefined && reports.has(props.issuer);
+  return (
+    <>
+      {isReported ? (
+        <>
+          <TriangleAlert
+            className="size-3.5 shrink-0 self-center text-destructive"
+            aria-hidden="true"
+          />
+          <span className="sr-only">From a reported issuer: </span>
+        </>
+      ) : null}
+      {/* codes are capitals, whose middle sits above that of the line */}
+      <AssetLogo
+        {...props}
+        className={cn("-translate-y-px", props.className)}
+      />
+    </>
   );
 }

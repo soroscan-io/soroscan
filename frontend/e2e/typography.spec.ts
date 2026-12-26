@@ -1,5 +1,10 @@
 import { expect, test, type Route } from "@playwright/test";
-import { blockLiveHosts, HORIZON_PROVIDERS, RPC_PROVIDERS } from "./hermetic";
+import {
+  blockLiveHosts,
+  fulfillPrices,
+  HORIZON_PROVIDERS,
+  RPC_PROVIDERS,
+} from "./hermetic";
 
 const G1 = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
 const C1 = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -90,6 +95,17 @@ const PAYMENT = {
   created_at: "2026-08-24T10:00:00Z",
 };
 
+const TOKEN = {
+  asset_type: "credit_alphanum4",
+  asset_code: "ABC",
+  asset_issuer: G1,
+  num_accounts: 12,
+  num_liquidity_pools: 0,
+  accounts: { authorized: 12 },
+  balances: { authorized: "1000.0000000" },
+  flags: { auth_required: false, auth_revocable: false },
+};
+
 function horizonHandler(route: Route) {
   const url = route.request().url();
   // the account page is only worth measuring with a body to render
@@ -110,6 +126,22 @@ function horizonHandler(route: Route) {
   }
   if (url.includes("/ledgers/")) {
     return route.fulfill({ json: LEDGER });
+  }
+  if (url.includes("/ledgers?")) {
+    const before = {
+      ...LEDGER,
+      sequence: LEDGER.sequence - 1,
+      closed_at: "2026-08-24T09:59:55Z",
+    };
+    return route.fulfill({
+      json: { _embedded: { records: [LEDGER, before] } },
+    });
+  }
+  if (url.includes("/assets?")) {
+    return route.fulfill({ json: { _embedded: { records: [TOKEN] } } });
+  }
+  if (url.includes("/trade_aggregations")) {
+    return fulfillPrices(route, { "XLM/USDC": [0.1, 0.11, 0.105] });
   }
   return route.fulfill({ json: { _embedded: { records: [] } } });
 }
@@ -156,11 +188,17 @@ test.beforeEach(async ({ page }) => {
 
 // the last column is on the page only once its data has arrived
 const ROUTES: Array<[string, string, string]> = [
-  ["home", "/", "network healthy"],
-  ["transaction", `/tx/${HASH}`, "Transaction fee"],
+  ["home", "/", "transactions a second"],
+  ["transaction", `/tx/${HASH}`, "0.00002 XLM"],
   ["account", `/account/${G1}`, "example.com"],
-  ["contract", `/contract/${C1}`, "No live entry was found"],
+  ["contract", `/contract/${C1}`, "There is no contract at this address"],
   ["ledger", "/ledger/64000123", "sent"],
+  ["XLM", "/asset/XLM", "Highest"],
+  ["token", `/asset/ABC-${G1}`, "Nobody traded it for"],
+  ["token name", "/asset/ABC", "GADQ...OZPI"],
+  ["secret key", "/secret-key", "That was a secret key"],
+  ["recovery phrase", "/recovery-phrase", "That was a recovery phrase"],
+  ["invalid address", "/account/hello*there.org", "This is a name from"],
   ["not found", "/no-such-page", "not found"],
 ];
 

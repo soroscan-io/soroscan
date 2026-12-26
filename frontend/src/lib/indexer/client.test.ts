@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   fetchAssetMeta,
+  fetchBusiestContracts,
   fetchContractTransactions,
   fetchIndexStatus,
   indexerAvailable,
@@ -134,6 +135,25 @@ test("says how far the index has read", async () => {
 });
 
 const ISSUER = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
+
+test("names the contracts that were called the most", async () => {
+  const fetchMock = stubIndexer(200, {
+    from: "2026-12-25T13:00:00Z",
+    to: "2026-12-26T13:00:00Z",
+    calls: 1503360,
+    contracts: [{ contract: CONTRACT, calls: 376764, function: "harvest" }],
+  });
+
+  expect(await fetchBusiestContracts("mainnet")).toEqual({
+    until: "2026-12-26T13:00:00Z",
+    contracts: [{ contract: CONTRACT, calls: 376764, functionName: "harvest" }],
+  });
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/contracts\/busiest$/);
+
+  stubIndexer(200, { to: "2026-12-26T13:00:00Z", contracts: [{ calls: 1 }] });
+  await expect(fetchBusiestContracts("mainnet")).rejects.toThrow("malformed");
+  await expect(fetchBusiestContracts("testnet")).rejects.toThrow("no indexer");
+});
 
 test("maps asset meta and treats a 404 as a plain no", async () => {
   const fetchMock = stubIndexer(200, {

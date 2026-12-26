@@ -4,6 +4,7 @@ import {
   UpstreamError,
   withTimeout,
 } from "@/lib/failover";
+import { decimalToStroops } from "@/lib/format";
 import { NETWORKS, type NetworkId } from "@/lib/network";
 
 /** Horizon's 410: the record predates this instance's recorded history. */
@@ -45,11 +46,19 @@ export interface LedgerRecord {
   tx_set_operation_count?: number;
 }
 
-export async function horizonGet<T>(
+type Params = Record<string, string | number>;
+
+/**
+ * Asks each provider in turn until one gives an answer. A body that `isAnswer`
+ * does not know counts as none, because a page that reads it would break.
+ */
+async function horizonGet<T>(
   network: NetworkId,
   path: string,
-  params?: Record<string, string | number>,
+  isAnswer: (body: unknown) => body is T,
+  params?: Params,
   signal?: AbortSignal,
+  priority?: RequestPriority,
 ): Promise<T> {
   const query = params
     ? "?" +
@@ -60,8 +69,12 @@ export async function horizonGet<T>(
   const { status, ok, body } = await fetchJsonWithFailover<T>(
     NETWORKS[network].horizonUrls,
     path + query,
-    { headers: { Accept: "application/json" } },
+    { headers: { Accept: "application/json" }, priority },
     signal,
+    (body) =>
+      isAnswer(body)
+        ? undefined
+        : new UpstreamError(`malformed response body for ${path}`),
   );
   if (status === 404) {
     throw new NotFoundError(path);
@@ -75,6 +88,22 @@ export async function horizonGet<T>(
   return body;
 }
 
+function isPage<T>(body: unknown): body is HorizonPage<T> {
+  return Array.isArray(
+    (body as Partial<HorizonPage<T>> | null)?._embedded?.records,
+  );
+}
+
+function horizonPage<T>(
+  network: NetworkId,
+  path: string,
+  params: Params,
+  signal?: AbortSignal,
+  priority?: RequestPriority,
+): Promise<HorizonPage<T>> {
+  return horizonGet(network, path, isPage<T>, params, signal, priority);
+}
+
 export interface TxRecord {
   hash: string;
   paging_token: string;
@@ -86,7 +115,7 @@ export interface TxRecord {
   result_xdr?: string;
 }
 
-function isLedger(body: unknown): body is LedgerRecord {
+export function isLedger(body: unknown): body is LedgerRecord {
   const ledger = body as LedgerRecord | null;
   return (
     typeof ledger === "object" &&
@@ -98,34 +127,50 @@ function isLedger(body: unknown): body is LedgerRecord {
 }
 
 /** The caller must validate the sequence shape before interpolating it. */
-export async function fetchLedger(
+export function fetchLedger(
   network: NetworkId,
   sequence: string,
   signal?: AbortSignal,
 ): Promise<LedgerRecord> {
-  const ledger = await horizonGet<unknown>(
+  return horizonGet(
     network,
     `/ledgers/${sequence}`,
+    isLedger,
     undefined,
     signal,
   );
-  if (!isLedger(ledger)) {
-    throw new UpstreamError(`ledger ${sequence}: malformed response body`);
-  }
-  return ledger;
 }
 
+/** The newest ledgers, or the newest ones before a sequence. */
 export function fetchLatestLedgers(
   network: NetworkId,
   limit: number,
   signal?: AbortSignal,
 ) {
-  return horizonGet<HorizonPage<LedgerRecord>>(
+  return horizonPage<LedgerRecord>(
     network,
     "/ledgers",
     { order: "desc", limit },
     signal,
   );
+}
+
+/** Where the history of whoever answers begins. */
+export async function fetchOldestLedger(
+  network: NetworkId,
+  signal?: AbortSignal,
+): Promise<LedgerRecord> {
+  const page = await horizonPage<unknown>(
+    network,
+    "/ledgers",
+    { order: "asc", limit: 1 },
+    signal,
+  );
+  const ledger = page._embedded.records.at(0);
+  if (!isLedger(ledger)) {
+    throw new UpstreamError("oldest ledger: malformed response body");
+  }
+  return ledger;
 }
 
 // operation records are polymorphic per type; the optional fields cover
@@ -149,6 +194,9 @@ export interface OperationRecord {
   account?: string;
   starting_balance?: string;
   into?: string;
+  /** whose deposits somebody else begins to pay, or who paid them */
+  sponsored_id?: string;
+  begin_sponsor?: string;
   address?: string;
   function?: string;
   parameters?: Array<{ type: string; value: string }>;
@@ -161,6 +209,9 @@ export interface OperationRecord {
     asset_code?: string;
     asset_issuer?: string;
   }>;
+  /** what a pool took in or gave back, each asset as "CODE:ISSUER" */
+  reserves_deposited?: Array<{ asset: string; amount: string }>;
+  reserves_received?: Array<{ asset: string; amount: string }>;
   source_asset_issuer?: string;
   selling_asset_type?: string;
   selling_asset_code?: string;
@@ -189,19 +240,6 @@ export interface OperationRecord {
   }>;
 }
 
-export function fetchLatestOperations(
-  network: NetworkId,
-  limit: number,
-  signal?: AbortSignal,
-) {
-  return horizonGet<HorizonPage<OperationRecord>>(
-    network,
-    "/operations",
-    { order: "desc", limit, include_failed: "true" },
-    signal,
-  );
-}
-
 // the detail view needs more of the record than the feed does
 export interface TxDetailRecord extends TxRecord {
   ledger: number;
@@ -211,6 +249,9 @@ export interface TxDetailRecord extends TxRecord {
   source_account_sequence: string;
   fee_account?: string;
   signatures?: string[];
+  /** both are there when another account paid the fee, whoever is asked for */
+  fee_bump_transaction?: { signatures?: string[] };
+  inner_transaction?: { signatures?: string[] };
   envelope_xdr?: string;
   /** absent from providers that run with transaction meta turned off */
   result_meta_xdr?: string;
@@ -221,6 +262,7 @@ export interface TxDetailRecord extends TxRecord {
 // effects are horizon's decoded balance movements for a transaction
 export interface EffectRecord {
   id: string;
+  paging_token?: string;
   type: string;
   account?: string;
   amount?: string;
@@ -229,6 +271,20 @@ export interface EffectRecord {
   asset_issuer?: string;
   /** set on contract effects: the balance that moved belongs to this contract */
   contract?: string;
+  /** what a new account begins with */
+  starting_balance?: string;
+  /** both sides of a trade, as the account of the effect sees them */
+  bought_amount?: string;
+  bought_asset_type?: string;
+  bought_asset_code?: string;
+  bought_asset_issuer?: string;
+  sold_amount?: string;
+  sold_asset_type?: string;
+  sold_asset_code?: string;
+  sold_asset_issuer?: string;
+  /** what an account put into a liquidity pool, or took out of it */
+  reserves_deposited?: Array<{ asset: string; amount: string }>;
+  reserves_received?: Array<{ asset: string; amount: string }>;
   _links?: { operation?: { href?: string } };
 }
 
@@ -236,12 +292,13 @@ export function fetchTransactionEffects(
   network: NetworkId,
   hash: string,
   limit: number,
+  cursor?: string,
   signal?: AbortSignal,
 ) {
-  return horizonGet<HorizonPage<EffectRecord>>(
+  return horizonPage<EffectRecord>(
     network,
     `/transactions/${hash}/effects`,
-    { order: "asc", limit },
+    { order: "asc", limit, ...(cursor && { cursor }) },
     signal,
   );
 }
@@ -267,21 +324,18 @@ function isTxDetail(body: unknown): body is TxDetailRecord {
 }
 
 /** The caller must validate the hash shape before interpolating it. */
-export async function fetchTransaction(
+export function fetchTransaction(
   network: NetworkId,
   hash: string,
   signal?: AbortSignal,
 ): Promise<TxDetailRecord> {
-  const tx = await horizonGet<unknown>(
+  return horizonGet(
     network,
     `/transactions/${hash}`,
+    isTxDetail,
     undefined,
     signal,
   );
-  if (!isTxDetail(tx)) {
-    throw new UpstreamError(`transaction ${hash}: malformed response body`);
-  }
-  return tx;
 }
 
 export function fetchTransactionOperations(
@@ -290,7 +344,7 @@ export function fetchTransactionOperations(
   limit: number,
   signal?: AbortSignal,
 ) {
-  return horizonGet<HorizonPage<OperationRecord>>(
+  return horizonPage<OperationRecord>(
     network,
     `/transactions/${hash}/operations`,
     // the fee belongs to the transaction, not to the operation, and
@@ -301,26 +355,31 @@ export function fetchTransactionOperations(
 }
 
 /**
- * Every operation a closed ledger applied, oldest first, with its
- * transaction joined so status and fee need no second request.
+ * Every operation a closed ledger applied, oldest first. With transactions,
+ * each comes with the whole one it belongs to, and so with its fee.
  */
 export function fetchLedgerOperations(
   network: NetworkId,
   sequence: string,
-  limit: number,
-  cursor?: string,
+  {
+    limit,
+    cursor,
+    hasTransactions,
+  }: { limit: number; cursor?: string; hasTransactions: boolean },
   signal?: AbortSignal,
 ) {
   const params: Record<string, string | number> = {
     order: "asc",
     limit,
     include_failed: "true",
-    join: "transactions",
   };
+  if (hasTransactions) {
+    params.join = "transactions";
+  }
   if (cursor !== undefined) {
     params.cursor = cursor;
   }
-  return horizonGet<HorizonPage<OperationRecord>>(
+  return horizonPage<OperationRecord>(
     network,
     `/ledgers/${sequence}/operations`,
     params,
@@ -328,14 +387,15 @@ export function fetchLedgerOperations(
   );
 }
 
-export function fetchLatestTransactions(
+/** The newest operations of the whole network, failed ones too. */
+export function fetchLatestOperations(
   network: NetworkId,
   limit: number,
   signal?: AbortSignal,
 ) {
-  return horizonGet<HorizonPage<TxRecord>>(
+  return horizonPage<OperationRecord>(
     network,
-    "/transactions",
+    "/operations",
     { order: "desc", limit, include_failed: "true" },
     signal,
   );
@@ -404,21 +464,18 @@ function isAccount(body: unknown): body is AccountRecord {
 }
 
 /** The caller must validate the address shape before interpolating it. */
-export async function fetchAccount(
+export function fetchAccount(
   network: NetworkId,
   address: string,
   signal?: AbortSignal,
 ): Promise<AccountRecord> {
-  const account = await horizonGet<unknown>(
+  return horizonGet(
     network,
     `/accounts/${address}`,
+    isAccount,
     undefined,
     signal,
   );
-  if (!isAccount(account)) {
-    throw new UpstreamError(`account ${address}: malformed response body`);
-  }
-  return account;
 }
 
 /**
@@ -433,7 +490,7 @@ async function accountHistoryPage(
   signal?: AbortSignal,
 ): Promise<HorizonPage<OperationRecord>> {
   try {
-    return await horizonGet(network, path, params, signal);
+    return await horizonPage(network, path, params, signal);
   } catch (error) {
     if (error instanceof NotFoundError) {
       return { _embedded: { records: [] } };
@@ -463,6 +520,24 @@ export function fetchAccountOperations(
       join: "transactions",
       ...(cursor === undefined ? {} : { cursor }),
     },
+    signal,
+  );
+}
+
+// a sponsor announces itself before it opens an account, so the operation
+// that opened one is near the start of its history and not always the first
+const OPENING_OPERATIONS = 10;
+
+/** The oldest successful operations Horizon still has of an account. */
+export function fetchFirstOperations(
+  network: NetworkId,
+  address: string,
+  signal?: AbortSignal,
+) {
+  return accountHistoryPage(
+    network,
+    `/accounts/${address}/operations`,
+    { order: "asc", limit: OPENING_OPERATIONS, include_failed: "false" },
     signal,
   );
 }
@@ -590,13 +665,13 @@ export async function fetchAssetStat(
   issuer: string,
   signal?: AbortSignal,
 ): Promise<AssetStatRecord> {
-  const page = await horizonGet<HorizonPage<AssetStatRecord>>(
+  const page = await horizonPage<AssetStatRecord>(
     network,
     "/assets",
     { asset_code: code, asset_issuer: issuer, limit: 1 },
     signal,
   );
-  const record = page._embedded?.records?.[0];
+  const record = page._embedded.records[0];
   // the assets endpoint answers an unknown pair with an empty page, not 404
   if (record === undefined) {
     throw new NotFoundError(`/assets/${code}-${issuer}`);
@@ -611,7 +686,7 @@ export function fetchAccountOffers(
   cursor?: string,
   signal?: AbortSignal,
 ) {
-  return horizonGet<HorizonPage<OfferRecord>>(
+  return horizonPage<OfferRecord>(
     network,
     `/accounts/${address}/offers`,
     {
@@ -621,4 +696,170 @@ export function fetchAccountOffers(
     },
     signal,
   );
+}
+
+/** An asset by its code and issuer; without an issuer it is XLM. */
+export interface AssetRef {
+  code: string;
+  issuer?: string;
+}
+
+function assetParams(
+  role: "base" | "counter" | "source",
+  { code, issuer }: AssetRef,
+): Record<string, string> {
+  if (issuer === undefined) {
+    return { [`${role}_asset_type`]: "native" };
+  }
+  return {
+    [`${role}_asset_type`]:
+      code.length > 4 ? "credit_alphanum12" : "credit_alphanum4",
+    [`${role}_asset_code`]: code,
+    [`${role}_asset_issuer`]: issuer,
+  };
+}
+
+/** The most assets Horizon lists at once. */
+export const ASSETS_PAGE = 200;
+
+/**
+ * The assets of one issuer or of one code, up to a full page. A browser opens
+ * only six connections to Horizon, so many of these at once should let the
+ * rest of a page go first.
+ */
+export async function fetchAssetStats(
+  network: NetworkId,
+  filter: { asset_issuer: string } | { asset_code: string; cursor?: string },
+  signal?: AbortSignal,
+  priority?: RequestPriority,
+): Promise<AssetStatRecord[]> {
+  const page = await horizonPage<AssetStatRecord>(
+    network,
+    "/assets",
+    { ...filter, limit: ASSETS_PAGE },
+    signal,
+    priority,
+  );
+  return page._embedded.records;
+}
+
+/** The records about trades, none when Horizon never saw the asset traded. */
+async function tradesOf<T>(page: Promise<HorizonPage<T>>): Promise<T[]> {
+  try {
+    return (await page)._embedded.records;
+  } catch (error) {
+    if (error instanceof NotFoundError) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+/** What happened between two assets on the network's exchange in one step. */
+export interface CandleRecord {
+  /** when the step began, in milliseconds */
+  timestamp: string;
+  trade_count: string;
+  base_volume: string;
+  counter_volume: string;
+  /** the price of the last trade, exact */
+  close_r?: { n?: string; d?: string };
+}
+
+/** Steps with at least one trade, oldest first. */
+export function fetchCandles(
+  network: NetworkId,
+  base: AssetRef,
+  counter: AssetRef,
+  { start, end, step }: { start: number; end: number; step: number },
+  signal?: AbortSignal,
+): Promise<CandleRecord[]> {
+  return tradesOf(
+    horizonPage<CandleRecord>(
+      network,
+      "/trade_aggregations",
+      {
+        ...assetParams("base", base),
+        ...assetParams("counter", counter),
+        resolution: step,
+        start_time: start,
+        end_time: end,
+        order: "asc",
+        limit: 200,
+      },
+      signal,
+    ),
+  );
+}
+
+/** One exchange of two assets, against an offer or a liquidity pool. */
+export interface TradeRecord {
+  id: string;
+  ledger_close_time: string;
+  trade_type?: string;
+  base_account?: string;
+  base_amount: string;
+  counter_account?: string;
+  counter_amount: string;
+  /** true when the side that gave the base asset was taken from */
+  base_is_seller?: boolean;
+  _links?: { operation?: { href?: string } };
+}
+
+/** The newest trades between two assets. */
+export function fetchTrades(
+  network: NetworkId,
+  base: AssetRef,
+  counter: AssetRef,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<TradeRecord[]> {
+  return tradesOf(
+    horizonPage<TradeRecord>(
+      network,
+      "/trades",
+      {
+        ...assetParams("base", base),
+        ...assetParams("counter", counter),
+        order: "desc",
+        limit,
+      },
+      signal,
+    ),
+  );
+}
+
+/**
+ * The most the network's own exchange pays for all of an amount right now.
+ * Null when nobody there would take that much.
+ */
+export async function fetchBestSale(
+  network: NetworkId,
+  sold: AssetRef,
+  amount: string,
+  wanted: AssetRef,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const page = await horizonPage<{ destination_amount: string }>(
+    network,
+    "/paths/strict-send",
+    {
+      ...assetParams("source", sold),
+      source_amount: amount,
+      destination_assets:
+        wanted.issuer === undefined
+          ? "native"
+          : `${wanted.code}:${wanted.issuer}`,
+    },
+    signal,
+  );
+  let best: string | null = null;
+  let most = 0n;
+  for (const { destination_amount: offered } of page._embedded.records) {
+    const stroops = decimalToStroops(offered) ?? 0n;
+    if (stroops > most) {
+      [best, most] = [offered, stroops];
+    }
+  }
+  return best;
 }

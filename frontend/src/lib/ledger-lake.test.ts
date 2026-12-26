@@ -1,5 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { fetchArchivedMeta, lakeObjectKey } from "./ledger-lake";
+import {
+  fetchArchivedMeta,
+  fetchArchivedOpening,
+  lakeObjectKey,
+} from "./ledger-lake";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -111,4 +115,76 @@ test("bytes the archive cannot have written resolve to nothing", async () => {
   await expect(
     fetchArchivedMeta("mainnet", 100, "ab"),
   ).resolves.toBeUndefined();
+});
+
+/** The archive holds this file, whichever is asked for. */
+function archiveHolds(file: Uint8Array) {
+  const fetchMock = vi.fn(async () => new Response(file.slice().buffer));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+test.each(["old", "feeBumped", "muxed"] as const)(
+  "the ledger that opened an account says when and by whom: %s",
+  async (name) => {
+    const { [name]: opening } = await import("./ledger-lake-openings.fixture");
+    const fetchMock = archiveHolds(opening.file);
+
+    await expect(
+      fetchArchivedOpening("mainnet", opening.ledger, opening.address),
+    ).resolves.toEqual({ at: opening.at, by: opening.by });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(lakeObjectKey(opening.ledger)),
+      expect.anything(),
+    );
+  },
+);
+
+test("two accounts asking for one address leave the opener open", async () => {
+  const { contested } = await import("./ledger-lake-openings.fixture");
+  archiveHolds(contested.file);
+
+  await expect(
+    fetchArchivedOpening("mainnet", contested.ledger, contested.address),
+  ).resolves.toEqual({ at: contested.at, by: undefined });
+});
+
+test("a ledger that opened another account answers nothing", async () => {
+  const { old, muxed } = await import("./ledger-lake-openings.fixture");
+  archiveHolds(old.file);
+
+  await expect(
+    fetchArchivedOpening("mainnet", old.ledger, muxed.address),
+  ).resolves.toBeUndefined();
+});
+
+test("an archive that cannot be read is not taken for an answer", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 503 })),
+  );
+
+  await expect(fetchArchivedOpening("mainnet", 556503, "G")).rejects.toThrow(
+    "503",
+  );
+});
+
+test("a ledger the network has not reached yet opened nothing", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 404 })),
+  );
+
+  await expect(
+    fetchArchivedOpening("mainnet", 2_147_483_647, "G"),
+  ).resolves.toBeUndefined();
+});
+
+test("no archive is asked for an account of a test network", async () => {
+  const fetchMock = archiveHolds(new Uint8Array());
+
+  await expect(
+    fetchArchivedOpening("testnet", 556503, "G"),
+  ).resolves.toBeUndefined();
+  expect(fetchMock).not.toHaveBeenCalled();
 });

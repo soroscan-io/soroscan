@@ -27,8 +27,9 @@ export function recordClockSample(serverDateHeader: string, rttMs: number) {
   initialized = true;
 }
 
+/** The time of the network, in whole milliseconds: Horizon refuses others. */
 export function chainNow(): number {
-  return Date.now() + offsetMs;
+  return Math.round(Date.now() + offsetMs);
 }
 
 export function resetClock() {

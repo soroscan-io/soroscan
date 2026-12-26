@@ -3,11 +3,14 @@ import {
   fetchAccount,
   fetchAccountOperations,
   fetchAccountPayments,
+  fetchBestSale,
+  fetchCandles,
+  fetchTrades,
   fetchTransactionMeta,
   fetchLatestLedgers,
   fetchLedger,
+  fetchOldestLedger,
   fetchTransaction,
-  horizonGet,
   NotFoundError,
 } from "./client";
 import { resetFailoverState, UpstreamError } from "@/lib/failover";
@@ -43,9 +46,9 @@ test("maps 404 to NotFoundError instead of a provider failure", async () => {
     vi.fn(async () => response(404, '{"title":"Resource Missing"}')),
   );
 
-  await expect(
-    horizonGet("testnet", "/accounts/GMISSING"),
-  ).rejects.toBeInstanceOf(NotFoundError);
+  await expect(fetchAccount("testnet", "GMISSING")).rejects.toBeInstanceOf(
+    NotFoundError,
+  );
 });
 
 test("fails over to the second horizon on 500", async () => {
@@ -63,14 +66,39 @@ test("fails over to the second horizon on 500", async () => {
   );
 });
 
+test("a list in an unknown shape is no answer, so the next provider is asked", async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(response(200, '{"_embedded":{}}'))
+    .mockResolvedValueOnce(response(200, '{"_embedded":{"records":[]}}'));
+  vi.stubGlobal("fetch", fetchMock);
+
+  const page = await fetchLatestLedgers("mainnet", 1);
+
+  expect(page._embedded.records).toEqual([]);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test("a list that no provider gives in a known shape is a failure", async () => {
+  for (const body of ["null", "[]", "{}", '{"_embedded":{"records":{}}}']) {
+    resetFailoverState();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response(200, body)),
+    );
+
+    await expect(fetchLatestLedgers("mainnet", 1)).rejects.toThrow(/malformed/);
+  }
+});
+
 test("maps other non-ok statuses to UpstreamError with the status", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => response(400, '{"title":"Bad Request"}')),
   );
 
-  const failure = await horizonGet("testnet", "/ledgers").catch(
-    (error) => error,
+  const failure = await fetchLatestLedgers("testnet", 1).catch(
+    (error: unknown) => error,
   );
 
   expect(failure).toBeInstanceOf(UpstreamError);
@@ -261,4 +289,103 @@ test("an unreachable provider is skipped rather than failing the lookup", async 
   vi.stubGlobal("fetch", fetchMock);
 
   await expect(fetchTransactionMeta("mainnet", "abc")).resolves.toBe("AAAA");
+});
+
+const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+
+function answerWith(records: object[]) {
+  const fetchMock = vi.fn(async (_url: unknown, _init?: unknown) =>
+    response(200, JSON.stringify({ _embedded: { records } })),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return () => new URL(String(fetchMock.mock.calls[0][0]));
+}
+
+test("asks for the newest ledgers", async () => {
+  const asked = answerWith([]);
+  await fetchLatestLedgers("mainnet", 30);
+  expect(Object.fromEntries(asked().searchParams)).toEqual({
+    order: "desc",
+    limit: "30",
+  });
+});
+
+test("the oldest ledger tells where the history begins", async () => {
+  const ledger = {
+    hash: "a".repeat(64),
+    closed_at: "2025-11-17T15:15:00Z",
+    sequence: 59_891_761,
+  };
+  const asked = answerWith([ledger]);
+  await expect(fetchOldestLedger("mainnet")).resolves.toEqual(ledger);
+  expect(asked().searchParams.get("order")).toBe("asc");
+  answerWith([]);
+  await expect(fetchOldestLedger("mainnet")).rejects.toThrow("malformed");
+});
+
+test("asks for the price of an issued asset against XLM", async () => {
+  const asked = answerWith([]);
+  await fetchCandles(
+    "mainnet",
+    { code: "GOLDEN", issuer: ISSUER },
+    { code: "XLM" },
+    { start: 100, end: 900, step: 60 },
+  );
+  expect(asked().pathname).toBe("/trade_aggregations");
+  expect(Object.fromEntries(asked().searchParams)).toEqual({
+    base_asset_type: "credit_alphanum12",
+    base_asset_code: "GOLDEN",
+    base_asset_issuer: ISSUER,
+    counter_asset_type: "native",
+    resolution: "60",
+    start_time: "100",
+    end_time: "900",
+    order: "asc",
+    limit: "200",
+  });
+});
+
+test("an asset that was never traded has no price, and that is no error", async () => {
+  const period = { start: 100, end: 900, step: 60 };
+  const asset = { code: "USDC", issuer: ISSUER };
+  const answer = (status: number) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response(status, JSON.stringify({ status }))),
+    );
+  answer(404);
+  await expect(
+    fetchCandles("mainnet", asset, { code: "XLM" }, period),
+  ).resolves.toEqual([]);
+  await expect(
+    fetchTrades("mainnet", asset, { code: "XLM" }, 10),
+  ).resolves.toEqual([]);
+  answer(400);
+  await expect(
+    fetchCandles("mainnet", asset, { code: "XLM" }, period),
+  ).rejects.toThrow("horizon 400");
+});
+
+test("the best sale is the largest offer, compared exactly", async () => {
+  const asked = answerWith([
+    { destination_amount: "9.9999999" },
+    { destination_amount: "922337203685.4775807" },
+    { destination_amount: "922337203685.4775806" },
+  ]);
+  const best = await fetchBestSale("mainnet", { code: "XLM" }, "5", {
+    code: "USDC",
+    issuer: ISSUER,
+  });
+  expect(best).toBe("922337203685.4775807");
+  expect(asked().searchParams.get("source_asset_type")).toBe("native");
+  expect(asked().searchParams.get("destination_assets")).toBe(`USDC:${ISSUER}`);
+});
+
+test("an asset that nobody buys has no sale", async () => {
+  answerWith([]);
+  await expect(
+    fetchBestSale("mainnet", { code: "BAD", issuer: ISSUER }, "5", {
+      code: "XLM",
+    }),
+  ).resolves.toBeNull();
 });

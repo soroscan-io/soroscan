@@ -107,7 +107,7 @@ export function PaymentsPopover({
             className="border-b px-4 py-3"
           />
         ) : (
-          <ReportNotice report={report} className="border-b px-4 py-3" />
+          <ReportNotice report={report} className="rounded-none border-b" />
         )}
         <ul className="max-h-72 overflow-y-auto p-2">
           {transfers.map((transfer, index) => (

@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { fetchAssetMeta, indexerAvailable } from "@/lib/indexer/client";
-import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { ACTIVE_NETWORK, appPath, type NetworkId } from "@/lib/network";
 
 // the native asset has no issuer account and no stellar.toml to resolve
 const NATIVE_META = {
@@ -22,6 +22,19 @@ export function assetPath(code: string, issuer?: string): string {
   );
 }
 
+/** Null when the website of the issuer does not list the asset. */
+export function assetMetaQuery(
+  network: NetworkId,
+  code: string,
+  issuer: string,
+) {
+  return queryOptions({
+    queryKey: ["asset-meta", network, code, issuer],
+    queryFn: ({ signal }) => fetchAssetMeta(network, code, issuer, signal),
+    staleTime: 60 * 60 * 1000, // the proxy itself re-resolves hourly at most
+  });
+}
+
 /**
  * Issuer-published identity for an asset, from the soroscan proxy. The
  * native asset answers immediately; everything else resolves in the
@@ -29,11 +42,8 @@ export function assetPath(code: string, issuer?: string): string {
  */
 export function useAssetMeta(code: string, issuer?: string) {
   const { data } = useQuery({
-    queryKey: ["asset-meta", ACTIVE_NETWORK, code, issuer],
-    queryFn: ({ signal }) =>
-      fetchAssetMeta(ACTIVE_NETWORK, code, issuer ?? "", signal),
+    ...assetMetaQuery(ACTIVE_NETWORK, code, issuer ?? ""),
     enabled: issuer !== undefined && indexerAvailable(ACTIVE_NETWORK),
-    staleTime: 60 * 60 * 1000, // the proxy itself re-resolves hourly at most
   });
   if (isNativeAsset(code, issuer)) {
     return NATIVE_META;

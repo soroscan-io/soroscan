@@ -3,12 +3,16 @@ export type NetworkId = "mainnet" | "testnet" | "futurenet";
 export interface NetworkConfig {
   id: NetworkId;
   label: string;
+  /** what tells one network from another in all that is signed or derived */
+  passphrase: string;
   horizonUrls: string[];
   rpcUrls: string[];
   /** soroscan's own index of contract invocations; empty = not indexed */
   indexerUrls: string[];
   /** soroscan's own list of names and reports; empty = none here */
   labelUrls: string[];
+  /** the contract that lets other contracts hold and move XLM */
+  xlmContract: string;
 }
 
 // URL order is the failover order; none of the public endpoints carry an SLA
@@ -16,6 +20,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
   mainnet: {
     id: "mainnet",
     label: "Mainnet",
+    passphrase: "Public Global Stellar Network ; September 2015",
     horizonUrls: [
       "https://horizon.stellar.org",
       "https://horizon.stellar.lobstr.co",
@@ -28,28 +33,35 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     ],
     indexerUrls: ["https://api.soroscan.io"],
     labelUrls: ["https://soroscan-io.github.io/address-labels"],
+    xlmContract: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
   },
   testnet: {
     id: "testnet",
     label: "Testnet",
+    passphrase: "Test SDF Network ; September 2015",
     horizonUrls: ["https://horizon-testnet.stellar.org"],
     rpcUrls: ["https://soroban-testnet.stellar.org"],
     indexerUrls: [],
     labelUrls: [],
+    xlmContract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   },
   futurenet: {
     id: "futurenet",
     label: "Futurenet",
+    passphrase: "Test SDF Future Network ; October 2022",
     horizonUrls: ["https://horizon-futurenet.stellar.org"],
     rpcUrls: ["https://rpc-futurenet.stellar.org"],
     indexerUrls: [],
     labelUrls: [],
+    xlmContract: "CB64D3G7SM2RTH6JSGG34DDTFTQ5CFDKVDZJZSODMCX4NJ2HV2KN7OHT",
   },
 };
 
+export const NETWORK_IDS = Object.keys(NETWORKS) as NetworkId[];
+
 export const DEFAULT_NETWORK: NetworkId = "mainnet";
 
-// Etherscan pattern: bare domain = mainnet, a network.* subdomain otherwise.
+// bare domain = mainnet, a network.* subdomain otherwise.
 // The query param covers local dev and preview deploys without DNS.
 const SUBDOMAIN_HOSTS: Record<NetworkId, string> = {
   mainnet: "soroscan.io",

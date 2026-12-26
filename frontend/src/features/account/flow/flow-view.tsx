@@ -19,13 +19,13 @@ const FEWEST_IN_LIST = 3;
 function FlowList() {
   const { flow } = useFlowScene();
   return (
-    <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2">
       {flow.branches
         .filter((branch) => branch.parent === START)
         .map((branch) => (
           <section key={branch.side}>
-            <div className="flex items-start justify-between gap-2 pb-3">
-              <div>
+            <div className="flex flex-wrap items-start justify-between gap-2 pb-3">
+              <div className="min-w-0 flex-1 basis-36">
                 <h2 className="font-medium">
                   {columnTitle(branch.side === "out" ? 1 : -1)}
                 </h2>

@@ -17,6 +17,14 @@ test("ids the page shortens are written out in full", () => {
   ).toBe(`paid by ${ACCOUNT} 3s ago (transaction ${HASH})`);
 });
 
+test("what is known about an id is read with it", () => {
+  expect(
+    textOf(
+      `<p>opened by <span data-address="${ACCOUNT}" data-known="Reported"></span></p>`,
+    ),
+  ).toBe(`opened by Reported ${ACCOUNT}`);
+});
+
 test("an asset names its issuer once", () => {
   const link = `<a href="/asset/USDC-${ACCOUNT}">USDC</a>`;
   expect(textOf(`<p>5 ${link}</p><p>7 ${link}</p>`)).toBe(

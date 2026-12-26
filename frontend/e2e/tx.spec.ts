@@ -5,6 +5,7 @@ import {
   HORIZON_PROVIDERS,
   LEDGER_ARCHIVE,
   RPC_PROVIDERS,
+  sideways,
 } from "./hermetic";
 
 const HASH = "beef".repeat(16);
@@ -73,6 +74,7 @@ function operations(hash: string) {
           id: "1",
           paging_token: "275000000000000001",
           transaction_hash: hash,
+          transaction_successful: hash !== FAILED_HASH,
           type: "payment",
           source_account: G1,
           from: G1,
@@ -84,6 +86,7 @@ function operations(hash: string) {
           id: "2",
           paging_token: "275000000000000002",
           transaction_hash: hash,
+          transaction_successful: hash !== FAILED_HASH,
           type: "invoke_host_function",
           source_account: G1,
           address: "",
@@ -116,6 +119,7 @@ function sorobanOperations() {
           id: "1",
           paging_token: "276000000000000001",
           transaction_hash: SOROBAN_HASH,
+          transaction_successful: true,
           type: "invoke_host_function",
           source_account: G1,
           address: "",
@@ -244,18 +248,34 @@ test.beforeEach(async ({ page }) => {
   }
 });
 
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
+/** What the transaction did, in one line below its title. */
+const sentence = (page: Page) =>
+  page.getByRole("main").getByRole("paragraph").first();
+
+const panel = (page: Page, name: string) =>
+  page.locator('[data-slot="panel"]', {
+    has: page.getByRole("heading", { name, exact: true }),
+  });
+
 test("renders the overview and decoded operations", async ({ page }) => {
   await page.goto(`/tx/${HASH}`);
 
-  await expect(
-    page.getByRole("heading", { name: "Transaction" }),
-  ).toBeVisible();
-  await expect(page.getByText("succeeded")).toBeVisible();
-  await expect(page.getByText("sent 12.5 XLM stellar.org to")).toBeVisible();
-  await expect(page.getByText("and 1 more operation")).toBeVisible();
+  await expect(title(page)).toHaveText("Transaction succeeded");
+  // the sentence below it tells the first step and counts the others
+  await expect(sentence(page)).toHaveText(
+    /^GADQ\.\.\.OZPI ?sent 12\.5 ?XLM ?stellar\.org ?to ?GAEQ\.\.\.SH7S ?and 1 more operation$/,
+  );
   await expect(page.getByText(HASH)).toBeVisible();
-  await expect(page.getByText(G1).first()).toBeVisible();
-  await page.getByText("More details").click();
+  // everything it did, step by step
+  const steps = panel(page, "Step by step").getByRole("listitem");
+  await expect(steps).toHaveCount(2);
+  await expect(steps.nth(0)).toContainText(/^Payment.*sent 12\.5/);
+  await expect(steps.nth(1)).toContainText(/^Contract call.*called.*transfer/);
+  // and who had more or less afterwards
+  await expect(panel(page, "What changed")).toContainText("-12.5");
+  await expect(panel(page, "What changed")).toContainText("+12.5");
   await expect(page.getByText("203069091936010245")).toBeVisible();
   await expect(page.getByText("c2ln")).toBeVisible();
   await expect(page.getByText("bmF0dXJl")).toBeVisible();
@@ -263,18 +283,17 @@ test("renders the overview and decoded operations", async ({ page }) => {
   await expect(page.getByText("0.00002 XLM")).toBeVisible();
   await expect(page.getByText("hello\uFFFDworld")).toBeVisible();
   await expect(page.getByText("Aug 24, 2026, 10:00:00 UTC")).toBeVisible();
-  await expect(page.getByText("Payment").first()).toBeVisible();
 
   await page.getByRole("tab", { name: "Operations" }).click();
-  // every operation carries the transaction-level ledger, age, and fee
-  await expect(
-    page.getByRole("columnheader", { name: "Ledger" }),
-  ).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Fee" })).toBeVisible();
-  await expect(page.getByText("Contract call")).toBeVisible();
-  await expect(page.getByText("transfer", { exact: true })).toBeVisible();
-  await expect(page.getByText("CDLZ...CYSC")).toBeVisible();
-  await expect(page.getByText("USDC")).toBeVisible();
+  // every operation is told as a sentence
+  const operation = page.getByRole("row");
+  await expect(operation).toHaveCount(3);
+  await expect(operation.nth(1)).toContainText(
+    /^Payment.*sent 12\.5 ?XLM.*to ?GAEQ\.\.\.SH7S ?$/,
+  );
+  await expect(operation.nth(2)).toContainText(
+    /^Contract call.*called ?transfer.*on ?CDLZ\.\.\.CYSC/,
+  );
 
   await page.getByRole("tab", { name: "Balance changes" }).click();
   await expect(
@@ -288,9 +307,7 @@ test("renders the overview and decoded operations", async ({ page }) => {
   await expect(page.getByText("Net change")).toBeVisible();
   await expect(page.getByRole("table").getByText("-12.5 XLM")).toBeVisible();
   await expect(page.getByRole("table").getByText("+12.5 XLM")).toBeVisible();
-  await expect(page.getByText("account credited")).toBeVisible();
   // a contract movement is attributed to the contract, never to the caller
-  await expect(page.getByText("contract credited")).toBeVisible();
   await expect(page.getByRole("table").getByText("CAS5...64B3")).toBeVisible();
   // each movement names the operation it came out of
   await expect(
@@ -397,18 +414,13 @@ test("decodes a contract call: function, arguments, and return value", async ({
   // the storage key is a symbol, shown bare with its sym tag, never quoted
   await expect(trace).toContainText("Pailsym");
   await expect(trace).toContainText("178651");
-  await expect(
-    page.getByRole("columnheader", { name: "Durability" }),
-  ).toBeVisible();
   await expect(trace).not.toContainText('"Pail"');
-  await expect(trace).toContainText("temporary");
+  await expect(trace).toContainText("removed temporary data");
   await expect(trace).toContainText("Storage lifetime");
   // the ttl key hash resolves to the Pail entry's contract and kind
   await expect(trace).toContainText("contract state");
   await expect(trace).toContainText("2a37764f...4ce6950d");
-  await expect(
-    page.getByRole("columnheader", { name: "Live until ledger" }),
-  ).toBeVisible();
+  await expect(trace).toContainText("kept until ledger 64,121,306");
   // the tree now says what it is, like every other block on the tab
   await expect(trace).toContainText("Call tree");
   await expect(trace.getByRole("link", { name: "64,121,306" })).toBeVisible();
@@ -436,23 +448,23 @@ test("call tree elbows point at the first line of a wrapped row", async ({
   page,
 }) => {
   // narrow enough that a signature wraps but a shallower one does not
-  await page.setViewportSize({ width: 420, height: 900 });
+  await page.setViewportSize({ width: 500, height: 900 });
   await page.goto(`/tx/${SOROBAN_HASH}`);
   await page.getByRole("tab", { name: "Trace" }).click();
   // the overview also prints harvest(...), and the loading skeleton carries
   // the same section label, so the wait is for a decoded row of the tree
   await expect(
-    page.getByRole("tabpanel").getByRole("table").first(),
+    page.getByRole("list", { name: "Function calls" }),
   ).toContainText("harvest(");
 
   const rows = await page.evaluate(() =>
-    [...document.querySelectorAll("td")].slice(0, 3).map((cell) => {
-      const top = cell.getBoundingClientRect().top;
-      const elbow = [...cell.querySelectorAll("span")]
+    [...document.querySelectorAll("ol > li")].slice(0, 3).map((step) => {
+      const top = step.getBoundingClientRect().top;
+      const elbow = [...step.querySelectorAll("span")]
         .map((span) => span.getBoundingClientRect())
         .find((box) => box.height === 1 && box.width > 2);
       return {
-        height: Math.round(cell.getBoundingClientRect().height),
+        height: Math.round(step.getBoundingClientRect().height),
         elbow: elbow ? Math.round((elbow.top - top) * 100) / 100 : null,
       };
     }),
@@ -467,58 +479,66 @@ test("call tree elbows point at the first line of a wrapped row", async ({
   expect(wrapped?.elbow).toBe(single?.elbow);
 });
 
-test("the loading rows land where the real rows will", async ({ page }) => {
-  // the two queries land one after the other, and the page must not move at
-  // either step: not when the transaction arrives, not when its operations do
-  let releaseTx = () => {};
-  let releaseOps = () => {};
-  const heldTx = new Promise<void>((resolve) => {
-    releaseTx = resolve;
-  });
-  const heldOps = new Promise<void>((resolve) => {
-    releaseOps = resolve;
-  });
-  for (const pattern of HORIZON_PROVIDERS) {
-    await page.route(pattern, async (route) => {
-      const url = route.request().url();
-      if (url.includes(`/transactions/${HASH}/operations`)) {
-        await heldOps;
-        return route.fulfill({ json: operations(HASH) });
-      }
-      if (url.includes(`/transactions/${HASH}`) && !url.includes("/effects")) {
-        await heldTx;
-        return route.fulfill({ json: detail(HASH, true) });
-      }
-      return horizonHandler(route);
+for (const width of [800, 1280]) {
+  test(`the loading rows land where the real rows will at ${width}px`, async ({
+    page,
+  }) => {
+    // the two queries land one after the other, and the page must not move at
+    // either step: not when the transaction arrives, not when its operations do
+    let releaseTx = () => {};
+    let releaseOps = () => {};
+    const heldTx = new Promise<void>((resolve) => {
+      releaseTx = resolve;
     });
-  }
+    const heldOps = new Promise<void>((resolve) => {
+      releaseOps = resolve;
+    });
+    for (const pattern of HORIZON_PROVIDERS) {
+      await page.route(pattern, async (route) => {
+        const url = route.request().url();
+        if (url.includes(`/transactions/${HASH}/operations`)) {
+          await heldOps;
+          return route.fulfill({ json: operations(HASH) });
+        }
+        if (
+          url.includes(`/transactions/${HASH}`) &&
+          !url.includes("/effects")
+        ) {
+          await heldTx;
+          return route.fulfill({ json: detail(HASH, true) });
+        }
+        return horizonHandler(route);
+      });
+    }
 
-  // narrow enough that the hash wraps to two lines: a placeholder that took
-  // one line would move every row below it once the real value arrived, and
-  // a wider glyph set is enough to reach this on a machine with other fonts
-  await page.setViewportSize({ width: 700, height: 720 });
-  await page.goto(`/tx/${HASH}`);
-  // rows past From depend on what the transaction did, so only the ones
-  // every transaction has can be compared
-  const labels = ["Transaction hash", "Status and operation", "Ledger", "From"];
-  const loading = await boxesOf(page, labels);
+    // the sentence takes two lines on the narrow screen and one on the wide
+    // one, whatever fonts the machine has
+    await page.setViewportSize({ width, height: 720 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/tx/${HASH}`);
+    // what follows depends on what the transaction did, so only the parts
+    // every transaction has can be compared
+    const labels = ["When", "Fee", "Ledger", "Operations", "What changed"];
+    const loading = await boxesOf(page, labels);
 
-  releaseTx();
-  await expect(page.getByText("succeeded")).toBeVisible();
-  const settled = await boxesOf(page, labels);
+    releaseTx();
+    await expect(title(page)).toHaveText("Transaction succeeded");
+    const settled = await boxesOf(page, labels);
 
-  releaseOps();
-  await expect(page.getByText("sent 12.5 XLM stellar.org to")).toBeVisible();
-  const complete = await boxesOf(page, labels);
+    releaseOps();
+    await expect(sentence(page)).toContainText("sent 12.5");
+    const complete = await boxesOf(page, labels);
 
-  expect(settled).toEqual(loading);
-  expect(complete).toEqual(loading);
-});
+    expect(settled).toEqual(loading);
+    expect(complete).toEqual(loading);
+  });
+}
 
 async function boxesOf(page: Page, labels: string[]) {
   const boxes: Record<string, { x: number; y: number }> = {};
   for (const label of labels) {
     const box = await page
+      .getByRole("tabpanel")
       .getByText(label, { exact: true })
       .first()
       .boundingBox();
@@ -530,7 +550,7 @@ async function boxesOf(page: Page, labels: string[]) {
 test("the open tab travels in the url", async ({ page }) => {
   await page.goto(`/tx/${SOROBAN_HASH}?tab=trace`);
   await expect(
-    page.getByRole("tabpanel").getByRole("table").first(),
+    page.getByRole("list", { name: "Function calls" }),
   ).toContainText("harvest(");
   await expect(page.getByRole("tab", { name: "Trace 2" })).toHaveAttribute(
     "data-state",
@@ -594,19 +614,21 @@ test("a shared tab link never shows the overview on the way", async ({
   }
 
   await page.goto(`/tx/${SOROBAN_HASH}?tab=trace`);
-  // the placeholder already shows the call tree, not the overview rows
+  // the placeholder already shows the call tree, not the overview
   await expect(page.getByText("Call tree")).toBeVisible();
-  await expect(page.getByText("Transaction hash")).toBeHidden();
-  // and the hash is a placeholder rather than text that is about to vanish
-  await expect(page.getByText(SOROBAN_HASH)).toBeHidden();
+  await expect(page.getByText("About this transaction")).toBeHidden();
+  // what the reader asked for is on the page from the start
+  await expect(page.getByText(SOROBAN_HASH)).toBeVisible();
 
   releaseTx();
+  await expect(title(page)).toHaveText("Transaction succeeded");
   await expect(page.getByText("Call tree")).toBeVisible();
-  await expect(page.getByText("Transaction hash")).toBeHidden();
+  await expect(page.getByText("About this transaction")).toBeHidden();
+  await expect(page.getByText(SOROBAN_HASH)).toBeVisible();
 
   releaseOps();
   await expect(
-    page.getByRole("tabpanel").getByRole("table").first(),
+    page.getByRole("list", { name: "Function calls" }),
   ).toContainText("harvest(");
   await expect(page.getByRole("tab", { name: "Trace 2" })).toHaveAttribute(
     "data-state",
@@ -664,7 +686,7 @@ test("an old transaction gets its trace from the public ledger archive", async (
       if (url.includes(`${hash}/operations`)) {
         return route.fulfill({ json: sorobanOperations() });
       }
-      if (url.includes(hash)) {
+      if (url.endsWith(hash)) {
         return route.fulfill({
           json: { ...detail(hash, true), ledger: 63731687, operation_count: 1 },
         });
@@ -681,13 +703,13 @@ test("an old transaction gets its trace from the public ledger archive", async (
 
   await page.goto(`${ARCHIVED}?tab=trace`);
 
-  const tree = page.getByRole("tabpanel").getByRole("table").first();
+  const tree = page.getByRole("list", { name: "Function calls" });
   await expect(tree).toContainText("pay_with_token(");
   // the archive carries diagnostic events, so this is the execution itself,
   // nested calls and all, not a tree rebuilt from what was authorized
   await expect(tree).toContainText("swap_exact_tokens_for_tokens(");
   await expect(page.getByRole("tabpanel")).not.toContainText(
-    "signed authorization data",
+    "no record of how this ran",
   );
 
   // a token event says what it moved, in money rather than raw stroops
@@ -696,39 +718,36 @@ test("an old transaction gets its trace from the public ledger archive", async (
   // every connector belongs to a row that is really there: a guide is drawn
   // in a column exactly when a later row is a sibling at that level
   const problems = await page.evaluate(() => {
-    const CELL = 12;
     const LINE = 7; // half an identicon: the column a connector centres on
     const STEP = 24;
-    const table = document.querySelectorAll("table")[0];
-    const rows = [...table.querySelectorAll("tbody tr")].map((row) => {
-      const cell = row.querySelector("td")!;
-      const label = cell.querySelector("span.block") as HTMLElement;
+    const list = document.querySelector("ol[aria-label='Function calls']")!;
+    const rows = [...list.children].map((row) => {
       const depth = Math.round(
-        parseFloat(getComputedStyle(label).paddingInlineStart) / STEP,
+        parseFloat(getComputedStyle(row).paddingInlineStart) / STEP,
       );
-      const cellBox = cell.getBoundingClientRect();
-      const boxes = [...cell.querySelectorAll("span")].map((span) =>
+      const box = row.getBoundingClientRect();
+      const boxes = [...row.querySelectorAll("span")].map((span) =>
         span.getBoundingClientRect(),
       );
       return {
         depth,
-        height: cellBox.height,
+        height: box.height,
         verticals: boxes
-          .filter((box) => box.width <= 1.5 && box.height > 2)
-          .map((box) => ({
-            x: Math.round(box.left - cellBox.left),
+          .filter((line) => line.width <= 1.5 && line.height > 2)
+          .map((line) => ({
+            x: Math.round(line.left - box.left),
             // a stem that reaches the bottom carries the branch onward
-            full: box.bottom >= cellBox.bottom - 1,
+            full: line.bottom >= box.bottom - 1,
           })),
         elbows: boxes
-          .filter((box) => box.height <= 1.5 && box.width > 2)
-          .map((box) => Math.round(box.left - cellBox.left)),
+          .filter((line) => line.height <= 1.5 && line.width > 2)
+          .map((line) => Math.round(line.left - box.left)),
       };
     });
 
     const found: string[] = [];
     rows.forEach((row, index) => {
-      const stem = row.depth > 0 ? CELL + LINE + (row.depth - 1) * STEP : null;
+      const stem = row.depth > 0 ? LINE + (row.depth - 1) * STEP : null;
       if (stem !== null && !row.elbows.includes(stem)) {
         found.push(`row ${index}: elbow not at its own depth`);
       }
@@ -737,7 +756,7 @@ test("an old transaction gets its trace from the public ledger archive", async (
         for (let next = index + 1; next < rows.length; next++) {
           if (rows[next].depth <= level) break;
           if (rows[next].depth === level + 1) {
-            wanted.push(CELL + LINE + level * STEP);
+            wanted.push(LINE + level * STEP);
             break;
           }
         }
@@ -782,14 +801,11 @@ test("an old transaction gets its trace from the public ledger archive", async (
   // the branch drops out of the middle of the address it belongs to, so the
   // identicon of a parent and the line under it share one column
   const columns = await page.evaluate(() => {
-    const rows = [
-      ...document.querySelectorAll("table")[0].querySelectorAll("tbody tr"),
-    ];
-    const parent = rows[0].querySelector("td")!;
+    const list = document.querySelector("ol[aria-label='Function calls']")!;
+    const [parent, child] = list.children;
     const icon = parent
       .querySelector("img, canvas, span[aria-hidden]")!
       .getBoundingClientRect();
-    const child = rows[1].querySelector("td")!;
     const stem = [...child.querySelectorAll("span")]
       .map((span) => span.getBoundingClientRect())
       .find((box) => box.width <= 1.5 && box.height > 2)!;
@@ -807,11 +823,11 @@ test("an old transaction gets its trace from the public ledger archive", async (
   expect(columns.stem).toBe(columns.icon);
 });
 
-test("a protocol 30 transaction authorized with address v2 credentials traces from the archive", async ({
-  page,
-}) => {
-  // a real mainnet call from a ledger closed under protocol 30; RPC no
-  // longer has it, so the meta comes out of the archive
+/**
+ * A real mainnet call from a ledger closed under protocol 30. RPC no longer
+ * has it, so what happened in it comes out of the archive.
+ */
+async function serveArchivedCall(page: Page, isSuccessful: boolean) {
   const { batch, envelope, hash, ledger } =
     await import("../src/lib/ledger-lake-protocol30.fixture");
   const operation = {
@@ -846,10 +862,10 @@ test("a protocol 30 transaction authorized with address v2 credentials traces fr
       if (url.includes(`${hash}/operations`)) {
         return route.fulfill({ json: { _embedded: { records: [operation] } } });
       }
-      if (url.includes(hash)) {
+      if (url.endsWith(hash)) {
         return route.fulfill({
           json: {
-            ...detail(hash, true),
+            ...detail(hash, isSuccessful),
             ledger,
             operation_count: 1,
             envelope_xdr: envelope,
@@ -865,15 +881,22 @@ test("a protocol 30 transaction authorized with address v2 credentials traces fr
       contentType: "application/octet-stream",
     }),
   );
+  return hash;
+}
+
+test("a protocol 30 transaction authorized with address v2 credentials traces from the archive", async ({
+  page,
+}) => {
+  const hash = await serveArchivedCall(page, true);
 
   await page.goto(`/tx/${hash}?tab=trace`);
 
-  const tree = page.getByRole("tabpanel").getByRole("table").first();
+  const tree = page.getByRole("list", { name: "Function calls" });
   await expect(tree).toContainText("withdraw(");
   await expect(tree).toContainText("submit(");
   await expect(tree).toContainText("get_reserve(");
   await expect(page.getByRole("tabpanel")).not.toContainText(
-    "signed authorization data",
+    "no record of how this ran",
   );
 
   await page.getByRole("tab", { name: "XDR" }).click();
@@ -881,6 +904,89 @@ test("a protocol 30 transaction authorized with address v2 credentials traces fr
   await expect(
     page.getByText("address_v2", { exact: false }).first(),
   ).toBeVisible();
+});
+
+for (const [isSuccessful, result] of [
+  [true, "went through shows its answer"],
+  [false, "failed has no answer to show"],
+] as const) {
+  test(`an old call that ${result}`, async ({ page }) => {
+    const hash = await serveArchivedCall(page, isSuccessful);
+
+    await page.goto(`/tx/${hash}?tab=trace`);
+    // the archive has answered once the tree is there
+    await expect(
+      page.getByRole("list", { name: "Function calls" }),
+    ).toContainText("withdraw(");
+    await page.getByRole("tab", { name: "Details" }).click();
+
+    const call = panel(page, "Function call");
+    await expect(call).toContainText("withdraw(");
+    await expect(call.getByText("803903659")).toHaveCount(isSuccessful ? 1 : 0);
+  });
+}
+
+test("an answer that nobody can read breaks only its own part", async ({
+  page,
+}) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/effects")
+        ? route.fulfill({ json: { type: "maintenance" } })
+        : horizonHandler(route),
+    );
+  }
+
+  await page.goto(`/tx/${HASH}`);
+
+  await expect(panel(page, "What changed")).toContainText(
+    "Could not load what it changed",
+  );
+  await expect(title(page)).toHaveText("Transaction succeeded");
+  await expect(panel(page, "Step by step").getByRole("listitem")).toHaveCount(
+    2,
+  );
+});
+
+test("operations that could not be loaded are not taken for none", async ({
+  page,
+}) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/operations")
+        ? route.abort()
+        : route.fallback(),
+    );
+  }
+  const failure = "Could not load what this transaction did.";
+  await page.goto(`/tx/${SOROBAN_HASH}`);
+  await expect(panel(page, "Step by step")).toContainText(failure);
+
+  await page.getByRole("tab", { name: "Trace" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText(failure);
+  await expect(page.getByText("did not call a contract")).toBeHidden();
+});
+
+test("a transaction found before its operations waits for them", async ({
+  page,
+}) => {
+  let isWritten = false;
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      !isWritten && route.request().url().includes("/operations")
+        ? route.fulfill({ status: 404, json: { status: 404 } })
+        : route.fallback(),
+    );
+  }
+  await page.clock.install();
+  await page.goto(`/tx/${SOROBAN_HASH}?tab=trace`);
+  await expect(title(page)).toHaveText("Transaction succeeded");
+  await expect(page.getByText("did not call a contract")).toBeHidden();
+  await expect(page.getByText("Could not load")).toBeHidden();
+
+  isWritten = true;
+  await page.clock.runFor(5_500);
+  await expect(page.getByRole("tabpanel")).toContainText("mint(178650");
 });
 
 test("a muxed contract argument shows its W address", async ({ page }) => {
@@ -914,6 +1020,15 @@ test("a muxed contract argument shows its W address", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("an address in the decoded data leads to its page", async ({ page }) => {
+  await page.goto(`/tx/${HASH}?tab=decoded`);
+  const link = page.getByRole("tabpanel").getByRole("link");
+  await expect(link.first()).toHaveAccessibleName(/^G[A-Z2-7]{55}$/);
+  const address = await link.first().getAttribute("aria-label");
+  await link.first().click();
+  await expect(page).toHaveURL(`/account/${address}`);
+});
+
 for (const width of [320, 390]) {
   test(`every tab and a long argument fit a ${width}px screen`, async ({
     page,
@@ -940,35 +1055,128 @@ for (const width of [320, 390]) {
     for (const tab of await page.getByRole("tab").all()) {
       await expect(tab).toBeInViewport({ ratio: 1 });
     }
-    const overflow = () =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      );
-    expect(await overflow()).toBe(0);
+    expect(await sideways(page)).toEqual([]);
 
-    // this table is wider than the screen and has to scroll on its own
-    await page.getByRole("tab", { name: "Operations" }).click();
-    await expect(page.getByRole("table")).toBeVisible();
-    expect(await overflow()).toBe(0);
+    // nothing of a tab hides at the side, least of all an amount
+    const inTabs = {
+      Trace: page.getByRole("heading", { name: "Resources" }),
+      "Balance changes": page.getByRole("table"),
+      Operations: page.getByRole("table"),
+      XDR: page.getByText("Fee meta"),
+      Decoded: page.getByText("sequence_number").or(page.getByText("fee")),
+    };
+    for (const [name, content] of Object.entries(inTabs)) {
+      await page.getByRole("tab", { name }).click();
+      await expect(content.first()).toBeVisible();
+      expect(await sideways(page), name).toEqual([]);
+    }
   });
 }
 
-test("balance changes say when only a part was loaded", async ({ page }) => {
+test("the longest amount of the widest token fits a small phone", async ({
+  page,
+}) => {
+  const token = {
+    asset_type: "credit_alphanum12",
+    asset_code: "W".repeat(12),
+    asset_issuer: G1,
+  };
+  const amount = "922337203685.4775807";
+  const [operation] = operations(HASH)._embedded.records;
+  const answers = {
+    "/operations": [{ ...operation, ...token, amount }],
+    "/effects": [
+      { type: "account_credited", account: G2, amount, ...token },
+      { type: "account_debited", account: G1, amount, ...token },
+    ],
+  };
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const { pathname } = new URL(route.request().url());
+      const records = Object.entries(answers).find(([list]) =>
+        pathname.endsWith(list),
+      )?.[1];
+      return records === undefined
+        ? route.fallback()
+        : route.fulfill({ json: { _embedded: { records } } });
+    });
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const tab of ["details", "balance-changes", "operations"]) {
+    await page.goto(`/tx/${HASH}?tab=${tab}`);
+    await expect(page.getByRole("tabpanel")).toContainText(token.asset_code);
+    expect(await sideways(page), tab).toEqual([]);
+  }
+});
+
+/** Gives this many effects of 1 XLM each, in pages like Horizon does. */
+async function serveManyEffects(page: Page, count: number) {
   const [first] = effects()._embedded.records;
-  const records = Array.from({ length: 200 }, (_, index) => ({
-    ...first,
-    id: `e${index}`,
-  }));
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      if (!pathname.endsWith("/effects")) {
+        return horizonHandler(route);
+      }
+      const start = Number(searchParams.get("cursor") ?? 0);
+      const length = Math.min(Number(searchParams.get("limit")), count - start);
+      const records = Array.from({ length }, (_, index) => ({
+        ...first,
+        amount: "1.0000000",
+        paging_token: String(start + index + 1),
+      }));
+      return route.fulfill({ json: { _embedded: { records } } });
+    });
+  }
+}
+
+test("a total counts every part of a long transaction", async ({ page }) => {
+  await serveManyEffects(page, 450);
+  await page.goto(`/tx/${HASH}`);
+
+  const changed = panel(page, "What changed");
+  await expect(changed).toContainText("-450");
+  await expect(changed).not.toContainText("very long");
+});
+
+test("a transaction that is too long to count says so", async ({ page }) => {
+  await serveManyEffects(page, 1300);
+  await page.goto(`/tx/${HASH}`);
+
+  const changed = panel(page, "What changed");
+  await expect(changed).toContainText("-1,000");
+  await expect(changed).toContainText("Only its first 1,000 effects");
+});
+
+test("an offer that found a taker shows what both sides have now", async ({
+  page,
+}) => {
+  const asset = { asset_type: "credit_alphanum4", asset_code: "BTCZ" };
+  const trade = {
+    id: "e1",
+    type: "trade",
+    account: G1,
+    bought_amount: "109.6498754",
+    bought_asset_type: asset.asset_type,
+    bought_asset_code: asset.asset_code,
+    bought_asset_issuer: G2,
+    sold_amount: "0.0542739",
+    sold_asset_type: "native",
+  };
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, (route) =>
       route.request().url().includes("/effects")
-        ? route.fulfill({ json: { _embedded: { records } } })
+        ? route.fulfill({ json: { _embedded: { records: [trade] } } })
         : horizonHandler(route),
     );
   }
-  await page.goto(`/tx/${HASH}?tab=balance-changes`);
+  await page.goto(`/tx/${HASH}`);
 
-  await expect(page.getByText("cover the first 200 only")).toBeVisible();
+  const changed = panel(page, "What changed");
+  await expect(changed).toContainText("+109.6498754");
+  await expect(changed).toContainText("-0.0542739");
+  // anybody can name a token BTCZ, so it says whose this one is
+  await expect(changed.getByText(/^G\w{3}\.\.\.\w{4}$/)).toHaveCount(2);
 });
 
 test("a failed transaction says why, and which operation it was", async ({
@@ -976,14 +1184,18 @@ test("a failed transaction says why, and which operation it was", async ({
 }) => {
   await page.goto(`/tx/${FAILED_HASH}`);
 
-  await expect(page.getByText("failed", { exact: true })).toBeVisible();
+  await expect(title(page)).toHaveText("Transaction failed");
+  // nothing of it took effect, so the page never says that it did
+  await expect(sentence(page)).toContainText("tried to send 12.5");
+  await expect(page.getByText(/sent 12\.5/)).toHaveCount(0);
+  await expect(panel(page, "What changed")).toHaveCount(0);
   const reason = page.getByRole("region", { name: "Why it failed" });
   await expect(reason).toContainText("less than the minimum the sender");
   await expect(reason).toContainText("This was operation 2 of 2.");
   await expect(reason).toContainText("PATH_PAYMENT_STRICT_SEND_UNDER_DESTMIN");
   await expect(page.getByText("Fee paid by")).toBeVisible();
 
-  await reason.getByRole("button", { name: "See all operations" }).click();
+  await reason.getByRole("link", { name: "See all operations" }).click();
   const rows = page.getByRole("row");
   await expect(rows.nth(1)).toContainText("Undone with the rest");
   await expect(rows.nth(2)).toContainText("less than the minimum the sender");
@@ -1004,7 +1216,7 @@ test("a failed transaction without a readable result still says so", async ({
   await page.goto(`/tx/${FAILED_HASH}`);
 
   await expect(
-    page.getByText("The data providers did not return the reason."),
+    page.getByText("The public servers did not send the reason."),
   ).toBeVisible();
 });
 
@@ -1014,14 +1226,15 @@ test("an unknown hash explains ingestion lag instead of a bare 404", async ({
   await page.goto(`/tx/${"aaaa".repeat(16)}`);
 
   await expect(
-    page.getByText("not in the provider's history", { exact: false }),
+    page.getByRole("heading", { name: "This transaction cannot be found" }),
   ).toBeVisible();
+  await expect(page.getByText("It was sent just now.")).toBeVisible();
 });
 
 test("a malformed hash is rejected before any request", async ({ page }) => {
   await expectNoLookup(page, "/tx/not-a-hash", "not-a-hash");
 
-  await expect(page.getByText("transaction hash")).toBeVisible();
+  await expect(title(page)).toHaveText("Not a valid transaction hash");
 });
 
 test("a malformed provider body degrades instead of crashing the page", async ({
@@ -1033,9 +1246,9 @@ test("a malformed provider body degrades instead of crashing the page", async ({
   await page.goto(`/tx/${MALFORMED_HASH}`);
 
   await expect(
-    page.getByText("data providers are unreachable", { exact: false }),
+    page.getByRole("heading", { name: "Could not load this transaction" }),
   ).toBeVisible();
-  await expect(page.getByText("Unexpected Application Error")).toHaveCount(0);
+  await expect(page.getByText("Something broke")).toHaveCount(0);
   expect(crashes).toEqual([]);
 });
 
@@ -1047,7 +1260,8 @@ test("hovering an address reveals it in full and marks its other occurrences", a
   // the summary line is the last thing the operations query paints, so
   // waiting for it keeps a later render from adding addresses after the
   // count and before the hover
-  await expect(page.getByText("sent 12.5 XLM stellar.org to")).toBeVisible();
+  await expect(sentence(page)).toContainText("sent 12.5");
+  await expect(panel(page, "What changed")).toContainText("+12.5");
   const instances = page.locator(`[data-address="${G1}"]`);
   const total = await instances.count();
   expect(total).toBeGreaterThan(1);
@@ -1076,14 +1290,15 @@ test("hovering an asset underlines every mention of the same token", async ({
 }) => {
   await page.goto(`/tx/${HASH}`);
 
-  await expect(page.getByText("sent 12.5 XLM stellar.org to")).toBeVisible();
+  await expect(sentence(page)).toContainText("sent 12.5");
   // the balance-changes tab names the same asset on both sides of the move,
   // so the page carries more than one mention of it
   await page.getByRole("tab", { name: "Balance changes" }).click();
-  const mentions = page.locator('[data-asset="XLM"]');
   // wait for the tab's mentions to settle before comparing counts
-  await expect.poll(() => mentions.count()).toBeGreaterThan(1);
+  await expect(panel(page, "Every change").getByRole("row")).toHaveCount(4);
+  const mentions = page.locator('[data-asset="XLM"]');
   const total = await mentions.count();
+  expect(total).toBeGreaterThan(1);
 
   await expect(page.locator("[data-asset-match]")).toHaveCount(0);
 
@@ -1105,5 +1320,5 @@ test("an address is a link to the entity it names", async ({ page }) => {
   await link.first().click();
 
   await expect(page).toHaveURL(new RegExp(`/account/${G2}$`));
-  await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+  await expect(title(page)).toHaveText("Account");
 });

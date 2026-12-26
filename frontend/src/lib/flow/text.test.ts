@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatGlance, formatShare, formatSpan } from "./text";
+import { formatGlance, formatLarge, formatShare, formatSpan } from "./text";
 
 test.each([
   [400_040_000_000_000n, "40,004,000"],
@@ -18,10 +18,25 @@ test("a share is a whole percent, and never none", () => {
   expect(formatShare(0.0004)).toBe("<1%");
 });
 
-test("a span reads in minutes, then in hours", () => {
+test("a span reads in minutes, then in hours, days and years", () => {
   const minute = 60_000;
   expect(formatSpan(4_000)).toBe("1 minute");
   expect(formatSpan(12 * minute)).toBe("12 minutes");
   expect(formatSpan(61 * minute)).toBe("1 hour");
   expect(formatSpan(20 * 60 * minute)).toBe("20 hours");
+  expect(formatSpan(47 * 60 * minute)).toBe("47 hours");
+  expect(formatSpan(11 * 24 * 60 * minute)).toBe("11 days");
+  expect(formatSpan(729 * 24 * 60 * minute)).toBe("729 days");
+  expect(formatSpan(5 * 365.25 * 24 * 60 * minute)).toBe("5 years");
+});
+
+test("writes a large amount in words", () => {
+  const one = 10_000_000n;
+  expect(formatLarge(999_999n * one)).toBe("999,999");
+  expect(formatLarge(286_497_628n * one)).toBe("286.5 million");
+  expect(formatLarge(105_443_902_087n * one)).toBe("105.4 billion");
+  // more than a number can hold
+  expect(formatLarge(9_223_372_036_854_775_807n * one)).toBe(
+    "9,223,372 trillion",
+  );
 });

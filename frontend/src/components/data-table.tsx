@@ -1,107 +1,127 @@
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFits } from "@/lib/use-fits";
 import { cn } from "@/lib/utils";
 
 export interface Column {
   label: string;
+  /** stands in for the label, for a title that can be pressed */
+  title?: ReactNode;
   /** right-aligned, for amounts and other figures read from their end */
   numeric?: boolean;
   /** shrink to the content, so a short column leaves no gap beside it */
   tight?: boolean;
+  /** gets a line of its own where the rows are stacked */
+  below?: boolean;
+  /** for a column with a width of its own, or one that is not always there */
+  className?: string;
+}
+
+const STACKED =
+  "stacked:block stacked:[&_td]:px-0 stacked:[&_tbody]:block stacked:[&_thead]:hidden stacked:[&_tr]:flex stacked:[&_tr]:flex-wrap stacked:[&_tr]:gap-x-3 stacked:[&_tr]:px-3 stacked:[&_tr]:pb-3 stacked:[&_tr]:border-b stacked:[&_tr]:border-border/50 stacked:[&_tr:last-child]:border-b-0 stacked:[&_tr>td]:w-auto stacked:[&_tr>td]:min-w-0 stacked:[&_tr>td]:border-b-0 stacked:[&_tr>td]:pb-0";
+
+const BELOW = "stacked:order-last stacked:basis-full stacked:pt-3";
+
+/** A word that says in a stacked row what the header says elsewhere. */
+export function StackedWord({ children }: { children: ReactNode }) {
+  return (
+    <span className="hidden font-sans text-muted-foreground stacked:inline">
+      {children}
+    </span>
+  );
 }
 
 /**
- * The one tabular surface the transaction tabs share: a header band with
- * rounded top corners, rows that separate with a rule, and a hover that
- * bleeds past the text column so the row reads as one target. Every table
- * goes through here so none of them can drift from the others.
+ * The one tabular surface of the site: a header band with rounded top
+ * corners, rows that separate with a rule, and a hover that bleeds past the
+ * text column so the row reads as one target. Every table goes through here
+ * so none of them can drift from the others.
  */
 export function DataTable({
   columns,
-  minWidth,
-  headless = false,
+  stacks = false,
   children,
 }: {
   columns: Column[];
-  minWidth: string;
-  /** the table continues something above it, which already said what it is */
-  headless?: boolean;
+  /**
+   * in a narrow panel each row becomes a block, in which its cells stand
+   * beside each other as far as they fit, figures at the right
+   */
+  stacks?: boolean;
   children: ReactNode;
 }) {
   const last = columns.length - 1;
+  const [watch, fits] = useFits();
   return (
-    // the wrapper stops scrolling once the table fits, because a scroll
-    // container of its own would anchor the sticky header to itself and
-    // the header would scroll away with the rows. It is positioned so that
-    // hidden screen reader text inside a wide row is clipped with that row
-    <div className="relative -mx-3 overflow-x-auto lg:overflow-visible">
+    // the wrapper only scrolls while the table does not fit, because a
+    // scroll container of its own would anchor the sticky header to itself
+    // and the header would scroll away with the rows. It is positioned so
+    // that hidden screen reader text inside a wide row is clipped with it
+    <div
+      ref={watch}
+      className={cn("relative -mx-3", fits ? null : "overflow-x-auto")}
+    >
       {/* the header row's rounded corners let a pointer through to whatever
           scrolled behind it, which then hovers and shows in the corner; this
           catches those points before they reach a row. Its height is the
           header's: one line plus the cell padding */}
-      {headless ? null : (
+      {fits ? (
         <div
           aria-hidden="true"
-          className="sticky top-[var(--table-sticky-top,3.5rem)] z-[9] -mb-[calc(1lh+1rem)] hidden h-[calc(1lh+1rem)] bg-background lg:block"
+          className={cn(
+            "sticky top-[var(--table-sticky-top,3.5rem)] z-[9] -mb-[calc(1lh+1rem)] h-[calc(1lh+1rem)] bg-background",
+            stacks && "stacked:hidden",
+          )}
         />
-      )}
+      ) : null}
       <table
         className={cn(
           "w-full border-separate border-spacing-0 text-left",
-          minWidth,
+          // on a small phone the columns move closer together
+          stacks ? STACKED : "@max-sm:[&_tr>*+*]:ps-1",
         )}
       >
         {/* the header stops under the site header, or under whatever the
             page parks above it, so the columns stay readable while the
             rows scroll past. While the wrapper scrolls sideways the header
-            would stick to the wrapper and cover the first row */}
-        {headless ? null : (
-          // the row's rounded top corners leave the corners themselves
-          // uncovered, and rows scroll through them while the header is
-          // stuck, so the head carries the page colour behind them
-          <thead className="top-[var(--table-sticky-top,3.5rem)] z-10 bg-background lg:sticky">
-            <tr className="bg-muted text-muted-foreground">
-              {columns.map((column, index) => (
-                <th
-                  key={column.label}
-                  scope="col"
-                  className={cn(
-                    "px-3 py-2 font-normal",
-                    index === 0 && "rounded-ss-md",
-                    index === last && "rounded-se-md",
-                    column.numeric && "text-right",
-                    column.tight && "w-px whitespace-nowrap",
-                  )}
-                >
-                  {column.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-        )}
+            would stick to the wrapper and cover the first row. The row's
+            rounded top corners leave the corners themselves uncovered, and
+            rows scroll through them while the header is stuck, so the head
+            carries the color behind the table */}
+        <thead
+          className={cn(
+            "bg-background",
+            fits && "sticky top-[var(--table-sticky-top,3.5rem)] z-10",
+          )}
+        >
+          <tr className="bg-muted text-muted-foreground">
+            {columns.map((column, index) => (
+              <th
+                key={column.label}
+                scope="col"
+                className={cn(
+                  "px-3 py-2 font-normal",
+                  index === 0 && "rounded-ss-md",
+                  index === last && "rounded-se-md",
+                  column.numeric && "text-right",
+                  column.tight && "w-px whitespace-nowrap",
+                  column.className,
+                )}
+              >
+                {column.title ?? column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
         <tbody>{children}</tbody>
       </table>
     </div>
   );
 }
 
-export function DataRow({
-  children,
-  // rows of a tree belong to one another, so a rule between them would
-  // cut apart what the connectors are drawing together
-  divided = true,
-}: {
-  children: ReactNode;
-  divided?: boolean;
-}) {
+export function DataRow({ children }: { children: ReactNode }) {
   return (
-    <tr
-      className={cn(
-        "transition-colors hover:bg-muted/40",
-        divided &&
-          "last:[&>td]:border-b-0 [&>td]:border-b [&>td]:border-border/50",
-      )}
-    >
+    <tr className="transition-colors hover:bg-muted/40 last:[&>td]:border-b-0 [&>td]:border-b [&>td]:border-border/50">
       {children}
     </tr>
   );
@@ -110,13 +130,11 @@ export function DataRow({
 export function DataCell({
   numeric,
   tight,
+  below,
   className,
   onPointerEnter,
   children,
-}: {
-  numeric?: boolean;
-  tight?: boolean;
-  className?: string;
+}: Pick<Column, "numeric" | "tight" | "below" | "className"> & {
   /** a cell that can be opened uses this to warm what opening it needs */
   onPointerEnter?: () => void;
   children: ReactNode;
@@ -126,9 +144,10 @@ export function DataCell({
       onPointerEnter={onPointerEnter}
       className={cn(
         "px-3 py-3",
-        numeric && "text-right",
+        numeric && "text-right stacked:ms-auto",
         tight && "w-px whitespace-nowrap",
         className,
+        below && BELOW,
       )}
     >
       {children}
@@ -138,7 +157,7 @@ export function DataCell({
 
 /** Stands in for a value the chain did not record for this row. */
 export function NoValue() {
-  return <span className="text-muted-foreground/50">-</span>;
+  return <span className="text-muted-foreground">-</span>;
 }
 
 const CELL_WIDTHS = ["w-28", "w-20", "w-36", "w-24", "w-32"];
@@ -149,15 +168,15 @@ const CELL_WIDTHS = ["w-28", "w-20", "w-36", "w-24", "w-32"];
  */
 export function TableSkeleton({
   columns,
-  minWidth,
   rows = 5,
+  stacks,
 }: {
   columns: Column[];
-  minWidth: string;
   rows?: number;
+  stacks?: boolean;
 }) {
   return (
-    <DataTable columns={columns} minWidth={minWidth}>
+    <DataTable columns={columns} stacks={stacks}>
       {Array.from({ length: rows }, (_, row) => (
         <DataRow key={row}>
           {columns.map((column, index) => (
@@ -165,6 +184,8 @@ export function TableSkeleton({
               key={column.label}
               numeric={column.numeric}
               tight={column.tight}
+              below={column.below}
+              className={column.className}
             >
               <Skeleton
                 className={cn(

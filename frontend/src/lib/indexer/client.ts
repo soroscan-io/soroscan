@@ -23,6 +23,30 @@ export function indexerAvailable(network: NetworkId): boolean {
   return NETWORKS[network].indexerUrls.length > 0;
 }
 
+/** An answer of the indexer, in which any part may be missing. */
+async function indexerGet<T>(
+  network: NetworkId,
+  path: string,
+  signal?: AbortSignal,
+): Promise<Partial<T>> {
+  const urls = NETWORKS[network].indexerUrls;
+  if (urls.length === 0) {
+    throw new UpstreamError(`no indexer for ${network}`);
+  }
+  const { ok, status, body } = await fetchJsonWithFailover<
+    (Partial<T> & { error?: string }) | null
+  >(urls, path, undefined, signal);
+  if (!ok) {
+    throw new UpstreamError(
+      typeof body?.error === "string"
+        ? body.error
+        : `indexer responded ${status}`,
+      status,
+    );
+  }
+  return body ?? {};
+}
+
 export interface TransactionsQuery {
   cursor?: string;
   /** keep only invocations of this function */
@@ -48,10 +72,6 @@ export async function fetchContractTransactions(
   query: TransactionsQuery = {},
   signal?: AbortSignal,
 ): Promise<IndexedTransactionsPage> {
-  const urls = NETWORKS[network].indexerUrls;
-  if (urls.length === 0) {
-    throw new UpstreamError(`no indexer for ${network}`);
-  }
   const params = new URLSearchParams({ limit: String(INDEXER_PAGE) });
   if (query.cursor !== undefined) {
     params.set("cursor", query.cursor);
@@ -65,8 +85,8 @@ export async function fetchContractTransactions(
   if (query.to !== undefined) {
     params.set("to", query.to);
   }
-  const { ok, status, body } = await fetchJsonWithFailover<{
-    transactions?: Array<{
+  const body = await indexerGet<{
+    transactions: Array<{
       tx_hash?: string;
       ledger?: number;
       closed_at?: string;
@@ -74,23 +94,13 @@ export async function fetchContractTransactions(
       args?: unknown;
       fee_charged?: string;
     }>;
-    next_cursor?: string;
-    error?: string;
+    next_cursor: string;
   }>(
-    urls,
+    network,
     `/contracts/${contractId}/transactions?${params.toString()}`,
-    undefined,
     signal,
   );
-  if (!ok) {
-    throw new UpstreamError(
-      typeof body?.error === "string"
-        ? body.error
-        : `indexer responded ${status}`,
-      status,
-    );
-  }
-  if (!Array.isArray(body?.transactions)) {
+  if (!Array.isArray(body.transactions)) {
     throw new UpstreamError("indexer: malformed response body");
   }
   const transactions = body.transactions.map((entry) => {
@@ -128,30 +138,24 @@ export interface IndexStatus {
   behindSeconds: number;
 }
 
+const LATE_SECONDS = 600; // it normally trails the network by seconds
+
+/** Whether calls of the last minutes are missing in what the index knows. */
+export function isLate(status: IndexStatus | undefined): boolean {
+  return status !== undefined && status.behindSeconds > LATE_SECONDS;
+}
+
 export async function fetchIndexStatus(
   network: NetworkId,
   signal?: AbortSignal,
 ): Promise<IndexStatus> {
-  const urls = NETWORKS[network].indexerUrls;
-  if (urls.length === 0) {
-    throw new UpstreamError(`no indexer for ${network}`);
-  }
-  const { ok, status, body } = await fetchJsonWithFailover<{
-    last_ledger?: number;
-    last_closed_at?: string;
-    behind_seconds?: number;
-    error?: string;
-  }>(urls, "/status", undefined, signal);
-  if (!ok) {
-    throw new UpstreamError(
-      typeof body?.error === "string"
-        ? body.error
-        : `indexer responded ${status}`,
-      status,
-    );
-  }
+  const body = await indexerGet<{
+    last_ledger: number;
+    last_closed_at: string;
+    behind_seconds: number;
+  }>(network, "/status", signal);
   if (
-    typeof body?.last_ledger !== "number" ||
+    typeof body.last_ledger !== "number" ||
     typeof body.last_closed_at !== "string" ||
     typeof body.behind_seconds !== "number"
   ) {
@@ -161,6 +165,52 @@ export async function fetchIndexStatus(
     ledger: body.last_ledger,
     closedAt: body.last_closed_at,
     behindSeconds: body.behind_seconds,
+  };
+}
+
+/** One of the contracts that got the most calls. */
+export interface BusyContract {
+  contract: string;
+  calls: number;
+  /** what it was called for the most */
+  functionName: string;
+}
+
+export interface BusiestContracts {
+  /** the most called first */
+  contracts: BusyContract[];
+  /** when the 24 hours end that were counted */
+  until: string;
+}
+
+/** The contracts that transactions called the most within 24 hours. */
+export async function fetchBusiestContracts(
+  network: NetworkId,
+  signal?: AbortSignal,
+): Promise<BusiestContracts> {
+  const body = await indexerGet<{
+    to: string;
+    contracts: Array<{ contract?: string; calls?: number; function?: string }>;
+  }>(network, "/contracts/busiest", signal);
+  if (typeof body.to !== "string" || !Array.isArray(body.contracts)) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  return {
+    until: body.to,
+    contracts: body.contracts.map((entry) => {
+      if (
+        typeof entry.contract !== "string" ||
+        typeof entry.calls !== "number" ||
+        typeof entry.function !== "string"
+      ) {
+        throw new UpstreamError("indexer: malformed entry");
+      }
+      return {
+        contract: entry.contract,
+        calls: entry.calls,
+        functionName: entry.function,
+      };
+    }),
   };
 }
 
@@ -178,27 +228,14 @@ export async function fetchLedgerSoroban(
   sequence: number,
   signal?: AbortSignal,
 ): Promise<LedgerSorobanStats> {
-  const urls = NETWORKS[network].indexerUrls;
-  if (urls.length === 0) {
-    throw new UpstreamError(`no indexer for ${network}`);
-  }
-  const { ok, status, body } = await fetchJsonWithFailover<{
-    invocations?: number;
-    contracts?: number;
-    functions?: number;
-    indexed?: boolean;
-    error?: string;
-  }>(urls, `/ledgers/${sequence}/soroban`, undefined, signal);
-  if (!ok) {
-    throw new UpstreamError(
-      typeof body?.error === "string"
-        ? body.error
-        : `indexer responded ${status}`,
-      status,
-    );
-  }
+  const body = await indexerGet<{
+    invocations: number;
+    contracts: number;
+    functions: number;
+    indexed: boolean;
+  }>(network, `/ledgers/${sequence}/soroban`, signal);
   if (
-    typeof body?.invocations !== "number" ||
+    typeof body.invocations !== "number" ||
     typeof body.contracts !== "number" ||
     typeof body.functions !== "number" ||
     typeof body.indexed !== "boolean"
@@ -251,29 +288,24 @@ export async function fetchAssetMeta(
   issuer: string,
   signal?: AbortSignal,
 ): Promise<AssetMeta | null> {
-  const urls = NETWORKS[network].indexerUrls;
-  if (urls.length === 0) {
+  if (!indexerAvailable(network)) {
     return null;
   }
-  const { ok, status, body } = await fetchJsonWithFailover<{
-    name?: string;
-    description?: string;
-    domain?: string;
-    icon?: boolean;
-    error?: string;
-  }>(urls, `/assets/${code}/${issuer}/meta`, undefined, signal);
-  if (status === 404) {
+  const body = await indexerGet<{
+    name: string;
+    description: string;
+    domain: string;
+    icon: boolean;
+  }>(network, `/assets/${code}/${issuer}/meta`, signal).catch((error) => {
+    if (error instanceof UpstreamError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  });
+  if (body === null) {
     return null;
   }
-  if (!ok) {
-    throw new UpstreamError(
-      typeof body?.error === "string"
-        ? body.error
-        : `indexer responded ${status}`,
-      status,
-    );
-  }
-  if (typeof body?.domain !== "string" || body.domain === "") {
+  if (typeof body.domain !== "string" || body.domain === "") {
     throw new UpstreamError("indexer: malformed response body");
   }
   return {

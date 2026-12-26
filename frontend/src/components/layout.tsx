@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, Outlet } from "react-router";
+import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { CheckIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tip } from "@/components/tip";
+import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Popover,
   PopoverContent,
@@ -13,27 +10,28 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { AiChatWidget } from "@/components/ai/chat-widget";
+import { ConnectionNotice } from "@/components/connection-notice";
 import { LogoMark } from "@/components/logo";
 import { Omnibox } from "@/components/omnibox";
 import { SiteFooter } from "@/components/site-footer";
 import {
   ACTIVE_NETWORK,
   appPath,
+  NETWORK_IDS,
   NETWORKS,
   networkUrl,
   type NetworkId,
 } from "@/lib/network";
-import { activeTheme, applyTheme, type Theme } from "@/lib/theme";
+import { pageWithoutIt } from "@/lib/search-problem";
+import { activeTheme, applyTheme, followDevice, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-
-const NETWORK_IDS = Object.keys(NETWORKS) as NetworkId[];
 
 function NetworkDot({ id }: { id: NetworkId }) {
   return (
     <span
       className={cn(
         "size-1.5 rounded-full",
-        id === "mainnet" ? "bg-primary" : "bg-muted-foreground",
+        id === "mainnet" ? "bg-chart" : "bg-muted-foreground",
       )}
       aria-hidden="true"
     />
@@ -78,9 +76,26 @@ function NetworkSwitcher() {
   );
 }
 
+const RESETS: Partial<Record<NetworkId, string>> = {
+  testnet: "All of it is wiped a few times a year.",
+  futurenet: "All of it can be wiped at any time.",
+};
+
+/** Keeps anybody from taking test coins for money. */
+function TestNetworkLine() {
+  const resets = RESETS[ACTIVE_NETWORK];
+  return resets === undefined ? null : (
+    <p className="mx-auto w-full max-w-7xl px-4 pt-2 text-xs text-muted-foreground sm:px-6 lg:px-8">
+      This is {NETWORKS[ACTIVE_NETWORK].label}, for trying things out. Coins
+      here are worth nothing. {resets}
+    </p>
+  );
+}
+
 function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(() => activeTheme());
   const next = theme === "dark" ? "light" : "dark";
+  useEffect(() => followDevice(setTheme), []);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -91,7 +106,7 @@ function ThemeToggle() {
             applyTheme(next);
             setTheme(next);
           }}
-          className="flex size-8 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors hover:border-border hover:text-foreground"
         >
           {/* the icon names where the switch goes, not where you are */}
           {theme === "dark" ? (
@@ -101,7 +116,7 @@ function ThemeToggle() {
           )}
         </button>
       </TooltipTrigger>
-      <TooltipContent>Switch to the {next} theme</TooltipContent>
+      <Tip>Switch to the {next} theme</Tip>
     </Tooltip>
   );
 }
@@ -117,6 +132,10 @@ function isTypingTarget(target: EventTarget | null) {
 
 export function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
+  const location = useLocation();
+  // the start page has the same search, only larger
+  const isStart = location.pathname === "/";
+  const elsewhere = pageWithoutIt(location);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -137,21 +156,24 @@ export function Layout() {
       {/* opaque, not translucent: rows scrolling underneath a sticky bar
           read as a rendering fault rather than as depth */}
       <header className="sticky top-0 z-40 bg-background">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
-          <Link to={appPath("/")} className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
+          <Link to={appPath("/")} className="me-auto flex items-center gap-2.5">
             <LogoMark size={26} />
-            <span className="-translate-y-[1.5px] text-xl font-semibold tracking-tight">
+            <span className="-translate-y-[1.5px] text-xl font-semibold tracking-tight max-[359px]:sr-only">
               soroscan
             </span>
           </Link>
           <Button
             variant="outline"
             onClick={() => setSearchOpen(true)}
-            className="ml-auto w-full max-w-xs shrink justify-between border-0 bg-muted/60 text-muted-foreground shadow-none hover:bg-muted sm:flex"
+            className={cn(
+              "w-full max-w-xs shrink justify-between border-0 bg-muted/60 text-muted-foreground shadow-none hover:bg-muted sm:flex",
+              isStart && "hidden sm:hidden",
+            )}
           >
             <span className="flex items-center gap-2">
               <SearchIcon className="size-4" aria-hidden="true" />
-              <span className="max-[375px]:sr-only">Search</span>
+              <span className="max-[389px]:sr-only">Search</span>
             </span>
             <kbd className="hidden rounded bg-muted px-1.5 font-mono text-xs sm:block">
               /
@@ -162,10 +184,16 @@ export function Layout() {
         </div>
       </header>
       <Omnibox open={searchOpen} onOpenChange={setSearchOpen} />
+      <TestNetworkLine />
       <div className="flex-1">
-        <Outlet />
+        {elsewhere === undefined ? (
+          <Outlet />
+        ) : (
+          <Navigate to={appPath(elsewhere)} replace />
+        )}
       </div>
       <SiteFooter />
+      <ConnectionNotice />
       <AiChatWidget />
     </div>
   );

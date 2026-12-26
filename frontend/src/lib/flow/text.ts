@@ -16,6 +16,29 @@ export function formatGlance(stroops: bigint): string {
   return formatAmount(String((stroops / step) * step));
 }
 
+const MILLION = 1_000_000n * ONE;
+const IN_WORDS = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  compactDisplay: "long",
+  maximumFractionDigits: 1,
+});
+
+/** A large amount in words, like 286.5 million; the exact one goes beside it. */
+export function formatLarge(stroops: bigint): string {
+  return stroops < MILLION
+    ? formatGlance(stroops)
+    : IN_WORDS.format(stroops / ONE);
+}
+
+const CENT = ONE / 100n;
+
+/** What something is worth, which is never as exact as an amount. */
+export function formatWorth(stroops: bigint): string {
+  return stroops < CENT
+    ? "less than 0.01 USDC"
+    : `about ${formatGlance((stroops / CENT) * CENT)} USDC`;
+}
+
 export function formatShare(share: number): string {
   const percent = Math.round(share * 100);
   return percent === 0 ? "<1%" : `${percent}%`;
@@ -68,12 +91,20 @@ export function emptyText(side: Side, asset: string, isStart: boolean) {
     : `No ${code} reached this account before that.`;
 }
 
-/** How long something took, to the nearest whole minute or hour. */
+/** A length of time, to the nearest whole minute, hour, day or year. */
 export function formatSpan(milliseconds: number): string {
   const minutes = Math.max(1, Math.round(milliseconds / 60_000));
-  return minutes < 60
-    ? count(minutes, "minute")
-    : count(Math.round(minutes / 60), "hour");
+  if (minutes < 60) {
+    return count(minutes, "minute");
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) {
+    return count(hours, "hour");
+  }
+  const days = Math.round(hours / 24);
+  return days < 730
+    ? count(days, "day")
+    : count(Math.round(days / 365.25), "year");
 }
 
 /** A moment to the minute, in the reader's own time. */

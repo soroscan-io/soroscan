@@ -68,15 +68,11 @@ export function ItemCard({ branch, item }: { branch: Branch; item: Item }) {
       return (
         <Note text={endText(branch.end!, branch.side, branch.asset)}>
           {branch.end === "exchange" ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => flow.followAnyway(branch)}
-            >
+            <Button variant="outline" onClick={() => flow.followAnyway(branch)}>
               Follow anyway
             </Button>
           ) : branch.end === "contract" ? (
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline">
               <Link to={appPath(`/contract/${branch.address}`)}>
                 Open the contract
               </Link>
@@ -94,8 +90,8 @@ export function ItemCard({ branch, item }: { branch: Branch; item: Item }) {
       return <Note text={busyText(branch.payments!)} />;
     case "error":
       return (
-        <Note text="Could not load these payments; the data providers are unreachable.">
-          <Button variant="outline" size="sm" onClick={branch.reload}>
+        <Note text="Could not load these payments.">
+          <Button variant="outline" onClick={branch.reload}>
             Try again
           </Button>
         </Note>

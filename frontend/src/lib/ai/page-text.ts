@@ -34,8 +34,9 @@ export function readPageText(root: Element): string {
     ) {
       return "";
     }
-    if (node.dataset.address !== undefined) {
-      return ` ${node.dataset.address} `;
+    const { address, known = "" } = node.dataset;
+    if (address !== undefined) {
+      return ` ${known} ${address} `;
     }
     const { display } = getComputedStyle(node);
     if (display === "none") {

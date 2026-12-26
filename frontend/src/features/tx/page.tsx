@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ArrowRight, ChevronRight, Clock } from "lucide-react";
 import { Address } from "@/components/address";
-import { AssetLink } from "@/components/asset-link";
 import { useSeo } from "@/lib/seo";
-import { FunctionChip, OpTag, StatusChip } from "@/components/op-tag";
+import { FunctionChip, OpTag } from "@/components/op-tag";
 import { CopyButton } from "@/components/copy-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DataCell,
   DataRow,
@@ -20,23 +17,28 @@ import {
 import {
   AuthTraceNote,
   CallTree,
-  CallTreeSkeleton,
   EventSignature,
 } from "@/components/call-tree";
 import { JsonTree, JsonTreeSkeleton } from "@/components/json-tree";
 import { CallSignature } from "@/components/scval-view";
-import {
-  TraceSectionLabel,
-  TraceStorageChanges,
-} from "@/components/trace-changes";
+import { StepGroup } from "@/components/step-group";
+import { StateChanges, StorageLifetimes } from "@/components/trace-changes";
 import { ActionSummary } from "@/components/action-summary";
-import { NetChanges } from "@/components/net-changes";
-import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
-import { TAB_PILL, useTabParam } from "@/features/entity-tabs";
+import { Difference, NetChanges } from "@/components/net-changes";
+import { NotLoaded, PartNotLoaded } from "@/components/explanation";
+import { Columns, Message, Panel } from "@/components/panel";
+import { Stat, StatRow, StatSkeleton } from "@/components/stat";
+import {
+  EntityShell,
+  Row,
+  TabLink,
+  ValueBar,
+  type EntityTab,
+} from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
+import { Missing } from "@/features/missing";
 import { FailureBanner, OperationOutcome } from "@/features/tx/failure";
 import {
-  assetCodeOf,
   isContractInvocation,
   presentOperation,
   type PrimaryOp,
@@ -44,7 +46,6 @@ import {
 import {
   formatAgo,
   formatAmount,
-  formatDecimalDisplay,
   formatTimestamp,
   formatXlmDisplay,
   sanitizeChainText,
@@ -52,43 +53,40 @@ import {
 } from "@/lib/format";
 import {
   NotFoundError,
-  type EffectRecord,
+  type HorizonPage,
   type OperationRecord,
   type TxDetailRecord,
 } from "@/lib/horizon/client";
 import { followPath } from "@/lib/flow/link";
+import { formatMinute } from "@/lib/flow/text";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { CHECK, CROSS, UNKNOWN, WAITING, type Art } from "@/lib/pixel-drawings";
 import {
-  MAX_TX_EFFECTS,
   txEffectsQuery,
   txFailureQuery,
   txOperationsQuery,
+  oldestLedgerQuery,
   txQuery,
   txDecodedXdrQuery,
   txSorobanQuery,
   type SorobanDetails,
 } from "@/lib/queries";
-import { decodeScSymbol, decodeScVal } from "@/lib/scval";
+import { decodeScSymbol, decodeScVal, type ScDisplay } from "@/lib/scval";
 import { addressHint, extractSignatureHints } from "@/lib/signatures";
 import type { TxFailure } from "@/lib/tx-failure";
 import { countTraceCalls, type TraceFees } from "@/lib/tx-trace";
-import { balanceHolderOf, operationIdOf } from "@/lib/balance-changes";
-import { classifySearch } from "@/lib/search";
+import { movementsIn } from "@/lib/balance-changes";
+import { readId } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
 
-function SectionBreak() {
-  return <div className="my-3 border-t border-border/50" aria-hidden="true" />;
-}
-
-// blockscout-style decoded call: the function, its arguments from the
-// operation parameters, and the return value from the transaction meta
+// the arguments come from the operation, the answer from the transaction meta
 function FunctionCall({
   record,
-  soroban,
+  answer,
 }: {
   record: OperationRecord;
-  soroban: UseQueryResult<SorobanDetails>;
+  answer?: ScDisplay | null;
 }) {
   const params = record.parameters ?? [];
   const name = decodeScSymbol(params[1]?.value ?? "");
@@ -96,31 +94,18 @@ function FunctionCall({
     return null;
   }
   const args = params.slice(2).map((param) => decodeScVal(param.value));
-  const returnValue =
-    soroban.isSuccess &&
-    soroban.data.returnValue !== null &&
-    soroban.data.returnValue.type !== "void"
-      ? soroban.data.returnValue
-      : undefined;
   return (
-    <>
-      <SectionBreak />
-      <Row
-        label="Function call"
-        hint="The invoked function with its decoded arguments, and the value it returned. The return value comes from the RPC providers, so it is missing for transactions older than their retention window."
-      >
-        {/* the tint has padding of its own, pulled back so the call starts
-            on the same x as every other value in the column */}
-        <span className="-ms-1.5">
-          <CallSignature
-            standalone
-            name={name}
-            args={args}
-            result={returnValue}
-          />
-        </span>
-      </Row>
-    </>
+    <Panel
+      title="Function call"
+      hint="What the contract was asked to do, what it was given for that, and what it answered."
+    >
+      <CallSignature
+        standalone
+        name={name}
+        args={args}
+        result={answer == null || answer.type === "void" ? undefined : answer}
+      />
+    </Panel>
   );
 }
 
@@ -175,8 +160,7 @@ function ResourcesSection({
     return null;
   }
   return (
-    <>
-      <TraceSectionLabel>Resources</TraceSectionLabel>
+    <Panel title="Resources">
       <dl className="grid grid-cols-1 gap-x-10 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {rows.map((row) => (
           <ResourceCell
@@ -213,102 +197,97 @@ function ResourcesSection({
           </div>
         ) : null}
       </dl>
-    </>
+    </Panel>
   );
 }
 
-function TracePanel({
+/**
+ * Whether the operations of a transaction that was found are still to come. A
+ * server that knows of none has not written them down yet.
+ */
+function isUnderWay({
+  isPending,
+  error,
+}: UseQueryResult<HorizonPage<OperationRecord>>): boolean {
+  return isPending || error instanceof NotFoundError;
+}
+
+const CALL_TREE = "Call tree";
+
+function Trace({
   soroban,
   invoker,
-  settled,
+  operations,
   invokes,
 }: {
   soroban: UseQueryResult<SorobanDetails>;
   invoker: string;
-  /** whether the operations have answered whether this is a contract call */
-  settled: boolean;
+  /** they tell whether this is a contract call */
+  operations: UseQueryResult<HorizonPage<OperationRecord>>;
   invokes: boolean;
 }) {
-  if (!settled || (invokes && soroban.isPending)) {
+  if (isUnderWay(operations) || (invokes && soroban.isPending)) {
+    return <TabSkeleton tab="trace" />;
+  }
+  if (operations.isError) {
     return (
-      <div>
-        <TraceSectionLabel>Call tree</TraceSectionLabel>
-        <CallTreeSkeleton />
-      </div>
+      <PartNotLoaded what="what this transaction did" query={operations} />
     );
   }
   if (!invokes) {
     return (
-      <p className="text-muted-foreground">
+      <Message>
         This transaction did not call a contract, so it has no call trace.
-      </p>
+      </Message>
     );
   }
   if (soroban.isError) {
-    return (
-      <p className="text-muted-foreground">
-        Could not load the call trace; the data providers are unreachable.
-      </p>
-    );
+    return <PartNotLoaded what="the call trace" query={soroban} />;
   }
   const trace = soroban.data?.trace ?? null;
   if (trace === null) {
-    return (
-      <p className="text-muted-foreground">
-        No call trace is available for this transaction.
-      </p>
-    );
+    return <Message>No call trace is available for this transaction.</Message>;
   }
   return (
-    <div>
-      {trace.source === "auth" && trace.calls.length > 0 ? (
-        <AuthTraceNote />
-      ) : null}
+    <>
       {trace.truncated ? (
-        <p className="pb-3 text-muted-foreground">
+        <Message>
           This trace is unusually large; only its first entries are shown.
-        </p>
+        </Message>
       ) : null}
       {trace.calls.length > 0 ? (
-        <>
-          <TraceSectionLabel>Call tree</TraceSectionLabel>
+        <Panel title={CALL_TREE}>
+          {trace.source === "auth" ? <AuthTraceNote /> : null}
           <CallTree calls={trace.calls} invoker={invoker} />
-        </>
+        </Panel>
       ) : null}
       {trace.events.length > 0 ? (
-        <>
-          <TraceSectionLabel>Events</TraceSectionLabel>
-          <p className="pb-2 text-muted-foreground">
-            The diagnostic stream is unavailable, so these events cannot be
-            attributed to a specific call.
-          </p>
-          <DataTable
-            minWidth="min-w-[40rem]"
-            columns={[{ label: "Contract" }, { label: "Event" }]}
-          >
+        <Panel
+          title="Events"
+          hint="What contracts announced during this transaction. The public servers no longer know which call announced what."
+        >
+          <StepGroup>
             {trace.events.map((event, index) => (
-              <DataRow key={index}>
-                <DataCell>
-                  {event.contract ? (
-                    <Address value={event.contract} />
-                  ) : (
-                    <NoValue />
-                  )}
-                </DataCell>
-                <DataCell>
-                  <EventSignature event={event} />
-                </DataCell>
-              </DataRow>
+              <span key={index}>
+                {event.contract ? <Address value={event.contract} /> : null}{" "}
+                <EventSignature event={event} />
+              </span>
             ))}
-          </DataTable>
-        </>
+          </StepGroup>
+        </Panel>
       ) : null}
-      <TraceStorageChanges
-        stateChanges={trace.stateChanges}
-        ttlExtensions={trace.ttlExtensions}
-      />
+      {trace.stateChanges.length > 0 ? (
+        <Panel title="State changes">
+          <StateChanges changes={trace.stateChanges} />
+        </Panel>
+      ) : null}
+      {trace.ttlExtensions.length > 0 ? (
+        <Panel title="Storage lifetime">
+          <StorageLifetimes extensions={trace.ttlExtensions} />
+        </Panel>
+      ) : null}
       <ResourcesSection metrics={trace.metrics} fees={trace.fees} />
-    </div>
+    </>
   );
 }
 
@@ -316,11 +295,13 @@ function TracePanel({
 // against the accounts this page already knows names the signer without
 // fetching anything extra
 function SignatureRows({ tx }: { tx: TxDetailRecord }) {
-  const signatures = tx.signatures ?? [];
+  const own = tx.fee_bump_transaction?.signatures ?? tx.signatures ?? [];
+  const inner = tx.inner_transaction?.signatures ?? [];
+  const signatures = [...own, ...inner];
   const decorated =
     tx.envelope_xdr === undefined
       ? undefined
-      : extractSignatureHints(tx.envelope_xdr, signatures);
+      : extractSignatureHints(tx.envelope_xdr, own, inner);
   const signerByHint = new Map<string, string>();
   for (const account of [tx.source_account, tx.fee_account]) {
     const hint = account === undefined ? undefined : addressHint(account);
@@ -331,7 +312,7 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
   return (
     <Row
       label="Signatures"
-      hint="The base64 signatures from the envelope. Each carries a hint, the last 4 bytes of the signing key, which names the signer when it matches an account this page knows."
+      hint="Each one carries the last 4 bytes of the key it was made with. When they match an account of this transaction, its address is shown."
     >
       {signatures.length === 0 ? (
         "0"
@@ -366,98 +347,69 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
   );
 }
 
-function FeeValue({ stroops }: { stroops: string }) {
-  return (
-    <span className="font-mono">
-      {formatXlmDisplay(stroops)} XLM{" "}
-      <span className="text-muted-foreground">
-        ({sanitizeChainText(stroops)} stroops)
-      </span>
-    </span>
-  );
-}
-
 const TABS = [
-  "details",
-  "trace",
-  "balance-changes",
-  "operations",
-  "xdr",
-  "decoded",
+  { value: "details", label: "Details" },
+  { value: "trace", label: "Trace" },
+  { value: "balance-changes", label: "Balance changes" },
+  { value: "operations", label: "Operations" },
+  { value: "xdr", label: "XDR" },
+  { value: "decoded", label: "Decoded" },
 ];
 
-// label and hint of every row the placeholder also renders, so the two
-// cannot describe a row differently or leave the hint icon out of one
-const ROW = {
-  hash: {
-    label: "Transaction hash",
-    hint: "The unique identifier of this transaction, a SHA-256 of its contents.",
-  },
-  status: {
-    label: "Status and operation",
-    hint: "Whether the network applied this transaction, and the kind of its first operation. A failed transaction changes nothing but still pays its fee.",
-  },
-  ledger: {
-    label: "Ledger",
-    hint: "The ledger this transaction was sealed in. A ledger is Stellar's block, and finality is immediate: once sealed, a transaction can never be reorged away.",
-  },
-  timestamp: {
-    label: "Timestamp",
+// shared with the placeholder, so the two cannot name a number differently
+const STAT = {
+  when: {
+    index: 0,
+    label: "When",
     hint: "When the ledger holding this transaction closed, as reported by the network.",
   },
-  from: {
-    label: "From",
-    hint: "The source account: it authorized and sequenced this transaction.",
-  },
   fee: {
-    label: "Transaction fee",
-    hint: "Deducted from the fee payer and permanently burned; Stellar has no miners to pay.",
+    index: 1,
+    label: "Fee",
+    hint: "It goes into a pool that nobody can spend from, not to a miner. A stroop is the smallest part of an XLM.",
+  },
+  ledger: {
+    index: 2,
+    label: "Ledger",
+    hint: "The ledger this transaction was sealed in. A ledger is Stellar's block, and what is in one stays there for good.",
   },
   operations: {
+    index: 3,
     label: "Operations",
-    hint: "How many operations this transaction carries; each one settles or fails with the transaction as a whole.",
+    hint: "The single steps of this transaction. Either all of them take effect, or none does.",
   },
 };
 
-const TAB_PLACEHOLDER_WIDTHS = ["w-12", "w-10", "w-24", "w-20", "w-8", "w-16"];
-
-function DetailRowsSkeleton({ hash }: { hash: string }) {
+function DetailsSkeleton() {
   return (
-    <dl>
-      {/* the hash comes from the url, so it is never a placeholder: a bar
-          here would also wrap to a different number of lines than the 64
-          characters that replace it, and move every row below */}
-      <Row {...ROW.hash}>
-        <Address value={hash} full />
-      </Row>
-      <Row {...ROW.status}>
-        <span className="flex flex-wrap items-center gap-2">
-          <Skeleton className="h-6 w-28 rounded-sm" />
-          <Skeleton className="h-6 w-32 rounded-sm" />
-        </span>
-      </Row>
-      <Row {...ROW.ledger}>
-        <ValueBar className="w-36" />
-      </Row>
-      <Row {...ROW.timestamp}>
-        <ValueBar className="w-64" />
-      </Row>
-      <SectionBreak />
-      <Row {...ROW.from}>
-        <ValueBar className="w-full max-w-[30rem]" />
-      </Row>
-      <SectionBreak />
-      <Row {...ROW.fee}>
-        <ValueBar className="w-52" />
-      </Row>
-      <Row {...ROW.operations}>
-        <ValueBar className="w-8" />
-      </Row>
-      <div className="mt-3 flex items-center gap-1 text-muted-foreground">
-        <ChevronRight className="size-3.5" aria-hidden="true" />
-        More details
-      </div>
-    </dl>
+    <>
+      <Panel>
+        <StatRow>
+          {Object.values(STAT).map((stat) => (
+            <StatSkeleton key={stat.label} {...stat} />
+          ))}
+        </StatRow>
+      </Panel>
+      <Columns
+        aside={
+          <Panel title={ABOUT}>
+            {["w-40", "w-28", "w-52"].map((width) => (
+              <div key={width} className="py-2">
+                <ValueBar className="w-20" />
+                <ValueBar className={width} />
+              </div>
+            ))}
+          </Panel>
+        }
+      >
+        <Panel title={CHANGED.title}>
+          <div className="flex flex-col gap-3">
+            <ValueBar className="w-full max-w-[28rem]" />
+            <ValueBar className="w-full max-w-[28rem]" />
+          </div>
+        </Panel>
+      </Columns>
+    </>
   );
 }
 
@@ -480,361 +432,296 @@ function XdrSkeleton() {
   );
 }
 
-function TabBodySkeleton({ tab, hash }: { tab: string; hash: string }) {
+function TabSkeleton({ tab }: { tab: string }) {
   switch (tab) {
     case "trace":
       return (
-        <div>
-          <TraceSectionLabel>Call tree</TraceSectionLabel>
-          <CallTreeSkeleton />
-        </div>
+        <Panel title={CALL_TREE}>
+          <div className="flex flex-col gap-4 py-2">
+            <ValueBar className="w-full max-w-xl" />
+            <ValueBar className="w-full max-w-lg" />
+          </div>
+        </Panel>
       );
     case "balance-changes":
       return (
-        <TableSkeleton columns={BALANCE_COLUMNS} minWidth={BALANCE_MIN_WIDTH} />
+        <Panel>
+          <TableSkeleton columns={BALANCE_COLUMNS} stacks />
+        </Panel>
       );
     case "operations":
       return (
-        <TableSkeleton
-          columns={OPERATION_COLUMNS}
-          minWidth={OPERATIONS_MIN_WIDTH}
-          rows={2}
-        />
+        <Panel>
+          <TableSkeleton columns={OPERATION_COLUMNS} rows={2} stacks />
+        </Panel>
       );
     case "xdr":
-      return <XdrSkeleton />;
+      return (
+        <Panel>
+          <XdrSkeleton />
+        </Panel>
+      );
     case "decoded":
       return (
-        <div className="rounded-lg bg-muted/60 p-3 font-mono text-xs">
-          <JsonTreeSkeleton />
-        </div>
+        <Panel>
+          <div className="rounded-lg bg-muted/60 p-3 font-mono text-xs">
+            <JsonTreeSkeleton />
+          </div>
+        </Panel>
       );
     default:
-      return <DetailRowsSkeleton hash={hash} />;
+      return <DetailsSkeleton />;
   }
 }
 
-/**
- * The page before its data: the real tab strip with placeholder pills, and
- * under it the shape of whichever tab the url asked for, so a shared link
- * never loads one tab and then swaps to another.
- */
-function TxSkeleton({ tab, hash }: { tab: string; hash: string }) {
+function TxStats({
+  tx,
+  operations,
+}: {
+  tx: TxDetailRecord;
+  operations: OperationRecord[];
+}) {
+  const now = useNow();
+  const kinds = [
+    ...new Set(operations.map((record) => presentOperation(record).label)),
+  ];
   return (
-    // the real Tabs render the strip, so its height cannot drift from the
-    // loaded page the way a hand-sized placeholder would
-    <Tabs value={tab}>
-      <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
-        {TAB_PLACEHOLDER_WIDTHS.map((width) => (
-          <TabsTrigger key={width} value={width} className={TAB_PILL} disabled>
-            <ValueBar className={width} />
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      <TabsContent value={tab} className="pt-5">
-        <TabBodySkeleton tab={tab} hash={hash} />
-      </TabsContent>
-    </Tabs>
+    <StatRow>
+      <Stat
+        {...STAT.when}
+        value={formatAgo(tx.created_at, now)}
+        sub={formatTimestamp(tx.created_at)}
+      />
+      <Stat
+        {...STAT.fee}
+        value={`${formatXlmDisplay(tx.fee_charged)} XLM`}
+        sub={`${formatAmount(tx.fee_charged, 0)} stroops`}
+      />
+      <Stat
+        {...STAT.ledger}
+        value={
+          Number.isFinite(tx.ledger) ? (
+            <Link
+              to={appPath(`/ledger/${tx.ledger}`)}
+              className="text-link transition-colors hover:text-link-hover"
+            >
+              {Number(tx.ledger).toLocaleString("en-US")}
+            </Link>
+          ) : (
+            "-"
+          )
+        }
+        sub="cannot be undone"
+      />
+      <Stat
+        {...STAT.operations}
+        value={tx.operation_count.toLocaleString("en-US")}
+        sub={
+          kinds.length > 2
+            ? `${kinds[0]} and ${kinds.length - 1} other kinds`
+            : kinds.join(" and ")
+        }
+      />
+    </StatRow>
   );
 }
 
-function Overview({
-  tx,
-  primaryOp,
-  now,
-  call,
-  moneyFlow,
-}: {
-  tx: TxDetailRecord;
-  primaryOp?: PrimaryOp;
-  now: number;
-  call?: ReactNode;
-  /** where the money of a successful payment can be followed */
-  moneyFlow?: string;
-}) {
-  const feeBumped =
+const ABOUT = "About this transaction";
+
+/** Who sent and paid for a transaction, and what else it carries. */
+function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
+  const isFeeBump =
     tx.fee_account !== undefined &&
     tx.fee_account !== "" &&
     tx.fee_account !== tx.source_account;
   return (
-    <dl>
-      <Row {...ROW.hash}>
-        <Address value={tx.hash} full />
-      </Row>
-      <Row {...ROW.status}>
-        <span className="flex flex-wrap items-center gap-2">
-          <StatusChip successful={tx.successful} />
-          {primaryOp ? (
-            <OpTag family={primaryOp.family}>{primaryOp.label}</OpTag>
-          ) : null}
-        </span>
-      </Row>
-      <Row {...ROW.ledger}>
-        {Number.isFinite(tx.ledger) ? (
-          <Link
-            to={appPath(`/ledger/${tx.ledger}`)}
-            className="text-link transition-colors hover:text-link-hover"
+    <Panel title={ABOUT}>
+      <dl>
+        <Row label="From" hint="The account that made this transaction.">
+          <Address value={tx.source_account} />
+        </Row>
+        {contract === undefined ? null : (
+          <Row
+            label="Interacted with"
+            hint="The contract that the first operation called."
           >
-            {Number(tx.ledger).toLocaleString("en-US")}
-          </Link>
-        ) : (
-          "-"
-        )}{" "}
-        <span className="text-muted-foreground">{"\u00b7"} final</span>
-      </Row>
-      <Row {...ROW.timestamp}>
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Clock
-            className="size-3.5 text-muted-foreground"
-            aria-hidden="true"
-          />
-          {formatAgo(tx.created_at, now)}
-          <span className="text-muted-foreground">
-            {formatTimestamp(tx.created_at)}
-          </span>
-        </span>
-      </Row>
-      <SectionBreak />
-      <Row {...ROW.from}>
-        <Address value={tx.source_account} full />
-      </Row>
-      {primaryOp?.to && !primaryOp.to.startsWith("G") ? (
-        <Row
-          label="Interacted with"
-          hint="The contract invoked by this transaction's first operation."
-        >
-          <Address value={primaryOp.to} full />
-        </Row>
-      ) : null}
-      {feeBumped ? (
-        <Row
-          label="Fee paid by"
-          hint="A different account sponsored the fee for this transaction (fee bump)."
-        >
-          <Address value={tx.fee_account ?? ""} full />
-        </Row>
-      ) : null}
-      {tx.memo_type !== "none" ? (
-        <Row
-          label="Memo"
-          hint="Free-form data attached by the sender. Anyone can write anything here; never trust it."
-        >
-          <bdi>{sanitizeChainText(tx.memo ?? "")}</bdi>{" "}
-          <span className="text-muted-foreground">
-            ({sanitizeChainText(tx.memo_type)})
-          </span>
-        </Row>
-      ) : null}
-      {call}
-      <SectionBreak />
-      {tx.successful && tx.operation_count === 1 && primaryOp?.amount ? (
-        <Row
-          label="Value"
-          hint="The amount moved by this transaction's single operation."
-        >
-          <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="font-mono">
-              {formatDecimalDisplay(primaryOp.amount)}{" "}
-              {primaryOp.assetCode ?? ""}
+            <Address value={contract} />
+          </Row>
+        )}
+        {isFeeBump ? (
+          <Row
+            label="Fee paid by"
+            hint="Another account paid the fee of this transaction. That is called a fee bump."
+          >
+            <Address value={tx.fee_account ?? ""} />
+          </Row>
+        ) : null}
+        {tx.memo_type === "none" ? null : (
+          <Row
+            label="Memo"
+            hint="A note from the sender. Exchanges use it to see whose deposit it is. Anyone can write anything here, so do not trust it."
+          >
+            <bdi className="wrap-anywhere">
+              {sanitizeChainText(tx.memo ?? "")}
+            </bdi>{" "}
+            <span className="text-muted-foreground">
+              ({sanitizeChainText(tx.memo_type)})
             </span>
-            {moneyFlow === undefined ? null : (
-              <Link
-                to={appPath(moneyFlow)}
-                className="text-link transition-colors hover:text-link-hover"
-              >
-                Follow this money
-              </Link>
-            )}
-          </span>
+          </Row>
+        )}
+        <Row
+          label="Highest fee"
+          hint="The most the sender was willing to pay. The fee is lower when the network is not busy."
+        >
+          <span className="font-mono">{formatXlmDisplay(tx.max_fee)} XLM</span>
         </Row>
-      ) : null}
-      <Row {...ROW.fee}>
-        <FeeValue stroops={tx.fee_charged} />
-      </Row>
-      <Row {...ROW.operations}>{tx.operation_count}</Row>
-      <details className="group mt-3">
-        <summary className="flex cursor-pointer list-none items-center gap-1 text-muted-foreground transition-colors hover:text-foreground">
-          <ChevronRight
-            className="size-3.5 transition-transform group-open:rotate-90"
-            aria-hidden="true"
-          />
-          More details
-        </summary>
-        <div className="mt-1">
-          <Row
-            label="Max fee"
-            hint="The most the sender was willing to pay. The charged fee can be lower when the network is not busy."
-          >
-            <FeeValue stroops={tx.max_fee} />
-          </Row>
-          <Row
-            label="Sequence"
-            hint="The source account's sequence number consumed by this transaction; it orders an account's transactions."
-          >
-            <bdi className="font-mono">
-              {sanitizeChainText(tx.source_account_sequence)}
-            </bdi>
-          </Row>
-          <SignatureRows tx={tx} />
-        </div>
-      </details>
-    </dl>
+        <Row
+          label="Sequence"
+          hint="The number of this transaction in the account that made it. Every number is used once, in order."
+        >
+          <bdi className="font-mono">
+            {sanitizeChainText(tx.source_account_sequence)}
+          </bdi>
+        </Row>
+        <SignatureRows tx={tx} />
+      </dl>
+    </Panel>
   );
 }
 
-// ledger, time, and fee are properties of the transaction, so every row
-// repeats them; they are columns anyway because a reader scanning one
-// operation should not have to look elsewhere for when and what it cost
+const CHANGED = {
+  title: "What changed",
+  hint: "How much more or less every account and contract had afterwards, with all steps of the transaction added up. The fee is not part of it, and neither is what a liquidity pool gained or lost, or a token that only a contract keeps count of.",
+};
+
+function isCallOf(operations: OperationRecord[]): boolean {
+  return operations.some(({ type }) => type === "invoke_host_function");
+}
+
+function WhatChanged({
+  hash,
+  isCall,
+  moneyFlow,
+}: {
+  hash: string;
+  isCall: boolean;
+  /** where the money of a payment can be followed */
+  moneyFlow?: string;
+}) {
+  const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash));
+  return (
+    <Panel
+      {...CHANGED}
+      action={
+        moneyFlow === undefined ? null : (
+          <Link
+            to={appPath(moneyFlow)}
+            className="touchable text-link transition-colors hover:text-link-hover"
+          >
+            Follow this money
+          </Link>
+        )
+      }
+    >
+      {effects.isPending ? (
+        <div className="flex flex-col gap-3">
+          <ValueBar className="w-full max-w-[28rem]" />
+          <ValueBar className="w-full max-w-[28rem]" />
+        </div>
+      ) : effects.isError ? (
+        <PartNotLoaded what="what it changed" query={effects} />
+      ) : (
+        <NetChanges effects={effects.data} isCall={isCall} />
+      )}
+    </Panel>
+  );
+}
+
+const FIRST_STEPS = 5;
+const STEPS = { done: "Step by step", tried: "What it tried to do" };
+
+/** The operations as sentences, for a transaction with more than one. */
+function Steps({
+  title,
+  operations,
+}: {
+  title: string;
+  operations: OperationRecord[];
+}) {
+  return (
+    <Panel
+      title={title}
+      action={
+        operations.length > FIRST_STEPS ? (
+          <TabLink tab="operations">All {operations.length} steps</TabLink>
+        ) : null
+      }
+    >
+      <ol className="divide-y divide-border/60">
+        {operations.slice(0, FIRST_STEPS).map((record) => {
+          const op = presentOperation(record);
+          return (
+            <li
+              key={record.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0"
+            >
+              <OpTag family={op.family}>{op.label}</OpTag>
+              <ActionSummary op={op} />
+            </li>
+          );
+        })}
+      </ol>
+    </Panel>
+  );
+}
+
 const OPERATION_COLUMNS: Column[] = [
-  { label: "Type" },
-  { label: "Method" },
-  { label: "Ledger" },
-  { label: "From / To" },
-  { label: "Value", numeric: true },
-  { label: "Fee", numeric: true },
+  { label: "Type", tight: true },
+  { label: "Operation", below: true },
 ];
 
-const OPERATIONS_MIN_WIDTH = "min-w-[56rem]";
-
-const [TYPE_COLUMN, ...OTHER_COLUMNS] = OPERATION_COLUMNS;
 const FAILED_OPERATION_COLUMNS: Column[] = [
-  TYPE_COLUMN,
-  { label: "What happened" },
-  ...OTHER_COLUMNS,
+  ...OPERATION_COLUMNS,
+  { label: "What happened", below: true },
 ];
 
 function OperationsTable({
   rows,
-  tx,
   failure,
 }: {
   rows: Array<{ id: string; op: PrimaryOp }>;
-  tx: TxDetailRecord;
   /** set when the transaction failed and the network's reasons are known */
   failure?: TxFailure;
 }) {
   return (
     <DataTable
-      minWidth={failure ? "min-w-[72rem]" : OPERATIONS_MIN_WIDTH}
       columns={failure ? FAILED_OPERATION_COLUMNS : OPERATION_COLUMNS}
+      stacks
     >
       {rows.map(({ id, op }, index) => (
         <DataRow key={id}>
-          <DataCell className="whitespace-nowrap">
+          <DataCell tight>
             <OpTag family={op.family}>{op.label}</OpTag>
           </DataCell>
+          <DataCell below>
+            <ActionSummary op={op} />
+          </DataCell>
           {failure ? (
-            <DataCell className="min-w-64">
+            <DataCell below className="w-2/5">
               <OperationOutcome index={index} failure={failure} />
             </DataCell>
           ) : null}
-          <DataCell>
-            {op.detail ? <FunctionChip name={op.detail} /> : <NoValue />}
-          </DataCell>
-          <DataCell>
-            {Number.isFinite(tx.ledger) ? (
-              <Link
-                to={appPath(`/ledger/${tx.ledger}`)}
-                className="font-mono text-link transition-colors hover:text-link-hover"
-              >
-                {Number(tx.ledger).toLocaleString("en-US")}
-              </Link>
-            ) : (
-              <NoValue />
-            )}
-          </DataCell>
-          <DataCell>
-            {op.from ? (
-              <span className="flex min-w-0 items-center gap-2">
-                <Address value={op.from} />
-                {op.to ? (
-                  <>
-                    <ArrowRight
-                      className="size-3.5 shrink-0 text-muted-foreground/60"
-                      aria-hidden="true"
-                    />
-                    <Address value={op.to} />
-                  </>
-                ) : op.toHint ? (
-                  <>
-                    <ArrowRight
-                      className="size-3.5 shrink-0 text-muted-foreground/60"
-                      aria-hidden="true"
-                    />
-                    <span className="text-muted-foreground">{op.toHint}</span>
-                  </>
-                ) : null}
-              </span>
-            ) : (
-              <NoValue />
-            )}
-          </DataCell>
-          <DataCell numeric>
-            {op.amount ? (
-              <span className="inline-flex items-center gap-1.5 font-mono">
-                {formatDecimalDisplay(op.amount)}{" "}
-                {op.assetCode ? (
-                  <AssetLink
-                    code={op.assetCode}
-                    issuer={op.assetIssuer}
-                    showDomain={false}
-                  />
-                ) : null}
-              </span>
-            ) : (
-              <NoValue />
-            )}
-          </DataCell>
-          <DataCell numeric>
-            <span className="inline-flex items-center gap-1.5 font-mono">
-              {formatXlmDisplay(tx.fee_charged)}
-              <span className="text-muted-foreground">XLM</span>
-            </span>
-          </DataCell>
         </DataRow>
       ))}
     </DataTable>
   );
 }
 
-function BalanceDelta({ effect }: { effect: EffectRecord }) {
-  const credited = effect.type.endsWith("credited");
-  const code = assetCodeOf(effect.asset_type, effect.asset_code) ?? "";
-  return (
-    <span
-      className={
-        credited
-          ? "inline-flex items-center gap-1.5 font-mono text-emerald-700 dark:text-emerald-400"
-          : "inline-flex items-center gap-1.5 font-mono text-red-600 dark:text-red-400"
-      }
-    >
-      <span>
-        {credited ? "+" : "-"}
-        {formatDecimalDisplay(effect.amount ?? "")}
-      </span>{" "}
-      {code ? (
-        <AssetLink
-          code={code}
-          issuer={effect.asset_issuer}
-          showDomain={false}
-        />
-      ) : null}
-    </span>
-  );
-}
-
-function SourceOperation({
-  record,
-  causedBy,
-}: {
-  record: EffectRecord;
-  causedBy: Map<string, OperationRecord>;
-}) {
-  const source = causedBy.get(operationIdOf(record) ?? "");
-  if (source === undefined) {
-    return <span className="text-muted-foreground/50">-</span>;
+function SourceOperation({ record }: { record?: OperationRecord }) {
+  if (record === undefined) {
+    return <NoValue />;
   }
-  const op = presentOperation(source);
+  const op = presentOperation(record);
   return (
     <span className="flex min-w-0 items-center gap-2">
       <OpTag family={op.family}>{op.label}</OpTag>
@@ -845,17 +732,9 @@ function SourceOperation({
 
 const BALANCE_COLUMNS: Column[] = [
   { label: "Holder" },
-  { label: "Effect" },
-  { label: "From operation" },
+  { label: "From operation", below: true },
   { label: "Amount", numeric: true },
 ];
-
-const BALANCE_MIN_WIDTH = "min-w-[48rem]";
-
-function BalanceHolder({ effect }: { effect: EffectRecord }) {
-  const holder = balanceHolderOf(effect);
-  return holder ? <Address value={holder} /> : <NoValue />;
-}
 
 function BalanceChanges({
   hash,
@@ -866,57 +745,47 @@ function BalanceChanges({
 }) {
   const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash));
   if (effects.isPending) {
-    return (
-      <TableSkeleton columns={BALANCE_COLUMNS} minWidth={BALANCE_MIN_WIDTH} />
-    );
+    return <TabSkeleton tab="balance-changes" />;
   }
   if (effects.isError) {
-    return (
-      <p className="text-muted-foreground">
-        Could not load the balance changes; the data providers are unreachable.
-      </p>
-    );
+    return <PartNotLoaded what="the balance changes" query={effects} />;
   }
   const causedBy = new Map(operations.map((record) => [record.id, record]));
-  const records = effects.data._embedded.records;
-  const rows = records.filter(
-    (record) =>
-      record.type.endsWith("credited") || record.type.endsWith("debited"),
-  );
-  if (rows.length === 0) {
+  const movements = movementsIn(effects.data);
+  if (movements.length === 0) {
     return (
-      <p className="text-muted-foreground">
-        No balance changes were recorded for this transaction.
-      </p>
+      <Message>No balance changes were recorded for this transaction.</Message>
     );
   }
   return (
     <>
-      {records.length < MAX_TX_EFFECTS ? null : (
-        <p className="pb-4 text-muted-foreground">
-          This transaction may have more effects than are loaded here. The
-          totals and the list cover the first {MAX_TX_EFFECTS} only.
-        </p>
-      )}
-      <NetChanges effects={rows} />
-      <DataTable minWidth={BALANCE_MIN_WIDTH} columns={BALANCE_COLUMNS}>
-        {rows.map((record) => (
-          <DataRow key={record.id}>
-            <DataCell>
-              <BalanceHolder effect={record} />
-            </DataCell>
-            <DataCell className="text-muted-foreground">
-              {sanitizeChainText(record.type).replace(/_/g, " ")}
-            </DataCell>
-            <DataCell>
-              <SourceOperation record={record} causedBy={causedBy} />
-            </DataCell>
-            <DataCell numeric>
-              <BalanceDelta effect={record} />
-            </DataCell>
-          </DataRow>
-        ))}
-      </DataTable>
+      <Panel title="Net change">
+        <NetChanges effects={effects.data} isCall={isCallOf(operations)} />
+      </Panel>
+      <Panel title="Every change">
+        <DataTable columns={BALANCE_COLUMNS} stacks>
+          {movements.map((movement, index) => (
+            <DataRow key={index}>
+              <DataCell>
+                <Address value={movement.holder} />
+              </DataCell>
+              <DataCell below>
+                <SourceOperation
+                  record={causedBy.get(movement.operationId ?? "")}
+                />
+              </DataCell>
+              <DataCell numeric>
+                <Difference
+                  change={{
+                    ...movement,
+                    amount: formatAmount(String(movement.stroops)),
+                  }}
+                />
+              </DataCell>
+            </DataRow>
+          ))}
+        </DataTable>
+      </Panel>
     </>
   );
 }
@@ -1011,18 +880,10 @@ function DecodedPanel({ tx }: { tx: TxDetailRecord }) {
     }),
   );
   if (decoded.isPending) {
-    return (
-      <div className="rounded-lg bg-muted/60 p-3 font-mono text-xs">
-        <JsonTreeSkeleton />
-      </div>
-    );
+    return <TabSkeleton tab="decoded" />;
   }
   if (decoded.isError) {
-    return (
-      <p className="text-muted-foreground">
-        Could not decode this transaction&apos;s XDR.
-      </p>
-    );
+    return <Message>Could not decode this transaction&apos;s XDR.</Message>;
   }
   const nothing =
     decoded.data.envelope === undefined &&
@@ -1030,13 +891,13 @@ function DecodedPanel({ tx }: { tx: TxDetailRecord }) {
     decoded.data.feeMeta === undefined;
   if (nothing) {
     return (
-      <p className="text-muted-foreground">
-        The data providers returned no XDR for this transaction to decode.
-      </p>
+      <Message>
+        The public servers sent no XDR of this transaction to decode.
+      </Message>
     );
   }
   return (
-    <div>
+    <Panel>
       <p className="pb-2 text-muted-foreground">
         The same blobs as the XDR tab, decoded into the structure the network
         stores. Numbers wider than 53 bits stay strings so none of them is
@@ -1057,16 +918,16 @@ function DecodedPanel({ tx }: { tx: TxDetailRecord }) {
         description="The ledger entries the fee payment itself changed."
         value={decoded.data.feeMeta}
       />
-    </div>
+    </Panel>
   );
 }
 
 function XdrPanel({ tx }: { tx: TxDetailRecord }) {
   return (
-    <div>
+    <Panel>
       <p className="pb-2 text-muted-foreground">
         XDR is the binary format the network itself stores, shown here
-        base64-encoded exactly as the data provider returned it.
+        base64-encoded exactly as the public server sent it.
       </p>
       <XdrBlob
         label="Envelope"
@@ -1086,42 +947,113 @@ function XdrPanel({ tx }: { tx: TxDetailRecord }) {
         type="LedgerEntryChanges"
         description="The ledger entries the fee payment itself changed."
       />
+    </Panel>
+  );
+}
+
+/** The tables a tab holds, once they are in. */
+function OperationsPanel({
+  operations,
+  failure,
+}: {
+  operations: UseQueryResult<HorizonPage<OperationRecord>>;
+  failure?: TxFailure;
+}) {
+  if (isUnderWay(operations)) {
+    return <TabSkeleton tab="operations" />;
+  }
+  if (!operations.isSuccess) {
+    return <PartNotLoaded what="the operations" query={operations} />;
+  }
+  return (
+    <Panel>
+      <OperationsTable
+        failure={failure}
+        rows={operations.data._embedded.records.map((record) => ({
+          id: record.id,
+          op: presentOperation(record),
+        }))}
+      />
+    </Panel>
+  );
+}
+
+/**
+ * As many lines as most sentences take at each width, so that nothing below
+ * drops once the real one arrives.
+ */
+function SentenceSkeleton() {
+  return (
+    <div className="flex flex-col gap-1">
+      <ValueBar className="w-full max-w-[26rem]" />
+      <div className="lg:hidden">
+        <ValueBar className="w-3/5 max-w-[18rem]" />
+      </div>
+      <div className="sm:hidden">
+        <ValueBar className="w-2/5" />
+      </div>
     </div>
   );
 }
 
-export function TxPage() {
-  const now = useNow();
-  const { hash = "" } = useParams();
+const SUCCEEDED: Art = {
+  rows: CHECK,
+  className: "text-emerald-600 dark:text-emerald-400",
+};
+const FAILED: Art = { rows: CROSS, className: "text-destructive" };
+const PENDING: Art = { rows: WAITING, className: "text-muted-foreground" };
+
+function NoTransaction({ hash }: { hash: string }) {
+  const { data: oldest } = useQuery(oldestLedgerQuery(ACTIVE_NETWORK));
+  return (
+    <Missing
+      found={{ type: "tx", value: hash }}
+      title="This transaction cannot be found"
+    >
+      <p>There are three ways this can happen:</p>
+      <ul className="flex list-disc flex-col gap-1.5 ps-5">
+        <li>
+          It was sent just now. This page looks for it again every 10 seconds.
+        </li>
+        <li>
+          The network refused it. Then it changed nothing and left no trace.
+        </li>
+        <li>
+          It is older than the records that Soroscan can reach
+          {oldest === undefined
+            ? ""
+            : `, which begin on ${formatMinute(oldest.closed_at)}`}
+          .
+        </li>
+      </ul>
+    </Missing>
+  );
+}
+
+function Transaction({ hash }: { hash: string }) {
+  const tx = useQuery(txQuery(ACTIVE_NETWORK, hash));
+  const isMissing = tx.error instanceof NotFoundError;
   useSeo({
     title: `Transaction ${truncateMiddle(hash, 6)} - Soroscan`,
     description:
       "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+    noindex: isMissing,
   });
-  const [wanted, openTab] = useTabParam(TABS);
-  const target = classifySearch(hash);
-  const valid = target.type === "tx";
-
-  const tx = useQuery({
-    ...txQuery(ACTIVE_NETWORK, target.value),
-    enabled: valid,
-  });
+  // asked for at the same time, as they tell what the transaction did
   const operations = useQuery({
-    ...txOperationsQuery(ACTIVE_NETWORK, target.value),
-    enabled: valid && tx.isSuccess,
+    ...txOperationsQuery(ACTIVE_NETWORK, hash),
+    enabled: !tx.isError,
   });
-  const firstRecord =
-    tx.isSuccess && operations.isSuccess
-      ? operations.data._embedded.records[0]
-      : undefined;
+  const records = operations.data?._embedded.records ?? [];
+  const firstRecord = tx.isSuccess ? records.at(0) : undefined;
   const invokes =
     firstRecord !== undefined && isContractInvocation(firstRecord);
   const failure = useQuery({
-    ...txFailureQuery(ACTIVE_NETWORK, target.value, tx.data?.result_xdr ?? ""),
+    ...txFailureQuery(ACTIVE_NETWORK, hash, tx.data?.result_xdr ?? ""),
     enabled: tx.data?.successful === false && tx.data.result_xdr !== undefined,
   });
   const soroban = useQuery({
-    ...txSorobanQuery(ACTIVE_NETWORK, target.value, {
+    ...txSorobanQuery(ACTIVE_NETWORK, hash, {
       envelopeXdr: tx.data?.envelope_xdr,
       ledger: tx.data?.ledger,
     }),
@@ -1131,170 +1063,145 @@ export function TxPage() {
       invokes || failure.data?.operations[0]?.type === "invoke_host_function",
   });
 
-  if (!valid) {
-    return <InvalidEntity expected="transaction hash" value={hash} />;
-  }
-
   const traceCount =
     soroban.isSuccess && soroban.data.trace !== null
       ? countTraceCalls(soroban.data.trace.calls)
       : 0;
+  const primaryOp = firstRecord && presentOperation(firstRecord);
 
-  let body: ReactNode;
+  let title = "Transaction";
+  let art = PENDING;
+  let tabs: EntityTab[] | undefined;
+  let message: ReactNode;
   if (tx.isPending) {
-    body = <TxSkeleton tab={wanted} hash={target.value} />;
+    tabs = TABS.map((tab) => ({
+      ...tab,
+      content: <TabSkeleton tab={tab.value} />,
+    }));
   } else if (tx.isSuccess) {
-    const primaryOp =
-      firstRecord !== undefined ? presentOperation(firstRecord) : undefined;
-    body = (
-      <Tabs value={wanted} onValueChange={openTab}>
-        <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
-          <TabsTrigger value="details" className={TAB_PILL}>
-            Details
-          </TabsTrigger>
-          {/* the trace tab keeps its place from the first paint: whether a
-              transaction has a trace is only known once its operations
-              arrive, and appearing then would shuffle the strip */}
-          <TabsTrigger value="trace" className={TAB_PILL}>
-            Trace
-            {traceCount > 0 ? (
-              <span className="text-xs opacity-60">{traceCount}</span>
+    const { successful, source_account: source } = tx.data;
+    title = successful ? "Transaction succeeded" : "Transaction failed";
+    art = successful ? SUCCEEDED : FAILED;
+    const contents: Record<string, ReactNode> = {
+      details: (
+        <>
+          {successful ? null : (
+            <FailureBanner tx={tx.data} failure={failure} soroban={soroban} />
+          )}
+          <Panel>
+            <TxStats tx={tx.data} operations={records} />
+          </Panel>
+          <Columns
+            aside={
+              <About
+                tx={tx.data}
+                contract={invokes ? primaryOp?.to : undefined}
+              />
+            }
+          >
+            {successful ? (
+              <WhatChanged
+                hash={hash}
+                isCall={operations.isError || isCallOf(records)}
+                moneyFlow={firstRecord && followPath(firstRecord)}
+              />
             ) : null}
-          </TabsTrigger>
-          <TabsTrigger value="balance-changes" className={TAB_PILL}>
-            Balance changes
-          </TabsTrigger>
-          <TabsTrigger value="operations" className={TAB_PILL}>
-            Operations
-            <span className="text-xs opacity-60">
-              {tx.data.operation_count}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="xdr" className={TAB_PILL}>
-            XDR
-          </TabsTrigger>
-          <TabsTrigger value="decoded" className={TAB_PILL}>
-            Decoded
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="details" className="pt-5">
-          {tx.data.successful ? null : (
-            <FailureBanner
-              tx={tx.data}
-              failure={failure}
-              soroban={soroban}
-              onShowOperations={() => openTab("operations")}
-            />
-          )}
-          <Overview
-            tx={tx.data}
-            primaryOp={primaryOp}
-            now={now}
-            moneyFlow={
-              tx.data.successful && firstRecord !== undefined
-                ? followPath(firstRecord)
-                : undefined
-            }
-            call={
-              invokes ? (
-                <FunctionCall record={firstRecord} soroban={soroban} />
-              ) : undefined
-            }
-          />
-        </TabsContent>
-        <TabsContent value="trace" className="pt-5">
-          <TracePanel
-            soroban={soroban}
-            invoker={tx.data.source_account}
-            // the soroban query only runs for a contract call, and a
-            // disabled query never leaves pending, so the panel is told
-            // whether an answer is still on its way
-            settled={operations.isSuccess || operations.isError}
-            invokes={invokes}
-          />
-        </TabsContent>
-        <TabsContent value="balance-changes" className="pt-5">
-          <BalanceChanges
-            hash={target.value}
-            operations={
-              operations.isSuccess ? operations.data._embedded.records : []
-            }
-          />
-        </TabsContent>
-        <TabsContent value="operations" className="pt-5">
-          {operations.isSuccess ? (
-            <OperationsTable
-              tx={tx.data}
-              failure={failure.data ?? undefined}
-              rows={operations.data._embedded.records.map((record) => ({
-                id: record.id,
-                op: presentOperation(record),
-              }))}
-            />
-          ) : operations.isError ? (
-            <p className="text-muted-foreground">
-              Could not load the operations; the data providers are unreachable.
-            </p>
-          ) : (
-            <TableSkeleton
-              columns={OPERATION_COLUMNS}
-              minWidth={OPERATIONS_MIN_WIDTH}
-              rows={2}
-            />
-          )}
-        </TabsContent>
-        <TabsContent value="xdr" className="pt-5">
-          <XdrPanel tx={tx.data} />
-        </TabsContent>
-        <TabsContent value="decoded" className="pt-5">
-          <DecodedPanel tx={tx.data} />
-        </TabsContent>
-      </Tabs>
-    );
-  } else if (tx.error instanceof NotFoundError) {
-    body = (
-      <p className="text-muted-foreground">
-        This transaction is not in the provider's history. A just-submitted
-        transaction can take a few seconds to appear; this page keeps checking
-        automatically.
-      </p>
-    );
+            {invokes ? (
+              <FunctionCall
+                record={firstRecord}
+                answer={successful ? soroban.data?.returnValue : undefined}
+              />
+            ) : null}
+            {operations.isError && !isUnderWay(operations) ? (
+              <Panel title={successful ? STEPS.done : STEPS.tried}>
+                <PartNotLoaded
+                  what="what this transaction did"
+                  query={operations}
+                />
+              </Panel>
+            ) : null}
+            {records.length > 1 ||
+            (records.length > 0 && !successful && !invokes) ? (
+              <Steps
+                title={successful ? STEPS.done : STEPS.tried}
+                operations={records}
+              />
+            ) : null}
+          </Columns>
+        </>
+      ),
+      trace: (
+        <Trace
+          soroban={soroban}
+          invoker={source}
+          operations={operations}
+          invokes={invokes}
+        />
+      ),
+      "balance-changes": <BalanceChanges hash={hash} operations={records} />,
+      operations: (
+        <OperationsPanel
+          operations={operations}
+          failure={failure.data ?? undefined}
+        />
+      ),
+      xdr: <XdrPanel tx={tx.data} />,
+      decoded: <DecodedPanel tx={tx.data} />,
+    };
+    // whether a transaction has a trace is only known once its operations
+    // arrive, and a tab that appears then would shuffle the strip
+    const counts: Record<string, number> = {
+      trace: traceCount,
+      operations: tx.data.operation_count,
+    };
+    tabs = TABS.map(({ value, label }) => ({
+      value,
+      label: (
+        <>
+          {label}
+          {counts[value] > 0 ? (
+            <span className="text-xs">{counts[value]}</span>
+          ) : null}
+        </>
+      ),
+      content: contents[value],
+    }));
+  } else if (isMissing) {
+    art = UNKNOWN;
+    message = <NoTransaction hash={hash} />;
   } else {
-    body = (
-      <p className="text-muted-foreground">
-        Could not load this transaction; the data providers are unreachable.
-      </p>
-    );
+    message = <NotLoaded what="this transaction" query={tx} />;
   }
 
-  const summary =
-    tx.isSuccess &&
-    operations.isSuccess &&
-    operations.data._embedded.records.length > 0 ? (
-      <ActionSummary
-        op={presentOperation(operations.data._embedded.records[0])}
-        opCount={tx.data.operation_count}
-      />
-    ) : undefined;
-
-  // the slot under the title holds one line whatever happens, so nothing
-  // below it rises and drops: a placeholder while the sentence is still
-  // being fetched, and the hash itself only when there will never be one
-  const identifier =
-    summary !== undefined ? undefined : tx.isPending ||
-      (tx.isSuccess && operations.isPending) ? (
-      <ValueBar className="w-full max-w-[26rem]" />
-    ) : (
-      <Address value={target.value} full />
-    );
-
+  const isWaiting = tx.isPending || (tx.isSuccess && isUnderWay(operations));
   return (
     <EntityShell
-      title="Transaction details"
-      identifier={identifier}
-      summary={summary}
+      title={title}
+      art={art}
+      identifier={
+        <div className="md:text-lg">
+          {primaryOp !== undefined ? (
+            <ActionSummary op={primaryOp} opCount={tx.data?.operation_count} />
+          ) : isWaiting ? (
+            <SentenceSkeleton />
+          ) : null}
+        </div>
+      }
+      summary={
+        <Address value={hash} full byKind className="text-muted-foreground" />
+      }
+      tabs={tabs}
     >
-      {body}
+      {message}
     </EntityShell>
+  );
+}
+
+export function TxPage() {
+  const { hash = "" } = useParams();
+  return readId(hash)?.type === "tx" ? (
+    <Transaction key={hash} hash={hash} />
+  ) : (
+    <InvalidEntity expected="tx" value={hash} />
   );
 }

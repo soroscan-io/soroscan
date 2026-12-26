@@ -1,33 +1,51 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { ChevronLeft, ChevronRight, FileCodeCorner } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ActionSummary } from "@/components/action-summary";
 import { Address } from "@/components/address";
-import { DataCell, DataRow, NoValue } from "@/components/data-table";
-import { OpTag, StatusChip } from "@/components/op-tag";
+import {
+  DataCell,
+  DataRow,
+  DataTable,
+  NoValue,
+  TableSkeleton,
+  type Column,
+} from "@/components/data-table";
+import { PartNotLoaded } from "@/components/explanation";
+import { OpTag } from "@/components/op-tag";
+import { Panel } from "@/components/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ValueBar } from "@/features/entity-shell";
 import { AuthTraceNote, CallTree } from "@/components/call-tree";
-import { NetChangeLine } from "@/components/net-changes";
+import { Difference, NetChangeLine } from "@/components/net-changes";
 import { StepGroup } from "@/components/step-group";
-import { StateChangeKind } from "@/components/trace-changes";
-import { CallSignature, ScValView } from "@/components/scval-view";
-import { TreeElbow, TREE_LINE, TREE_STEP } from "@/components/tree-lines";
-import { netBalanceChanges } from "@/lib/balance-changes";
+import { StateChanges, StorageLifetimes } from "@/components/trace-changes";
+import { CallSignature } from "@/components/scval-view";
+import { UntrustedText } from "@/components/untrusted-text";
+import { When, WhenSwitch } from "@/components/when";
+import {
+  movementsFor,
+  movementsOf,
+  netBalanceChanges,
+  type Movement,
+} from "@/lib/balance-changes";
+import { Brief } from "@/lib/brief";
+import { formatGlance } from "@/lib/flow/text";
 import {
   isContractInvocation,
   presentOperation,
+  type OpFamily,
   type PrimaryOp,
 } from "@/lib/activity";
-import {
-  formatAgo,
-  formatTimestamp,
-  formatXlmDisplay,
-  truncateMiddle,
-} from "@/lib/format";
+import { formatXlmDisplay, truncateMiddle } from "@/lib/format";
 import type { OperationRecord } from "@/lib/horizon/client";
-import type { HistoryEntry } from "@/lib/history";
+import { presentEntry, sizeOf, type HistoryEntry } from "@/lib/history";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import {
   MAX_TX_EFFECTS,
@@ -37,10 +55,92 @@ import {
   txSorobanQuery,
 } from "@/lib/queries";
 import { decodeScSymbol, decodeScVal } from "@/lib/scval";
-import type { TraceStateChange, TraceTtl } from "@/lib/tx-trace";
 import type { CursorPages } from "@/lib/use-cursor-pages";
-import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+
+interface HistoryProps {
+  /** a few rows among other things: a line each, without the fee */
+  isBrief?: boolean;
+  /** the account the list is about, which adds what each row brought it */
+  account?: string;
+  /** all rows are calls of one contract, so each says which function it was */
+  isOneContract?: boolean;
+}
+
+// the first column to go where the others need its room
+const FEE = "@max-[56rem]:hidden";
+
+function columnsOf({
+  isBrief,
+  account,
+  isOneContract,
+}: HistoryProps): Column[] {
+  return [
+    {
+      label: isOneContract ? "Function" : "Type",
+      tight: true,
+      // the widest tag of a list that changes by itself would move the rest
+      className: isBrief && !isOneContract ? "min-w-40" : undefined,
+    },
+    { label: "Transaction", below: true },
+    ...(account === undefined
+      ? []
+      : [{ label: "In or out", numeric: true, tight: true, below: true }]),
+    ...(isBrief
+      ? []
+      : [{ label: "Fee", numeric: true, tight: true, className: FEE }]),
+    { label: "Age", title: <WhenSwitch />, numeric: true, tight: true },
+  ];
+}
+
+/** One transaction per row, or one below the other where rows do not fit. */
+export function HistoryTable({
+  children,
+  ...props
+}: HistoryProps & { children: ReactNode }) {
+  return (
+    <DataTable columns={columnsOf(props)} stacks>
+      {children}
+    </DataTable>
+  );
+}
+
+export function HistoryRowsSkeleton({
+  rows,
+  ...props
+}: HistoryProps & { rows: number }) {
+  return <TableSkeleton columns={columnsOf(props)} rows={rows} stacks />;
+}
+
+// the header of the table comes to rest under the pager: the site header
+// plus the row of controls
+const PAGED = { "--table-sticky-top": "6.75rem" } as CSSProperties;
+
+/** A long list on a panel, with the controls for its pages on top. */
+export function PagedPanel({
+  ref,
+  children,
+}: {
+  ref?: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  return (
+    <Panel className="@container/paged">
+      <div ref={ref} style={PAGED}>
+        {children}
+      </div>
+    </Panel>
+  );
+}
+
+export function HistorySkeleton(props: HistoryProps) {
+  return (
+    <PagedPanel>
+      <PagerSkeleton />
+      <HistoryRowsSkeleton {...props} rows={6} />
+    </PagedPanel>
+  );
+}
 
 const PAGER_BUTTON =
   "flex h-9 items-center justify-center rounded-lg border px-3 transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40";
@@ -132,9 +232,21 @@ export function Pager({
  * A contract call the way the call tree writes it: who called, what they
  * called it on, and the function with its decoded arguments. The value it
  * returned lives in the transaction meta, so it appears once the row is
- * open and the trace has been fetched.
+ * open and the trace has been fetched. Among calls of one contract, only
+ * who called and with what is left to say.
  */
-function CallLine({ record, op }: { record: OperationRecord; op: PrimaryOp }) {
+function CallLine({
+  record,
+  op,
+  isOneContract,
+  className,
+}: {
+  record: OperationRecord;
+  op: PrimaryOp;
+  isOneContract?: boolean;
+  /** says how many lines of it are shown */
+  className: string;
+}) {
   const params = record.parameters ?? [];
   const name = decodeScSymbol(params[1]?.value ?? "");
   if (name === undefined) {
@@ -142,91 +254,35 @@ function CallLine({ record, op }: { record: OperationRecord; op: PrimaryOp }) {
   }
   const args = params.slice(2).map((param) => decodeScVal(param.value));
   return (
-    <span className="block">
-      <Address value={record.source_account} />
-      <span className="mx-2 text-muted-foreground">call</span>
-      {op.to ? <Address value={op.to} /> : null}
-      <span className={op.to ? "ms-1.5" : undefined}>
-        <CallSignature name={name} args={args} />
-      </span>
-    </span>
-  );
-}
-
-/**
- * A storage write or a ttl extension, read as a sentence like the rest of
- * this row's detail: no columns of its own, so it sits at home next to the
- * call tree and the classic-operation steps instead of looking like a
- * table dropped in from another page.
- */
-function StateChangeStep({ change }: { change: TraceStateChange }) {
-  return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {change.contract ? <Address value={change.contract} /> : null}
-      <StateChangeKind kind={change.kind} />
-      {change.durability ? (
-        <span className="text-muted-foreground">{change.durability}</span>
-      ) : null}
-      <span className="text-muted-foreground">data</span>
-      {change.key ? (
-        <code className="font-mono">
-          <ScValView value={change.key} />
-        </code>
-      ) : null}
-      {change.value === undefined ? null : (
+    // the padding is for the mark around an address at either end. All of it
+    // shows while the keyboard is in it, which also stops at what is hidden
+    <span
+      className={cn(
+        "-mx-1 min-w-0 px-1 [word-spacing:0.25rem] has-focus-visible:line-clamp-none",
+        className,
+      )}
+    >
+      <Address value={record.source_account} />{" "}
+      <span className="text-muted-foreground">
+        {!isOneContract
+          ? op.failed
+            ? "tried to call"
+            : "called"
+          : args.length > 0
+            ? "with"
+            : "without arguments"}
+      </span>{" "}
+      {isOneContract ? (
+        args.length > 0 ? (
+          <CallSignature args={args} />
+        ) : null
+      ) : (
         <>
-          <span className="text-muted-foreground">=</span>
-          <code className="font-mono">
-            <ScValView value={change.value} />
-          </code>
+          {op.to ? <Address value={op.to} /> : null}{" "}
+          <CallSignature name={name} args={args} />
         </>
       )}
     </span>
-  );
-}
-
-function TtlStep({ ttl }: { ttl: TraceTtl }) {
-  return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {ttl.contract ? <Address value={ttl.contract} /> : null}
-      <span className="text-muted-foreground">
-        {ttl.entry ?? "ledger"} entry
-      </span>
-      <span className="font-mono text-muted-foreground">
-        {truncateMiddle(ttl.keyHash, 8)}
-      </span>
-      <span className="text-muted-foreground">kept until ledger</span>
-      <Link
-        to={appPath(`/ledger/${ttl.liveUntilLedger}`)}
-        className="font-mono text-link transition-colors hover:text-link-hover"
-      >
-        {ttl.liveUntilLedger.toLocaleString("en-US")}
-      </Link>
-    </span>
-  );
-}
-
-/** What a call wrote to storage: what changed, and how long it is kept. */
-function StorageSteps({
-  stateChanges,
-  ttlExtensions,
-}: {
-  stateChanges: TraceStateChange[];
-  ttlExtensions: TraceTtl[];
-}) {
-  return (
-    <>
-      <StepGroup label="State changes">
-        {stateChanges.map((change, index) => (
-          <StateChangeStep key={index} change={change} />
-        ))}
-      </StepGroup>
-      <StepGroup label="Storage lifetime">
-        {ttlExtensions.map((ttl, index) => (
-          <TtlStep key={index} ttl={ttl} />
-        ))}
-      </StepGroup>
-    </>
   );
 }
 
@@ -242,12 +298,11 @@ function BalanceMoves({ hash }: { hash: string }) {
   if (!effects.isSuccess) {
     return null;
   }
-  const records = effects.data._embedded.records;
-  const changes = netBalanceChanges(records);
+  const changes = netBalanceChanges(effects.data);
   return (
     <StepGroup
       label={
-        records.length < MAX_TX_EFFECTS
+        effects.data.length < MAX_TX_EFFECTS
           ? "Net change"
           : `Net change in the first ${MAX_TX_EFFECTS} effects`
       }
@@ -315,7 +370,11 @@ function HistoryDetail({
     const hasNothing = trace !== null && !hasSubActivity && !hasStorage;
     return (
       <div className="pt-1">
-        {trace === null ? (
+        {soroban.isError ? (
+          <div className="pb-2">
+            <PartNotLoaded what="the call trace" query={soroban} />
+          </div>
+        ) : trace === null ? (
           <p className="pb-2 text-muted-foreground">
             No call trace is available for this transaction.
           </p>
@@ -330,9 +389,10 @@ function HistoryDetail({
                 and saying so belongs wherever the tree is shown */}
             {trace.source === "auth" ? <AuthTraceNote /> : null}
             <CallTree calls={trace.calls} invoker={invoker} continuation />
-            <StorageSteps
-              stateChanges={trace.stateChanges}
-              ttlExtensions={trace.ttlExtensions}
+            <StateChanges label="State changes" changes={trace.stateChanges} />
+            <StorageLifetimes
+              label="Storage lifetime"
+              extensions={trace.ttlExtensions}
             />
           </>
         )}
@@ -340,11 +400,11 @@ function HistoryDetail({
       </div>
     );
   }
-  if (operations.isError || operations.data === undefined) {
+  if (operations.data === undefined) {
     return (
-      <p className="py-2 text-muted-foreground">
-        Could not load this transaction's operations.
-      </p>
+      <div className="py-2">
+        <PartNotLoaded what="what this transaction did" query={operations} />
+      </div>
     );
   }
   const records = operations.data._embedded.records;
@@ -353,29 +413,171 @@ function HistoryDetail({
       {/* the same lines the call tree draws, so a transaction reads the way
           a contract call does: the row above is the parent, these are its
           steps */}
-      <ol>
-        {records.map((record, index) => {
+      <StepGroup>
+        {records.map((record) => {
           const step = presentOperation(record);
           return (
-            <li
-              key={record.id}
-              className="relative py-2"
-              style={{ paddingInlineStart: TREE_STEP }}
-            >
-              <TreeElbow
-                start={TREE_LINE}
-                last={index === records.length - 1}
-              />
-              <span className="flex flex-wrap items-center gap-2">
-                <OpTag family={step.family}>{step.label}</OpTag>
-                <ActionSummary op={step} />
-              </span>
-            </li>
+            <span key={record.id} className="flex flex-wrap items-center gap-2">
+              <OpTag family={step.family}>{step.label}</OpTag>
+              <ActionSummary op={step} />
+            </span>
           );
         })}
-      </ol>
+      </StepGroup>
       <BalanceMoves hash={hash} />
     </>
+  );
+}
+
+const MOST_SHOWN = 2;
+
+function Movements({ movements }: { movements: Movement[] }) {
+  if (movements.length === 0) {
+    return <NoValue />;
+  }
+  return (
+    <span className="ms-auto flex w-max max-w-72 flex-col items-end gap-1">
+      {movements.slice(0, MOST_SHOWN).map((movement) => {
+        const { stroops, assetCode, assetIssuer } = movement;
+        const size = formatGlance(stroops < 0n ? -stroops : stroops);
+        return (
+          <Difference
+            key={`${assetCode}-${assetIssuer}`}
+            change={{ ...movement, amount: stroops < 0n ? `-${size}` : size }}
+          />
+        );
+      })}
+      {movements.length > MOST_SHOWN ? (
+        <span className="text-muted-foreground">
+          and {movements.length - MOST_SHOWN} more
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** What a transaction brought the account or took from it, at a glance. */
+function InOrOut({
+  entry,
+  account,
+  className,
+}: {
+  entry: HistoryEntry;
+  account: string;
+  className?: string;
+}) {
+  const told = entry.isCut ? undefined : movementsOf(entry.operations, account);
+  const effects = useQuery({
+    ...txEffectsQuery(ACTIVE_NETWORK, entry.hash),
+    enabled: told === undefined,
+  });
+  // a total of only some effects would be a wrong one
+  const all =
+    effects.data !== undefined && effects.data.length < MAX_TX_EFFECTS
+      ? effects.data
+      : undefined;
+  const movements = told ?? (all && movementsFor(all, account));
+  return (
+    <DataCell
+      numeric
+      tight
+      below
+      className={cn(className, movements?.length === 0 && "stacked:hidden")}
+    >
+      {movements !== undefined ? (
+        <Movements movements={movements} />
+      ) : effects.isPending ? (
+        <ValueBar className="ms-auto w-28" />
+      ) : (
+        <span className="text-muted-foreground">not known</span>
+      )}
+    </DataCell>
+  );
+}
+
+/** What kind of transaction a row is, or which function of one contract. */
+function TypeTag({
+  op,
+  failed,
+  isOneContract,
+  family = "other",
+}: {
+  op: PrimaryOp;
+  failed: boolean;
+  isOneContract?: boolean;
+  family?: OpFamily;
+}) {
+  return isOneContract && op.detail !== undefined ? (
+    <OpTag
+      family={failed ? "failed" : family}
+      icon={failed ? undefined : FileCodeCorner}
+    >
+      <UntrustedText value={op.detail} maxLength={32} />
+      {failed ? " failed" : ""}
+    </OpTag>
+  ) : (
+    <OpTag family={failed ? "failed" : op.family}>
+      {op.label}
+      {failed ? " failed" : ""}
+    </OpTag>
+  );
+}
+
+// a tag is taller than the line of text beside it, which begins that much
+// lower to be on one height with the words in the tag
+const BESIDE_TAG = "pt-[13.5px] align-top";
+
+interface RowProps extends Omit<HistoryProps, "isBrief"> {
+  entry: HistoryEntry;
+  /** the color that a list gives to this function */
+  family?: OpFamily;
+}
+
+/** One transaction on one line, for a list that is only there to look at. */
+export function BriefRow({ entry, account, isOneContract, family }: RowProps) {
+  const record = entry.operations[0];
+  const { op, failed } = presentEntry(entry);
+  return (
+    <Brief value>
+      <DataRow>
+        <DataCell tight>
+          <TypeTag
+            op={op}
+            failed={failed}
+            isOneContract={isOneContract}
+            family={family}
+          />
+        </DataCell>
+        <DataCell below>
+          {isOneContract && isContractInvocation(record) ? (
+            <CallLine
+              record={record}
+              op={op}
+              isOneContract
+              className="line-clamp-1"
+            />
+          ) : (
+            <ActionSummary op={op} opCount={sizeOf(entry)} />
+          )}
+        </DataCell>
+        {account === undefined ? null : (
+          <InOrOut entry={entry} account={account} />
+        )}
+        <DataCell numeric tight>
+          <Age entry={entry} />
+        </DataCell>
+      </DataRow>
+    </Brief>
+  );
+}
+
+/** When it happened, which is also the way to its page. */
+function Age({ entry: { hash, operations } }: { entry: HistoryEntry }) {
+  const created = operations[0].created_at;
+  return created === undefined ? (
+    <NoValue />
+  ) : (
+    <When at={created} to={appPath(`/tx/${hash}`)} />
   );
 }
 
@@ -388,20 +590,18 @@ function HistoryDetail({
  * page's history and the contract page's invocations, since both are one
  * transaction per row either way.
  */
-export function HistoryRow({ entry }: { entry: HistoryEntry }) {
-  const now = useNow();
+export function HistoryRow({
+  entry,
+  account,
+  isOneContract,
+  family,
+}: RowProps) {
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const record = entry.operations[0];
-  const op = presentOperation(record);
+  const { op, failed } = presentEntry(entry);
   const invokes = isContractInvocation(record);
-  const created = record.created_at;
   const fee = record.transaction?.fee_charged;
-  // only an explicit false is a failure: horizon omits the flag on some
-  // op shapes, and an unknown outcome must not be branded as one
-  const failed =
-    record.transaction_successful === false ||
-    record.transaction?.successful === false;
   // pointing at a row is the reader saying they might open it, and the two
   // cheap requests behind it are worth making then rather than on the click.
   // The trace is not among them: for an old transaction it pulls a whole
@@ -420,12 +620,14 @@ export function HistoryRow({ entry }: { entry: HistoryEntry }) {
           line up and the sentence beside them still starts where the tree
           below it hangs from */}
       <DataCell tight className="align-top" onPointerEnter={warm}>
-        <span className="flex flex-col items-start gap-1">
-          <OpTag family={op.family}>{op.label}</OpTag>
-          {failed && <StatusChip successful={false} />}
-        </span>
+        <TypeTag
+          op={op}
+          failed={failed}
+          isOneContract={isOneContract}
+          family={family}
+        />
       </DataCell>
-      <DataCell className="align-top" onPointerEnter={warm}>
+      <DataCell below className={BESIDE_TAG} onPointerEnter={warm}>
         <details
           className="group"
           onToggle={(event) => setOpen(event.currentTarget.open)}
@@ -436,9 +638,16 @@ export function HistoryRow({ entry }: { entry: HistoryEntry }) {
               aria-hidden="true"
             />
             {invokes ? (
-              <CallLine record={record} op={op} />
+              // arguments can run on for many lines, so a closed row shows
+              // their start
+              <CallLine
+                record={record}
+                op={op}
+                isOneContract={isOneContract}
+                className="line-clamp-2 group-open:line-clamp-none"
+              />
             ) : (
-              <ActionSummary op={op} opCount={entry.operations.length} />
+              <ActionSummary op={op} opCount={sizeOf(entry)} />
             )}
           </summary>
           {/* the disclosure marker holds a column of its own in the summary
@@ -469,36 +678,25 @@ export function HistoryRow({ entry }: { entry: HistoryEntry }) {
           </div>
         </details>
       </DataCell>
-      <DataCell numeric tight className="align-top font-mono">
+      {account === undefined ? null : (
+        <InOrOut
+          entry={entry}
+          account={account}
+          // an open row says it again below the steps
+          className={cn(BESIDE_TAG, open && "stacked:hidden")}
+        />
+      )}
+      <DataCell
+        numeric
+        tight
+        className={cn(BESIDE_TAG, FEE, "font-mono text-muted-foreground")}
+      >
         {/* the fee is charged once for the transaction, not per operation,
             and rides along with it in the same request */}
-        {fee === undefined ? (
-          <NoValue />
-        ) : (
-          <>
-            {formatXlmDisplay(fee)}
-            <span className="text-muted-foreground"> XLM</span>
-          </>
-        )}
+        {fee === undefined ? <NoValue /> : `${formatXlmDisplay(fee)} XLM`}
       </DataCell>
-      <DataCell numeric tight className="align-top">
-        {created === undefined ? (
-          <NoValue />
-        ) : (
-          // how long ago answers the glance; the timestamp answers the
-          // question that follows it, and both belong to the same column
-          <span className="flex flex-col items-end">
-            <Link
-              to={appPath(`/tx/${entry.hash}`)}
-              className="text-link transition-colors hover:text-link-hover"
-            >
-              {formatAgo(created, now)}
-            </Link>
-            <span className="text-muted-foreground">
-              {formatTimestamp(created)}
-            </span>
-          </span>
-        )}
+      <DataCell numeric tight className={BESIDE_TAG}>
+        <Age entry={entry} />
       </DataCell>
     </DataRow>
   );

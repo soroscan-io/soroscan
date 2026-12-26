@@ -5,6 +5,18 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* where the rows of a table become blocks of their own: in a narrow panel,
+   which there is on a wide screen too, and sooner in a long list, because
+   what its rows open into needs the width */
+@custom-variant stacked {
+  @container (width < 44rem) {
+    @slot;
+  }
+  @container paged (width < 50rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Geist Variable", sans-serif;
@@ -20,6 +32,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-chart: var(--chart);
   --color-link: var(--link);
   --color-link-hover: var(--link-hover);
   --color-popover-foreground: var(--popover-foreground);
@@ -44,75 +57,65 @@
   --text-sm--line-height: 1.5;
 }
 
+/* neither theme pairs pure black with pure white: long reading tires the
+   eyes at that contrast, and grey text has to stay easy to read as well.
+   The light page is a soft grey, because a white one glares */
 :root {
   color-scheme: light;
-  --background: #fafafa;
-  --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --popover: #ffffff;
-  --popover-foreground: #18181b;
-  /* the same brand gold as dark: it only ever fills shapes or sits under
-     dark text, so the light theme keeps the identity instead of an olive
-     stand-in; the focus ring stays the deep gold for visibility */
+  --background: #efeeeb;
+  --foreground: #272624;
+  --card: #f9f9f7;
+  --card-foreground: #272624;
+  --popover: #f9f9f7;
+  --popover-foreground: #272624;
+  /* the gold of the star, for what sits under dark text */
   --primary: #f5c84c;
-  /* hue 212 like dark, one step deeper than the classic product blue: at
-     this link density a brighter blue reads as glare on white */
-  --link: #0550ae;
-  --link-hover: #033d8b;
+  /* the same gold one step warmer, for lines, bars, and small marks. Any
+     deeper and it turns to mud on a light page, so the numbers next to a
+     drawing always say the same as text */
+  --chart: #e3a008;
+  /* hue 212 like dark, one step deeper than the classic product blue: with
+     this many links on a light page a brighter blue would glare */
+  --link: #124f9a;
+  --link-hover: #0b3a77;
   --primary-foreground: #1c1400;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #27272a;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #f4f4f5;
-  --accent-foreground: #27272a;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #9c7100;
+  --secondary: #e3e2de;
+  --secondary-foreground: #32312e;
+  --muted: #e3e2de;
+  --muted-foreground: #58554f;
+  --accent: #e3e2de;
+  --accent-foreground: #32312e;
+  --destructive: #b3151b;
+  --border: #d5d3ce;
+  --input: #cdcbc5;
+  /* ink, because no gold is strong enough to show where the keyboard is */
+  --ring: #272624;
   --radius: 0.625rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #f4f4f5;
-  --card: #131316;
-  --card-foreground: #f4f4f5;
-  --popover: #131316;
-  --popover-foreground: #f4f4f5;
+  --background: #131316;
+  --foreground: #e4e4e7;
+  --card: #1b1b1f;
+  --card-foreground: #e4e4e7;
+  --popover: #1b1b1f;
+  --popover-foreground: #e4e4e7;
   --primary: #f5c84c;
-  --link: #58a6ff;
-  --link-hover: #79c0ff;
+  --chart: #f5c84c;
+  --link: #6cb0ff;
+  --link-hover: #93c5ff;
   --primary-foreground: #1c1400;
-  --secondary: #27272a;
-  --secondary-foreground: #e4e4e7;
-  --muted: #1c1c1f;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
-  --accent-foreground: #f4f4f5;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: #27272a;
-  --input: #2e2e33;
+  --secondary: #2c2c32;
+  --secondary-foreground: #dcdce0;
+  --muted: #232328;
+  --muted-foreground: #a5a5af;
+  --accent: #2c2c32;
+  --accent-foreground: #e4e4e7;
+  --destructive: #ff7b7e;
+  --border: #2c2c32;
+  --input: #36363d;
   --ring: #f5c84c;
-}
-
-/* surfaces separate by elevation and a soft shadow, never outlines */
-[data-slot="card"]:not(.flat),
-.elevated {
-  box-shadow:
-    0 1px 2px 0 rgb(0 0 0 / 0.05),
-    0 2px 8px -2px rgb(0 0 0 / 0.06);
-}
-.dark [data-slot="card"]:not(.flat),
-.dark .elevated {
-  box-shadow: none;
-}
-/* a flat section sits directly on the page background */
-.flat {
-  background: transparent;
-  box-shadow: none;
 }
 
 @keyframes ring-fill {
@@ -160,6 +163,7 @@
 
   .tx-row-in,
   .reveal-in,
+  .pixels-in rect,
   .rows-in tbody tr {
     animation: none !important;
   }
@@ -168,12 +172,10 @@
 /* transitions.dev motion tokens (subset in use) + number pop-in recipe */
 :root {
   --duration-stagger: 40ms;
-  --duration-quick: 150ms;
   --duration-fast: 250ms;
   --duration-slow: 400ms;
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
-  --distance-base: 8px;
   --blur-small: 2px;
   --digit-dur: 500ms;
   --digit-distance: 8px;
@@ -248,6 +250,23 @@
   animation: reveal-in var(--duration-slow) ease-in-out both;
 }
 
+/* a picture made of squares puts itself together, one square at a time */
+@keyframes pixel-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.pixels-in rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pixel-in var(--duration-fast) var(--ease-smooth-out) both;
+}
+
 /* rows enter like the home feed does; the stagger stops after the first
    screenful so long pages do not trickle in for seconds */
 .rows-in tbody tr {
@@ -290,55 +309,6 @@
   animation-delay: calc(12 * var(--duration-stagger));
 }
 
-@keyframes ledger-card-grow {
-  0% {
-    height: 0;
-    margin-bottom: 0;
-    opacity: 0;
-    transform: translateY(-4px);
-    filter: blur(var(--blur-small));
-  }
-  55% {
-    height: 7rem;
-    margin-bottom: 0.5rem;
-  }
-  100% {
-    height: 7rem;
-    margin-bottom: 0.5rem;
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-@keyframes ledger-card-highlight {
-  0% {
-    background-color: color-mix(in srgb, var(--primary) 8%, transparent);
-  }
-  100% {
-    background-color: transparent;
-  }
-}
-.ledger-card-in {
-  overflow: hidden;
-  animation: ledger-card-grow var(--duration-slow) var(--ease-smooth-out) both;
-}
-.ledger-card-in > div {
-  animation: ledger-card-highlight 1200ms ease-out both;
-}
-
-@keyframes live-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-.live-dot {
-  animation: live-dot 2s ease-in-out infinite;
-}
-
 /* the floating AI launcher is the Soroscan mark in a glassy orb ringed by a
    soft gold glow, built from the brand mark so it reads as Soroscan rather
    than the sparkle every AI widget ships with */
@@ -370,7 +340,7 @@
   width: 100%;
   height: 100%;
   border-radius: 9999px;
-  background: radial-gradient(circle at 50% 34%, #ffffff, #e8e8ec 82%);
+  background: radial-gradient(circle at 50% 34%, #fdfdfc, #e1e0dc 82%);
   box-shadow:
     inset 0 1px 1.5px color-mix(in oklab, var(--primary) 30%, transparent),
     inset 0 -8px 14px rgba(0, 0, 0, 0.08),
@@ -475,9 +445,26 @@
     background-color 120ms ease,
     outline-color 120ms ease;
 }
+/* a shortened text cuts off what reaches past its line, and would show the
+   edge of a mark on a line that is hidden */
+[class*="line-clamp-"] [data-address] {
+  outline-offset: -1px;
+}
+/* the box that ties a name or a warning to its address */
+[data-address][data-boxed] {
+  margin-inline: 0;
+  padding-inline: 6px;
+  background-color: var(--muted);
+}
+[data-address][data-reported] {
+  background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
+}
 [data-address][data-match] {
   background-color: color-mix(in oklab, var(--primary) 16%, transparent);
-  outline-color: color-mix(in oklab, var(--primary) 55%, transparent);
+  outline-color: var(--chart);
+}
+.dark [data-address][data-match] {
+  outline-color: color-mix(in oklab, var(--chart) 55%, transparent);
 }
 
 /* an asset is an on-chain identifier too: hovering one mention underlines
@@ -492,7 +479,10 @@
   transition: text-decoration-color 120ms ease;
 }
 [data-asset][data-asset-match] .asset-code {
-  text-decoration-color: color-mix(in oklab, var(--primary) 70%, transparent);
+  text-decoration-color: var(--chart);
+}
+.dark [data-asset][data-asset-match] .asset-code {
+  text-decoration-color: color-mix(in oklab, var(--chart) 70%, transparent);
 }
 
 /* a folded json branch stands in for its contents with a count, so the
@@ -505,9 +495,6 @@
   .t-digit-group .t-digit,
   .tx-row-in,
   .reveal-in,
-  .ledger-card-in,
-  .ledger-card-in > div,
-  .live-dot,
   .ring-pop,
   .ai-typing-dot {
     animation: none !important;
@@ -515,6 +502,18 @@
   [data-address],
   .asset-code {
     transition: none;
+  }
+}
+
+/* a larger target than what is seen, for a finger. Padding would make the
+   line taller and push its text off the line of the words beside it */
+@utility touchable {
+  position: relative;
+
+  &::after {
+    position: absolute;
+    inset: -5px;
+    content: "";
   }
 }
 
@@ -536,5 +535,12 @@
   }
   html {
     @apply font-sans;
+    /* what is scrolled to stays clear of the site header above it, and of
+       the button that floats below it */
+    scroll-padding-block: 3.5rem 5.5rem;
+  }
+  /* and a table's own header stays below it, or below what is parked there */
+  tbody :is(a, button, summary) {
+    scroll-margin-top: calc(var(--table-sticky-top, 3.5rem) - 1rem);
   }
 }

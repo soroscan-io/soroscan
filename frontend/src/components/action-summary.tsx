@@ -1,33 +1,77 @@
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { Address } from "@/components/address";
 import { AssetLink } from "@/components/asset-link";
 import { FunctionChip } from "@/components/op-tag";
-import { formatDecimalDisplay } from "@/lib/format";
 import type { PrimaryOp } from "@/lib/activity";
+import { Brief } from "@/lib/brief";
+import { count, formatGlance } from "@/lib/flow/text";
+import {
+  decimalToStroops,
+  formatDecimalDisplay,
+  MAX_AMOUNT,
+} from "@/lib/format";
+import { isWellKnown } from "@/lib/market";
 
-/** An asset named in a sentence: the amount, then the linked asset. */
-function AssetMention({
-  amount,
-  code,
-  issuer,
-}: {
-  amount?: string;
-  code: string;
-  issuer?: string;
-}) {
+/** Operations that need no more than a few words: what it did, what it tried. */
+const PLAIN: Record<string, [past: string, base: string]> = {
+  create_contract: ["created a new contract", "create a new contract"],
+  upload_contract_code: ["uploaded contract code", "upload contract code"],
+  extend_footprint_ttl: [
+    "paid to keep contract data for longer",
+    "keep contract data for longer",
+  ],
+  restore_footprint: [
+    "brought back archived contract data",
+    "bring back archived contract data",
+  ],
+  claim_claimable_balance: [
+    "claimed a payment that was waiting",
+    "claim a payment that was waiting",
+  ],
+  liquidity_pool_deposit: [
+    "added tokens to a liquidity pool",
+    "add tokens to a liquidity pool",
+  ],
+  liquidity_pool_withdraw: [
+    "took tokens out of a liquidity pool",
+    "take tokens out of a liquidity pool",
+  ],
+  set_options: [
+    "changed the settings of its account",
+    "change the settings of its account",
+  ],
+  manage_data: [
+    "changed a note on its account",
+    "change a note on its account",
+  ],
+  bump_sequence: ["raised its sequence number", "raise its sequence number"],
+  revoke_sponsorship: [
+    "changed who pays for a deposit",
+    "change who pays for a deposit",
+  ],
+};
+
+/**
+ * A word and what it belongs to, so that no line ends on the word unless
+ * the two do not fit on one.
+ */
+function Part({ word, children }: { word: ReactNode; children: ReactNode }) {
   return (
     // the literal space costs the flex layout nothing and keeps the
     // sentence reading as words when selected, copied, or matched
-    <span className="flex items-center gap-1.5">
-      {amount === undefined ? null : <span>{amount}</span>}{" "}
-      <AssetLink code={code} issuer={issuer} />
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="shrink-0">{word}</span> {children}
     </span>
   );
 }
+
+function isNothing(amount: string | undefined): boolean {
+  return /^[0.]+$/.test(amount ?? "");
+}
+
 /**
- * One human sentence for what an operation did, blockscout-style, built from
- * the decoded operation. Every piece is a direct flex item so word gaps and
- * vertical centering stay uniform across the sentence.
+ * One human sentence for what an operation did. Every piece is a direct flex
+ * item so word gaps and vertical centering stay uniform across the sentence.
  */
 export function ActionSummary({
   op,
@@ -37,207 +81,291 @@ export function ActionSummary({
   /** how many operations the transaction carries, when there are more */
   opCount?: number;
 }) {
+  const isBrief = use(Brief);
+  const amountText = (amount: string) => {
+    const stroops = isBrief ? decimalToStroops(amount) : undefined;
+    return stroops === undefined
+      ? formatDecimalDisplay(amount)
+      : formatGlance(stroops);
+  };
   const amount =
     op.amount === undefined
       ? undefined
-      : (op.amountIsMinimum ? "at least " : "") +
-        formatDecimalDisplay(op.amount);
+      : (op.amountIsMinimum ? "at least " : "") + amountText(op.amount);
   const sourceAmount =
     op.sourceAmount === undefined
       ? undefined
       : (op.sourceAmountIsMaximum ? "up to " : "") +
-        formatDecimalDisplay(op.sourceAmount);
+        amountText(op.sourceAmount);
   const verb = (past: string, base: string) =>
     op.failed ? `tried to ${base}` : past;
+  const who = (address: string | undefined, unknown: string) =>
+    address === undefined ? (
+      <span>{unknown}</span>
+    ) : (
+      <Address value={address} />
+    );
+  const token = (code: string, issuer?: string, size?: string) => (
+    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5">
+      {size === undefined ? null : <span className="shrink-0">{size}</span>}{" "}
+      <AssetLink
+        code={code}
+        issuer={issuer}
+        showDomain={!isBrief || !isWellKnown({ code, issuer })}
+      />
+    </span>
+  );
+  // what the operation names first, with and without how much of it
+  const asset =
+    op.assetCode === undefined
+      ? undefined
+      : token(op.assetCode, op.assetIssuer);
+  const sum =
+    op.assetCode === undefined || !amount
+      ? undefined
+      : token(op.assetCode, op.assetIssuer, amount);
 
   let action: ReactNode;
   switch (op.type) {
     case "payment":
       action =
-        amount && op.assetCode && op.to ? (
+        sum && op.to ? (
           <>
-            <span>{verb("sent", "send")}</span>{" "}
-            <AssetMention
-              amount={amount}
-              code={op.assetCode}
-              issuer={op.assetIssuer}
-            />{" "}
-            <span>to</span>
-            <Address value={op.to} />
+            <Part word={verb("sent", "send")}>{sum}</Part>{" "}
+            <Part word="to">{who(op.to, "")}</Part>
           </>
         ) : (
           <span>{verb("sent", "send")} a payment</span>
         );
       break;
-    // one asset in, another out. Landing back on the sender makes it a
-    // swap; landing elsewhere makes it a payment funded by a conversion
+    // one asset in, another out. Landing on somebody else makes it a
+    // payment that was converted on the way, and coming back as what it was
+    // makes it a trip around the market
     case "path_payment_strict_send":
     case "path_payment_strict_receive": {
-      const swap =
-        sourceAmount &&
-        op.sourceAssetCode &&
-        amount &&
-        op.assetCode &&
-        (op.sourceAssetCode !== op.assetCode ||
-          op.sourceAssetIssuer !== op.assetIssuer);
-      const via =
-        op.hops === undefined || op.hops === 0
-          ? null
-          : ` via ${op.hops} ${op.hops === 1 ? "hop" : "hops"}`;
-      action = swap ? (
-        <>
-          <span>{verb("swapped", "swap")}</span>{" "}
-          <AssetMention
-            amount={sourceAmount}
-            code={op.sourceAssetCode ?? ""}
-            issuer={op.sourceAssetIssuer}
-          />{" "}
-          <span>for</span>
-          <AssetMention
-            amount={amount}
-            code={op.assetCode ?? ""}
-            issuer={op.assetIssuer}
-          />{" "}
-          {via === null ? null : <span>{via.trim()}</span>}
-          {op.to !== undefined && op.to !== op.from ? (
+      const paid =
+        sourceAmount && op.sourceAssetCode
+          ? token(op.sourceAssetCode, op.sourceAssetIssuer, sourceAmount)
+          : undefined;
+      const isConverted =
+        op.sourceAssetCode !== op.assetCode ||
+        op.sourceAssetIssuer !== op.assetIssuer;
+      const isBack = op.to === op.from;
+      const through =
+        op.hops && !isBrief ? (
+          <span>through {count(op.hops, "other token")}</span>
+        ) : null;
+      if (paid && sum && isConverted) {
+        action = (
+          <>
+            <Part word={verb("swapped", "swap")}>{paid}</Part>{" "}
+            <Part word="for">{sum}</Part> {through}
+            {op.to === undefined || isBack ? null : (
+              <Part word="to">{who(op.to, "")}</Part>
+            )}
+          </>
+        );
+      } else if (paid && sum && isBack && op.hops) {
+        action = isBrief ? (
+          <>
+            <Part word={verb("turned", "turn")}>{paid}</Part>{" "}
+            <Part word="into">{sum}</Part>
+          </>
+        ) : (
+          <>
+            <Part word={verb("traded", "trade")}>{paid}</Part>{" "}
+            <span>in a circle</span> {through}{" "}
+            <Part word={op.failed ? "and get" : "and got"}>
+              {sum} <span>back</span>
+            </Part>
+          </>
+        );
+      } else {
+        action =
+          sum && op.to ? (
             <>
-              <span>to</span>
-              <Address value={op.to} />
+              <Part word={verb("sent", "send")}>{sum}</Part>{" "}
+              <Part word="to">{who(op.to, "")}</Part>
             </>
-          ) : null}
-        </>
-      ) : amount && op.assetCode && op.to ? (
-        <>
-          <span>{verb("sent", "send")}</span>
-          <AssetMention
-            amount={amount}
-            code={op.assetCode}
-            issuer={op.assetIssuer}
-          />
-          <span>to</span>
-          <Address value={op.to} />
-        </>
-      ) : (
-        <span>{verb("sent", "send")} a payment</span>
-      );
+          ) : (
+            <span>{verb("sent", "send")} a payment</span>
+          );
+      }
       break;
     }
     // a trustline is the account agreeing to hold an asset, up to a
     // ceiling; a ceiling of zero retires the line instead
     case "change_trust": {
       // a pool share trustline names no asset of its own
-      const asset = op.assetCode ?? (op.toHint ? "a pool share" : undefined);
-      action =
-        asset === undefined ? (
-          <span>{verb("changed", "change")} a trustline</span>
-        ) : op.limit === "0" ? (
+      const held = asset ?? (op.toHint ? <span>a pool share</span> : undefined);
+      if (held === undefined) {
+        action = <span>{verb("changed", "change")} a trustline</span>;
+      } else if (isNothing(op.limit)) {
+        action = (
           <>
-            <span>{verb("removed", "remove")} the</span>
-            {op.assetCode === undefined ? (
-              <span>{asset}</span>
-            ) : (
-              <AssetMention code={op.assetCode} issuer={op.assetIssuer} />
-            )}
-            <span>trustline</span>
-            {op.to ? (
-              <>
-                <span>issued by</span>
-                <Address value={op.to} />
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <span>{verb("trusted", "trust")}</span>
-            {op.assetCode === undefined ? (
-              <span>{asset}</span>
-            ) : (
-              <AssetMention code={op.assetCode} issuer={op.assetIssuer} />
-            )}
-            {op.limit === undefined ? null : (
-              <span>{`up to ${formatDecimalDisplay(op.limit)}`}</span>
-            )}
-            {op.to ? (
-              <>
-                <span>from</span>
-                <Address value={op.to} />
-              </>
+            <Part word={`${verb("removed", "remove")} the`}>{held}</Part>{" "}
+            <span>trustline</span>{" "}
+            {op.to && !isBrief ? (
+              <Part word="issued by">{who(op.to, "")}</Part>
             ) : null}
           </>
         );
+      } else {
+        action = (
+          <>
+            <Part word={verb("trusted", "trust")}>{held}</Part>{" "}
+            {op.limit === undefined ||
+            op.limit === MAX_AMOUNT ||
+            isBrief ? null : (
+              <span>{`up to ${formatDecimalDisplay(op.limit)}`}</span>
+            )}{" "}
+            {op.to && !isBrief ? (
+              <Part word="from">{who(op.to, "")}</Part>
+            ) : null}
+          </>
+        );
+      }
       break;
     }
     // an offer names both sides and the rate between them
     case "manage_sell_offer":
     case "create_passive_sell_offer":
-    case "manage_buy_offer":
-      action =
-        amount && op.assetCode && op.buyingAssetCode ? (
-          <>
-            <span>
-              {op.type === "manage_buy_offer"
+    case "manage_buy_offer": {
+      if (!sum || !op.buyingAssetCode) {
+        action = <span>{verb("placed", "place")} a DEX offer</span>;
+        break;
+      }
+      const isPurchase = op.type === "manage_buy_offer";
+      const other = token(op.buyingAssetCode, op.buyingAssetIssuer);
+      // an offer of nothing is how one is withdrawn
+      action = isNothing(op.amount) ? (
+        <>
+          <Part word={`${verb("cancelled", "cancel")} its offer of`}>
+            {isPurchase ? other : asset}
+          </Part>{" "}
+          <Part word="for">{isPurchase ? asset : other}</Part>
+        </>
+      ) : (
+        <>
+          <Part
+            word={
+              isPurchase
                 ? verb("offered to buy", "buy")
-                : verb("offered", "offer")}
-            </span>
-            <AssetMention
-              amount={amount}
-              code={op.assetCode}
-              issuer={op.assetIssuer}
-            />
-            <span>{op.type === "manage_buy_offer" ? "with" : "for"}</span>
-            <AssetMention
-              code={op.buyingAssetCode}
-              issuer={op.buyingAssetIssuer}
-            />
-            {op.price === undefined ? null : (
-              <span>{`at ${formatDecimalDisplay(op.price)}`}</span>
-            )}
-          </>
-        ) : (
-          <span>{verb("placed", "place")} a DEX offer</span>
-        );
+                : verb("offered", "offer")
+            }
+          >
+            {sum}
+          </Part>{" "}
+          <Part word={isPurchase ? "with" : "for"}>{other}</Part>{" "}
+          {op.price === undefined || isBrief ? null : (
+            <span>{`at ${formatDecimalDisplay(op.price)}`}</span>
+          )}
+        </>
+      );
       break;
+    }
     case "invoke_host_function":
       action = (
         <>
-          <span>{verb("called", "call")}</span>
-          {op.detail ? (
-            <FunctionChip name={op.detail} />
-          ) : (
-            <span className="font-mono">a function</span>
-          )}
-          <span>on</span>
-          {op.to ? <Address value={op.to} /> : <span>a contract</span>}
+          <Part word={verb("called", "call")}>
+            {op.detail ? (
+              <FunctionChip name={op.detail} />
+            ) : (
+              <span>a function</span>
+            )}
+          </Part>{" "}
+          <Part word="on">{who(op.to, "a contract")}</Part>
         </>
       );
       break;
     case "create_account":
       action =
-        op.to && op.amount ? (
+        op.to && amount ? (
           <>
-            <span>{verb("created", "create")} account</span>
-            <Address value={op.to} />
-            <span>with</span>
-            <AssetMention amount={formatDecimalDisplay(op.amount)} code="XLM" />
+            <Part word={`${verb("created", "create")} account`}>
+              {who(op.to, "")}
+            </Part>{" "}
+            <Part word="with">{token("XLM", undefined, amount)}</Part>
           </>
         ) : (
           <span>{verb("created", "create")} an account</span>
         );
       break;
-    default:
+    case "account_merge":
       action = (
-        <span>
-          {verb("performed", "perform")} {op.label.toLowerCase()}
-        </span>
+        <>
+          <span>
+            {op.failed
+              ? "tried to close its account and give"
+              : "closed its account and gave"}{" "}
+            all its XLM
+          </span>{" "}
+          <Part word="to">{who(op.to, "somebody")}</Part>
+        </>
       );
+      break;
+    case "create_claimable_balance":
+      action = sum ? (
+        <>
+          <Part word={verb("set aside", "set aside")}>{sum}</Part>{" "}
+          <span>for somebody to claim</span>
+        </>
+      ) : (
+        <span>{verb("set aside", "set aside")} a payment to claim</span>
+      );
+      break;
+    // told from the side of the holder, whose name begins the sentence
+    case "clawback":
+      action = (
+        <>
+          <Part word={op.failed ? "nearly lost" : "lost"}>
+            {sum ?? <span>tokens</span>}
+          </Part>{" "}
+          <span>to its issuer, who took it back</span>
+        </>
+      );
+      break;
+    case "set_trust_line_flags":
+    case "allow_trust":
+      action = (
+        <>
+          <Part word={`${verb("changed", "change")} what`}>
+            {who(op.to, "a holder")}
+          </Part>{" "}
+          <Part word="may do with">{asset ?? <span>its token</span>}</Part>
+        </>
+      );
+      break;
+    case "begin_sponsoring_future_reserves":
+      action = (
+        <Part word={`${verb("began to pay", "pay")} the deposits of`}>
+          {who(op.to, "somebody")}
+        </Part>
+      );
+      break;
+    case "end_sponsoring_future_reserves":
+      action = (
+        <>
+          <span>{verb("began", "begin")} to pay its own deposits again,</span>{" "}
+          <Part word="instead of">{who(op.to, "somebody")}</Part>
+        </>
+      );
+      break;
+    default: {
+      const [past, base] = PLAIN[op.type] ?? [
+        `performed ${op.label.toLowerCase()}`,
+        `perform ${op.label.toLowerCase()}`,
+      ];
+      action = <span>{verb(past, base)}</span>;
+    }
   }
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {op.from ? <Address value={op.from} /> : null}
-      {action}
+      {op.from ? who(op.from, "") : null} {action}{" "}
       {opCount > 1 ? (
         <span className="text-muted-foreground">
-          and {opCount - 1} more {opCount === 2 ? "operation" : "operations"}
+          and {opCount - 1} more
+          {isBrief ? "" : opCount === 2 ? " operation" : " operations"}
         </span>
       ) : null}
     </p>

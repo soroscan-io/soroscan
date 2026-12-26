@@ -12,9 +12,9 @@ function fallbackHue(value: string) {
 
 const CELL_PIXELS = 30;
 
-// sits inline with body text, so it matches the text size rather than
-// the line box; a taller chip would outweigh the address beside it
-const SIZE = 14;
+// inline with body text it matches the text size rather than the line
+// box; a taller chip would outweigh the address beside it
+const TEXT_SIZE = 14;
 
 function drawFace({ color, rows }: IdenticonFace): string | null {
   const canvas = document.createElement("canvas");
@@ -47,9 +47,11 @@ function drawFace({ color, rows }: IdenticonFace): string | null {
  */
 export function Identicon({
   address,
+  size = TEXT_SIZE,
   className,
 }: {
   address: string;
+  size?: number;
   className?: string;
 }) {
   const dataUrl = useMemo(() => {
@@ -62,8 +64,8 @@ export function Identicon({
       <span
         className={cn("inline-block shrink-0", className)}
         style={{
-          width: SIZE,
-          height: SIZE,
+          width: size,
+          height: size,
           background: `hsl(${fallbackHue(address)} 55% 55%)`,
         }}
         aria-hidden="true"
@@ -74,8 +76,8 @@ export function Identicon({
   return (
     <img
       src={dataUrl}
-      width={SIZE}
-      height={SIZE}
+      width={size}
+      height={size}
       alt=""
       aria-hidden="true"
       className={cn("shrink-0", className)}

@@ -113,9 +113,21 @@ interface FeePercentiles {
 }
 
 export interface RpcFeeStats {
-  sorobanInclusionFee: FeePercentiles;
+  /** over the last ledgers, counting every contract call in them */
+  sorobanInclusionFee?: {
+    transactionCount?: string;
+    ledgerCount?: number;
+  };
   inclusionFee: FeePercentiles;
   latestLedger: number;
+}
+
+/** How many contract calls a ledger held lately, on average. */
+export function callsPerLedger({
+  sorobanInclusionFee: { transactionCount, ledgerCount } = {},
+}: RpcFeeStats): number | undefined {
+  const calls = Number(transactionCount) / Number(ledgerCount);
+  return Number.isFinite(calls) ? calls : undefined;
 }
 
 export async function fetchFeeStats(

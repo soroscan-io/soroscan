@@ -1,142 +1,105 @@
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Address } from "@/components/address";
-import { DataCell, DataRow, DataTable, NoValue } from "@/components/data-table";
 import { ScValView } from "@/components/scval-view";
+import { StepGroup } from "@/components/step-group";
 import { truncateMiddle } from "@/lib/format";
 import { appPath } from "@/lib/network";
 import type { TraceStateChange, TraceTtl } from "@/lib/tx-trace";
 
-export function TraceSectionLabel({ children }: { children: ReactNode }) {
-  return <p className="pb-2 pt-5 font-medium text-foreground/80">{children}</p>;
-}
-
 const STATE_CHANGE_STYLES: Record<TraceStateChange["kind"], string> = {
-  created: "text-emerald-700 dark:text-emerald-400",
+  created: "text-emerald-800 dark:text-emerald-400",
   updated: "text-muted-foreground",
-  restored: "text-sky-700 dark:text-sky-400",
-  removed: "text-red-600 dark:text-red-400",
+  restored: "text-sky-800 dark:text-sky-400",
+  removed: "text-destructive",
 };
 
-/** A state change's kind, colored by what it did: wrote, touched, or dropped. */
-export function StateChangeKind({ kind }: { kind: TraceStateChange["kind"] }) {
-  return <span className={STATE_CHANGE_STYLES[kind]}>{kind}</span>;
-}
+// the lines flow as text, with the wide spaces of the call tree
+const SENTENCE = "[word-spacing:0.25rem]";
+const LITERAL = "font-mono [word-spacing:normal]";
 
-function StateChangeRow({ change }: { change: TraceStateChange }) {
+/** A storage write as a sentence, like everything else a call did. */
+function StateChange({ change }: { change: TraceStateChange }) {
   return (
-    <DataRow>
-      <DataCell>
-        <StateChangeKind kind={change.kind} />
-      </DataCell>
-      <DataCell>
-        {change.contract ? <Address value={change.contract} /> : <NoValue />}
-      </DataCell>
-      <DataCell>
-        {change.key ? (
-          <code className="font-mono">
-            <ScValView value={change.key} />
-          </code>
-        ) : (
-          <NoValue />
-        )}
-      </DataCell>
-      <DataCell>
-        {change.value ? (
-          <code className="font-mono">
+    <span className={SENTENCE}>
+      {change.contract ? <Address value={change.contract} /> : null}{" "}
+      <span className={STATE_CHANGE_STYLES[change.kind]}>{change.kind}</span>{" "}
+      {change.durability ? (
+        <span className="text-muted-foreground">{change.durability}</span>
+      ) : null}{" "}
+      <span className="text-muted-foreground">data</span>{" "}
+      {change.key ? (
+        <code className={LITERAL}>
+          <ScValView value={change.key} />
+        </code>
+      ) : null}{" "}
+      {change.value === undefined ? null : (
+        <>
+          <span className="text-muted-foreground">=</span>{" "}
+          <code className={LITERAL}>
             <ScValView value={change.value} />
           </code>
-        ) : (
-          <NoValue />
-        )}
-      </DataCell>
-      <DataCell>
-        {change.durability ? (
-          <span className="text-muted-foreground">{change.durability}</span>
-        ) : (
-          <NoValue />
-        )}
-      </DataCell>
-    </DataRow>
-  );
-}
-
-function TtlRow({ ttl }: { ttl: TraceTtl }) {
-  return (
-    <DataRow>
-      <DataCell>
-        {ttl.contract ? <Address value={ttl.contract} /> : <NoValue />}
-      </DataCell>
-      <DataCell>
-        <span className="text-muted-foreground">{ttl.entry ?? "ledger"}</span>
-      </DataCell>
-      <DataCell className="font-mono text-muted-foreground">
-        {truncateMiddle(ttl.keyHash, 8)}
-      </DataCell>
-      <DataCell numeric>
-        <Link
-          to={appPath(`/ledger/${ttl.liveUntilLedger}`)}
-          className="font-mono text-link transition-colors hover:text-link-hover"
-        >
-          {ttl.liveUntilLedger.toLocaleString("en-US")}
-        </Link>
-      </DataCell>
-    </DataRow>
+        </>
+      )}
+    </span>
   );
 }
 
 /**
- * What a transaction wrote to storage and how long it asked the ledger to
- * keep it. Changes come from the meta as one flat list for the whole
- * transaction, not tagged with which call made them the way calls and
- * events are, so this shows all of it rather than picking a call to blame.
+ * What a transaction wrote to storage. The meta has it as one flat list for
+ * the whole transaction, not tagged with which call made it the way calls
+ * and events are, so this shows all of it rather than picking a call to
+ * blame.
  */
-export function TraceStorageChanges({
-  stateChanges,
-  ttlExtensions,
+export function StateChanges({
+  label,
+  changes,
 }: {
-  stateChanges: TraceStateChange[];
-  ttlExtensions: TraceTtl[];
+  label?: string;
+  changes: TraceStateChange[];
 }) {
   return (
-    <>
-      {stateChanges.length > 0 ? (
-        <>
-          <TraceSectionLabel>State changes</TraceSectionLabel>
-          <DataTable
-            minWidth="min-w-[52rem]"
-            columns={[
-              { label: "Change" },
-              { label: "Contract" },
-              { label: "Key" },
-              { label: "Value" },
-              { label: "Durability" },
-            ]}
-          >
-            {stateChanges.map((change, index) => (
-              <StateChangeRow key={index} change={change} />
-            ))}
-          </DataTable>
-        </>
-      ) : null}
-      {ttlExtensions.length > 0 ? (
-        <>
-          <TraceSectionLabel>Storage lifetime</TraceSectionLabel>
-          <DataTable
-            minWidth="min-w-[44rem]"
-            columns={[
-              { label: "Contract" },
-              { label: "Entry" },
-              { label: "Key hash" },
-              { label: "Live until ledger", numeric: true },
-            ]}
-          >
-            {ttlExtensions.map((ttl, index) => (
-              <TtlRow key={index} ttl={ttl} />
-            ))}
-          </DataTable>
-        </>
-      ) : null}
-    </>
+    <StepGroup label={label}>
+      {changes.map((change, index) => (
+        <StateChange key={index} change={change} />
+      ))}
+    </StepGroup>
+  );
+}
+
+function Lifetime({ ttl }: { ttl: TraceTtl }) {
+  return (
+    <span className={SENTENCE}>
+      {ttl.contract ? <Address value={ttl.contract} /> : null}{" "}
+      <span className="text-muted-foreground">
+        {ttl.entry ?? "ledger"} entry
+      </span>{" "}
+      <span className="font-mono text-muted-foreground">
+        {truncateMiddle(ttl.keyHash, 8)}
+      </span>{" "}
+      <span className="text-muted-foreground">kept until ledger</span>{" "}
+      <Link
+        to={appPath(`/ledger/${ttl.liveUntilLedger}`)}
+        className="font-mono text-link transition-colors hover:text-link-hover"
+      >
+        {ttl.liveUntilLedger.toLocaleString("en-US")}
+      </Link>
+    </span>
+  );
+}
+
+/** How long a transaction asked the ledger to keep what is stored. */
+export function StorageLifetimes({
+  label,
+  extensions,
+}: {
+  label?: string;
+  extensions: TraceTtl[];
+}) {
+  return (
+    <StepGroup label={label}>
+      {extensions.map((ttl, index) => (
+        <Lifetime key={index} ttl={ttl} />
+      ))}
+    </StepGroup>
   );
 }
