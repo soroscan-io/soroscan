@@ -86,11 +86,6 @@ export function formatDecimalDisplay(value: string, maxFraction = 5): string {
 }
 
 /**
- * Difference of two 7-decimal amount strings (fee pools, balances) as a
- * decimal string, exact via BigInt. Malformed input or a negative result
- * (a provider glitch, never a real chain state) returns undefined.
- */
-/**
  * A 7-decimal amount string as exact stroops. Anything that is not a
  * plain unsigned decimal of that precision returns undefined rather than
  * a silently rounded number.
@@ -103,6 +98,11 @@ export function decimalToStroops(value: string): bigint | undefined {
   return BigInt(intPart + fraction.padEnd(7, "0"));
 }
 
+/**
+ * Difference of two 7-decimal amount strings (fee pools, balances) as a
+ * decimal string, exact via BigInt. Malformed input or a negative result
+ * (a provider glitch, never a real chain state) returns undefined.
+ */
 export function subtractDecimalStrings(
   minuend: string,
   subtrahend: string,

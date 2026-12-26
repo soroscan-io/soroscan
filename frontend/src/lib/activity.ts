@@ -273,14 +273,14 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
   }
 }
 
+const HASH_SHAPE = /^[0-9a-f]{64}$/;
+
 /**
  * Pairs each transaction with its first operation so the feed can show
  * what a transaction does. Operations come from a separate lookback
  * window; a transaction whose operations fall outside it renders
  * without the presentation and stays a plain row.
  */
-const HASH_SHAPE = /^[0-9a-f]{64}$/;
-
 export function buildActivityRows(
   txs: TxRecord[],
   ops: OperationRecord[],

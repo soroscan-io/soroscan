@@ -6,16 +6,9 @@ import type {
 } from "@stellar/stellar-sdk/xdr";
 import { sanitizeChainText } from "@/lib/format";
 import { decodeScVal, type ScDisplay } from "@/lib/scval";
+import { hexOf } from "@/lib/hex";
 
 type Xdr = typeof import("@stellar/stellar-sdk/xdr");
-
-function hexOf(bytes: Uint8Array): string {
-  let hex = "";
-  for (const byte of bytes) {
-    hex += byte.toString(16).padStart(2, "0");
-  }
-  return hex;
-}
 
 /** The ledger key for a contract's own instance entry: its executable and instance storage. */
 export async function contractInstanceKey(contractId: string): Promise<string> {

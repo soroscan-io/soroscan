@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams, useSearchParams } from "react-router";
+import { useParams } from "react-router";
 import { Address } from "@/components/address";
 import { AssetLink } from "@/components/asset-link";
 import {
@@ -15,6 +15,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UntrustedText } from "@/components/untrusted-text";
 import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
+import { TAB_PILL, useTabParam } from "@/features/entity-tabs";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { HistoryRow, Pager, PagerSkeleton } from "@/features/history-table";
 import {
@@ -46,17 +47,7 @@ import { useNow } from "@/lib/use-now";
 
 const HISTORY_PAGE = 20;
 
-const TAB_PARAM = "tab";
-const DEFAULT_TAB = "details";
-const SHAREABLE_TABS = [DEFAULT_TAB, "history", "offers"];
-
-function requestedTab(params: URLSearchParams): string {
-  const tab = params.get(TAB_PARAM) ?? DEFAULT_TAB;
-  return SHAREABLE_TABS.includes(tab) ? tab : DEFAULT_TAB;
-}
-
-const TAB_PILL =
-  "flex-none rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none";
+const TABS = ["details", "history", "offers"];
 
 // label and hint of every row the placeholder also renders, so the two
 // cannot describe a row differently or leave the hint icon out of one
@@ -517,7 +508,7 @@ export function AccountPage() {
     description:
       "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
   });
-  const [params, setParams] = useSearchParams();
+  const [wanted, openTab] = useTabParam(TABS);
   const target = classifySearch(address);
   const valid = target.type === "account";
 
@@ -536,25 +527,12 @@ export function AccountPage() {
     return <InvalidEntity expected="account address" value={address} />;
   }
 
-  const wanted = requestedTab(params);
-
   let body: ReactNode;
   if (account.isPending) {
     body = <AccountSkeleton tab={wanted} />;
   } else if (account.isSuccess) {
     body = (
-      <Tabs
-        value={wanted}
-        onValueChange={(tab) => {
-          const next = new URLSearchParams(params);
-          if (tab === DEFAULT_TAB) {
-            next.delete(TAB_PARAM); // the overview is the bare url
-          } else {
-            next.set(TAB_PARAM, tab);
-          }
-          setParams(next, { replace: true });
-        }}
-      >
+      <Tabs value={wanted} onValueChange={openTab}>
         <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
           <TabsTrigger value="details" className={TAB_PILL}>
             Details

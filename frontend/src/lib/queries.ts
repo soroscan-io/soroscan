@@ -4,7 +4,6 @@ import {
   fetchAccountOffers,
   fetchAccountOperations,
   fetchTransactionMeta,
-  fetchLatestLedgers,
   fetchLatestOperations,
   fetchLatestTransactions,
   fetchLedger,
@@ -201,9 +200,6 @@ export interface SorobanDetails {
   trace: TxTrace | null;
 }
 
-// return value and call trace both live in the transaction meta, which
-// Horizon no longer serves; one RPC fetch covers both, and for meta
-// outside the retention window the trace falls back to the envelope
 export interface TxSources {
   /** lets a trace fall back to the signed authorization entries */
   envelopeXdr?: string;
@@ -296,16 +292,6 @@ export function txEffectsQuery(network: NetworkId, hash: string) {
     queryFn: ({ signal }) =>
       fetchTransactionEffects(network, hash, MAX_TX_EFFECTS, signal),
     staleTime: Infinity,
-  });
-}
-
-export function latestLedgersQuery(network: NetworkId, limit: number) {
-  return queryOptions({
-    queryKey: [network, "horizon", "ledgers", "latest", limit],
-    queryFn: ({ signal }) => fetchLatestLedgers(network, limit, signal),
-    refetchInterval: (query) =>
-      query.state.status === "error" ? ERROR_BACKOFF_MS : LEDGER_CLOSE_MS,
-    staleTime: LEDGER_CLOSE_MS - 1000,
   });
 }
 
@@ -423,11 +409,6 @@ export interface ContractInvocations {
   nextCursor?: string;
 }
 
-/**
- * Transactions that invoked this contract directly, newest first, across
- * the contract's entire history. A cross-contract call does not appear
- * here: the contract the transaction invoked directly is the one indexed.
- */
 const LEDGER_OPS_PAGE = 200;
 // the whole ledger loads up front so its summary covers every transaction;
 // the cap only guards against a pathological set, far above normal ledgers
@@ -436,7 +417,6 @@ const LEDGER_OPS_MAX_PAGES = 8;
 export interface LedgerActivity {
   /** one row per transaction, in the order the ledger applied them */
   entries: HistoryEntry[];
-  opCount: number;
   /** true when the ledger held more operations than the load cap */
   truncated: boolean;
 }
@@ -465,7 +445,6 @@ export function ledgerOperationsQuery(network: NetworkId, sequence: string) {
       }
       return {
         entries: groupByTransaction(records),
-        opCount: records.length,
         truncated,
       };
     },
@@ -482,6 +461,11 @@ export function ledgerSorobanQuery(network: NetworkId, sequence: number) {
   });
 }
 
+/**
+ * Transactions that invoked this contract directly, newest first, across
+ * the contract's entire history. A cross-contract call does not appear
+ * here: the contract the transaction invoked directly is the one indexed.
+ */
 export function contractInvocationsQuery(
   network: NetworkId,
   contractId: string,

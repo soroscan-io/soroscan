@@ -32,7 +32,6 @@ export interface AiAnalysis {
   caveats: string[];
   assets: AiAsset[];
   view?: AiView;
-  cached: boolean;
 }
 
 // the kind opens the path of a link, so an unknown one could lead off the site
@@ -113,6 +112,5 @@ export async function askAi(
         )
       : [],
     view: parseView(body.view),
-    cached: body.cached === true,
   };
 }

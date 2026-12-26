@@ -1,20 +1,12 @@
-import { cn } from "@/lib/utils";
-
 /**
  * transitions.dev number pop-in: keyed remount replays the per-digit
  * entrance whenever the value changes; the last two characters ride in
  * on the documented stagger.
  */
-export function PopNumber({
-  value,
-  className,
-}: {
-  value: string;
-  className?: string;
-}) {
+export function PopNumber({ value }: { value: string }) {
   const chars = value.split("");
   return (
-    <span key={value} className={cn("t-digit-group is-animating", className)}>
+    <span key={value} className="t-digit-group is-animating">
       {chars.map((char, index) => (
         <span
           key={`${index}-${char}`}

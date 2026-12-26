@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { ListFilter } from "lucide-react";
 import type { DateRange } from "react-day-picker";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useParams } from "react-router";
 import {
   keepPreviousData,
   useQuery,
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
+import { TAB_PILL, useTabParam } from "@/features/entity-tabs";
 import { HistoryRow, Pager, PagerSkeleton } from "@/features/history-table";
 import {
   HISTORY_COLUMNS,
@@ -47,17 +48,7 @@ import type {
 import type { ScDisplay } from "@/lib/scval";
 import { useCursorPages } from "@/lib/use-cursor-pages";
 
-const TAB_PARAM = "tab";
-const DEFAULT_TAB = "details";
-const SHAREABLE_TABS = [DEFAULT_TAB, "interface", "storage", "invocations"];
-
-function requestedTab(params: URLSearchParams): string {
-  const tab = params.get(TAB_PARAM) ?? DEFAULT_TAB;
-  return SHAREABLE_TABS.includes(tab) ? tab : DEFAULT_TAB;
-}
-
-const TAB_PILL =
-  "flex-none rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none";
+const TABS = ["details", "interface", "storage", "invocations"];
 
 function ledgerLink(sequence: number) {
   return (
@@ -375,13 +366,6 @@ function Storage({
   );
 }
 
-/**
- * Transactions this contract's own events showed up in, read the same row
- * shape the account page's history uses. Not every call: a call that
- * raises no event of its own leaves nothing here, and nothing older than
- * the RPC provider's own retention window is reachable at all, so both
- * limits are said plainly rather than reading as a complete history.
- */
 const FILTER_FIELD =
   "h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground";
 
@@ -709,7 +693,7 @@ export function ContractPage() {
     description:
       "A Soroban smart contract on Soroscan: invocations, storage, and events, decoded.",
   });
-  const [params, setParams] = useSearchParams();
+  const [wanted, openTab] = useTabParam(TABS);
   const target = classifySearch(contractId);
   const valid = target.type === "contract";
 
@@ -730,25 +714,12 @@ export function ContractPage() {
     return <InvalidEntity expected="contract address" value={contractId} />;
   }
 
-  const wanted = requestedTab(params);
-
   let body: ReactNode;
   if (instance.isPending) {
     body = <ContractSkeleton tab={wanted} />;
   } else if (instance.isSuccess) {
     body = (
-      <Tabs
-        value={wanted}
-        onValueChange={(tab) => {
-          const next = new URLSearchParams(params);
-          if (tab === DEFAULT_TAB) {
-            next.delete(TAB_PARAM);
-          } else {
-            next.set(TAB_PARAM, tab);
-          }
-          setParams(next, { replace: true });
-        }}
-      >
+      <Tabs value={wanted} onValueChange={openTab}>
         <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
           <TabsTrigger value="details" className={TAB_PILL}>
             Details
