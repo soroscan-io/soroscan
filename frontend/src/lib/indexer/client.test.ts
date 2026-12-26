@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   fetchAssetMeta,
   fetchContractTransactions,
+  fetchIndexStatus,
   indexerAvailable,
   INDEXER_PAGE,
 } from "./client";
@@ -112,6 +113,24 @@ test("refuses to call a network with no indexer", async () => {
   await expect(
     fetchContractTransactions("testnet", CONTRACT),
   ).rejects.toThrowError(/no indexer/);
+});
+
+test("says how far the index has read", async () => {
+  const fetchMock = stubIndexer(200, {
+    last_ledger: 66193855,
+    last_closed_at: "2026-12-26T04:52:07Z",
+    behind_seconds: 12,
+  });
+
+  expect(await fetchIndexStatus("mainnet")).toEqual({
+    ledger: 66193855,
+    closedAt: "2026-12-26T04:52:07Z",
+    behindSeconds: 12,
+  });
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/status$/);
+
+  stubIndexer(200, { last_ledger: 66193855 });
+  await expect(fetchIndexStatus("mainnet")).rejects.toThrowError(/malformed/);
 });
 
 const ISSUER = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";

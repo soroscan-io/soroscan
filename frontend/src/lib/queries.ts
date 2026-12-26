@@ -28,7 +28,9 @@ import {
 import { groupByTransaction, type HistoryEntry } from "@/lib/history";
 import {
   fetchContractTransactions,
+  fetchIndexStatus,
   fetchLedgerSoroban,
+  type IndexStatus,
   type TransactionsQuery,
 } from "@/lib/indexer/client";
 import {
@@ -65,6 +67,7 @@ export const queryClient = new QueryClient({
 });
 
 const LEDGER_CLOSE_MS = 5000;
+const INDEX_WAIT_TRIES = 12;
 const ERROR_BACKOFF_MS = 30_000;
 
 const EXPECTED_DETECT_MS = 7500; // one cadence (~5.5s) + RPC ingest lag (~2s)
@@ -491,6 +494,8 @@ export interface ContractInvocations {
   /** how many transactions the indexer page held before Horizon lookups */
   txCount: number;
   nextCursor?: string;
+  /** how far the index had read when it gave this page */
+  indexStatus?: IndexStatus;
 }
 
 const LEDGER_OPS_PAGE = 200;
@@ -540,8 +545,13 @@ export function ledgerSorobanQuery(network: NetworkId, sequence: number) {
   return queryOptions({
     queryKey: [network, "indexer", "ledger", sequence, "soroban"],
     queryFn: ({ signal }) => fetchLedgerSoroban(network, sequence, signal),
-    // the answer is final once indexed; until then the worker may catch up
+    // the answer is final once indexed; until then the worker may catch up,
+    // which takes seconds for a new ledger, so asking again soon is enough
     staleTime: LEDGER_CLOSE_MS,
+    refetchInterval: ({ state }) =>
+      state.data?.indexed === false && state.dataUpdateCount < INDEX_WAIT_TRIES
+        ? LEDGER_CLOSE_MS
+        : false,
   });
 }
 
@@ -568,12 +578,11 @@ export function contractInvocationsQuery(
       query.cursor,
     ],
     queryFn: async ({ signal }): Promise<ContractInvocations> => {
-      const page = await fetchContractTransactions(
-        network,
-        contractId,
-        query,
-        signal,
-      );
+      const [page, indexStatus] = await Promise.all([
+        fetchContractTransactions(network, contractId, query, signal),
+        // the page is worth showing even when nothing says how fresh it is
+        fetchIndexStatus(network, signal).catch(() => undefined),
+      ]);
       const operations = await Promise.all(
         page.transactions.map(async (transaction) => {
           try {
@@ -607,6 +616,7 @@ export function contractInvocationsQuery(
         entries,
         txCount: page.transactions.length,
         nextCursor: page.nextCursor,
+        indexStatus,
       };
     },
     // pages behind a cursor are settled history; only the newest page moves

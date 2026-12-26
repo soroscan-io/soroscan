@@ -555,3 +555,48 @@ test("a failed call is explained by the error its contract declares", async ({
   await expect(reason).toContainText("its own error, number 2.");
   await expect(reason).not.toContainText("harvestable");
 });
+
+test("invocations says up to which ledger the list is complete", async ({
+  page,
+}) => {
+  let behindSeconds = 12;
+  await page.route(INDEXER, (route) =>
+    new URL(route.request().url()).pathname === "/status"
+      ? route.fulfill({
+          json: {
+            last_ledger: 99_500,
+            last_closed_at: new Date(
+              Date.now() - behindSeconds * 1000,
+            ).toISOString(),
+            behind_seconds: behindSeconds,
+          },
+        })
+      : indexerHandler(route),
+  );
+  await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
+
+  const intro = page.getByText("Every transaction that invoked this contract");
+  await expect(intro).toContainText(/up to ledger 99,500, 1\ds ago/);
+  await expect(intro.getByRole("link", { name: "99,500" })).toHaveAttribute(
+    "href",
+    "/ledger/99500",
+  );
+  const late = page.getByText("the newest calls are missing");
+  await expect(late).toBeHidden();
+
+  behindSeconds = 3 * 60 * 60;
+  await page.reload();
+  await expect(intro).toContainText("up to ledger 99,500, 3h ago");
+  await expect(late).toBeVisible();
+});
+
+test("invocations stays readable when nothing says how fresh it is", async ({
+  page,
+}) => {
+  await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
+
+  await expect(page.getByText("harvest(")).toBeVisible();
+  await expect(
+    page.getByText("across its entire history. Cross-contract"),
+  ).toBeVisible();
+});

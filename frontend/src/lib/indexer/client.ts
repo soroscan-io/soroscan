@@ -121,6 +121,49 @@ export async function fetchContractTransactions(
   };
 }
 
+/** How far the index had read when it answered. */
+export interface IndexStatus {
+  ledger: number;
+  closedAt: string;
+  behindSeconds: number;
+}
+
+export async function fetchIndexStatus(
+  network: NetworkId,
+  signal?: AbortSignal,
+): Promise<IndexStatus> {
+  const urls = NETWORKS[network].indexerUrls;
+  if (urls.length === 0) {
+    throw new UpstreamError(`no indexer for ${network}`);
+  }
+  const { ok, status, body } = await fetchJsonWithFailover<{
+    last_ledger?: number;
+    last_closed_at?: string;
+    behind_seconds?: number;
+    error?: string;
+  }>(urls, "/status", undefined, signal);
+  if (!ok) {
+    throw new UpstreamError(
+      typeof body?.error === "string"
+        ? body.error
+        : `indexer responded ${status}`,
+      status,
+    );
+  }
+  if (
+    typeof body?.last_ledger !== "number" ||
+    typeof body.last_closed_at !== "string" ||
+    typeof body.behind_seconds !== "number"
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  return {
+    ledger: body.last_ledger,
+    closedAt: body.last_closed_at,
+    behindSeconds: body.behind_seconds,
+  };
+}
+
 export interface LedgerSorobanStats {
   invocations: number;
   contracts: number;
