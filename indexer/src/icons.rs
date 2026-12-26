@@ -184,7 +184,7 @@ impl<W: Web> Icons<W> {
     Ok(self.resolved(code, issuer).await?.image)
   }
 
-  /// None when the issuer names no usable home domain.
+  /// None unless the home domain of the issuer lists the asset.
   pub async fn meta(&self, code: &str, issuer: &str) -> Result<Option<Meta>> {
     let entry = self.resolved(code, issuer).await?;
     if entry.domain.is_empty() {
@@ -248,7 +248,10 @@ impl<W: Web> Icons<W> {
     };
     let known = DOMAIN_OVERRIDES.iter().find(|(asset, _)| *asset == key);
     let domain = match known {
-      Some((_, domain)) => (*domain).to_owned(),
+      Some((_, domain)) => {
+        entry.domain = (*domain).to_owned(); // checked by hand, toml or not
+        (*domain).to_owned()
+      }
       None => match self.home_domain(issuer).await? {
         Step::Known(domain) => domain,
         Step::Nothing => return Ok(entry),
@@ -257,12 +260,15 @@ impl<W: Web> Icons<W> {
     if !is_domain(&domain) {
       return Ok(entry);
     }
-    entry.domain = domain;
-    let url = format!("https://{}/.well-known/stellar.toml", entry.domain);
+    let url = format!("https://{domain}/.well-known/stellar.toml");
     let Step::Known(text) = self.fetch(&url, MAX_TOML_BYTES, |_| true).await? else {
-      return Ok(entry); // a dead or useless toml still leaves the domain known
+      return Ok(entry);
     };
-    let currency = currency_of(&String::from_utf8_lossy(&text.0), code, issuer);
+    // an issuer can name any domain, so only a domain that names it back counts
+    let Some(currency) = currency_of(&String::from_utf8_lossy(&text.0), code, issuer) else {
+      return Ok(entry);
+    };
+    entry.domain = domain;
     entry.name = clean(&currency.name, MAX_NAME_CHARS);
     entry.description = clean(&currency.description, MAX_DESCRIPTION_CHARS);
     if !currency.image.starts_with("https://") {
@@ -452,7 +458,7 @@ struct Currency {
 // a tolerant line parser: real files disagree on spacing and quoting, and one
 // malformed section must not cost the entries after it. The first matching
 // section with an image wins, otherwise the first matching section
-fn currency_of(text: &str, code: &str, issuer: &str) -> Currency {
+fn currency_of(text: &str, code: &str, issuer: &str) -> Option<Currency> {
   let mut best: Option<Currency> = None;
   let mut current: Option<Section> = None;
   for line in text.lines().map(str::trim).chain(["["]) {
@@ -462,7 +468,7 @@ fn currency_of(text: &str, code: &str, issuer: &str) -> Currency {
         && section.issuer == issuer
       {
         if !section.currency.image.is_empty() {
-          return section.currency;
+          return Some(section.currency);
         }
         best.get_or_insert(section.currency);
       }
@@ -483,7 +489,7 @@ fn currency_of(text: &str, code: &str, issuer: &str) -> Currency {
       }
     }
   }
-  best.unwrap_or_default()
+  best
 }
 
 #[derive(Default)]
@@ -645,12 +651,12 @@ mod tests {
        [[ CURRENCIES ]]\n# note\ncode = \"USDC\"\nissuer = \"{ISSUER}\"\nname = \"No image\"\n\
        [[CURRENCIES]]\ncode=USDC\nissuer={ISSUER}\nname=\"USD Coin\"\ndesc=\"a = b\"\nimage=\"https://x.io/a.png\""
     );
-    let found = currency_of(&text, "USDC", ISSUER);
+    let found = currency_of(&text, "USDC", ISSUER).unwrap();
     assert_eq!(found.name, "USD Coin");
     assert_eq!(found.description, "a = b");
     assert_eq!(found.image, "https://x.io/a.png");
-    assert_eq!(currency_of(&text, "EURC", ISSUER).name, "other");
-    assert_eq!(currency_of(&text, "NONE", ISSUER), Currency::default());
+    assert_eq!(currency_of(&text, "EURC", ISSUER).unwrap().name, "other");
+    assert_eq!(currency_of(&text, "NONE", ISSUER), None);
   }
 
   #[test]
@@ -718,7 +724,7 @@ mod tests {
   #[tokio::test]
   async fn a_missing_icon_is_remembered_and_still_names_the_domain() {
     let icons = icons(FakeWeb {
-      toml: "",
+      toml: "[[CURRENCIES]]\ncode = \"AQUA\"\nissuer = \"GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA\"",
       ..FakeWeb::default()
     });
     for _ in 0..2 {
@@ -728,6 +734,23 @@ mod tests {
     let meta = icons.meta("AQUA", fake::ISSUER).await.unwrap().unwrap();
     assert_eq!((meta.domain.as_str(), meta.icon), ("aqua.network", false));
     assert_eq!(icons.web.toml_hits.load(Ordering::Relaxed), 1);
+  }
+
+  #[tokio::test]
+  async fn a_domain_that_does_not_list_the_asset_is_not_named() {
+    for toml in [
+      "",
+      "[[CURRENCIES]]\ncode = \"AQUA\"\nissuer = \"someone else\"",
+    ] {
+      let icons = icons(FakeWeb {
+        toml,
+        ..FakeWeb::default()
+      });
+      for _ in 0..2 {
+        assert!(icons.meta("AQUA", fake::ISSUER).await.unwrap().is_none());
+      }
+      assert_eq!(icons.web.toml_hits.load(Ordering::Relaxed), 1);
+    }
   }
 
   #[tokio::test]
