@@ -55,6 +55,7 @@ import {
   type OperationRecord,
   type TxDetailRecord,
 } from "@/lib/horizon/client";
+import { followPath } from "@/lib/flow/link";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import {
   MAX_TX_EFFECTS,
@@ -539,11 +540,14 @@ function Overview({
   primaryOp,
   now,
   call,
+  moneyFlow,
 }: {
   tx: TxDetailRecord;
   primaryOp?: PrimaryOp;
   now: number;
   call?: ReactNode;
+  /** where the money of a successful payment can be followed */
+  moneyFlow?: string;
 }) {
   const feeBumped =
     tx.fee_account !== undefined &&
@@ -625,8 +629,19 @@ function Overview({
           label="Value"
           hint="The amount moved by this transaction's single operation."
         >
-          <span className="font-mono">
-            {formatDecimalDisplay(primaryOp.amount)} {primaryOp.assetCode ?? ""}
+          <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="font-mono">
+              {formatDecimalDisplay(primaryOp.amount)}{" "}
+              {primaryOp.assetCode ?? ""}
+            </span>
+            {moneyFlow === undefined ? null : (
+              <Link
+                to={appPath(moneyFlow)}
+                className="text-link transition-colors hover:text-link-hover"
+              >
+                Follow this money
+              </Link>
+            )}
           </span>
         </Row>
       ) : null}
@@ -1145,6 +1160,11 @@ export function TxPage() {
             tx={tx.data}
             primaryOp={primaryOp}
             now={now}
+            moneyFlow={
+              tx.data.successful && firstRecord !== undefined
+                ? followPath(firstRecord)
+                : undefined
+            }
             call={
               invokes ? (
                 <FunctionCall record={firstRecord} soroban={soroban} />

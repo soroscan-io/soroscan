@@ -6,6 +6,7 @@ import { appPath } from "@/lib/network";
 
 const VIEW_LABELS: Record<string, string> = {
   history: "View all transactions",
+  flow: "View the money flow",
   offers: "View open offers",
   operations: "View all operations",
   invocations: "View all invocations",

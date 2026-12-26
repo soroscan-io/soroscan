@@ -83,6 +83,7 @@ export interface TxRecord {
   operation_count: number;
   created_at: string;
   fee_charged: string;
+  result_xdr?: string;
 }
 
 function isLedger(body: unknown): body is LedgerRecord {
@@ -416,6 +417,27 @@ export async function fetchAccount(
   return account;
 }
 
+/**
+ * One page of what an account did. An account whose activity is all older
+ * than Horizon's history gets the same 404 as an address nobody ever used,
+ * so that answer reads as an empty page.
+ */
+async function accountHistoryPage(
+  network: NetworkId,
+  path: string,
+  params: Record<string, string | number>,
+  signal?: AbortSignal,
+): Promise<HorizonPage<OperationRecord>> {
+  try {
+    return await horizonGet(network, path, params, signal);
+  } catch (error) {
+    if (error instanceof NotFoundError) {
+      return { _embedded: { records: [] } };
+    }
+    throw error;
+  }
+}
+
 // history is walked newest first, a page at a time; the cursor is the
 // paging token of the last record the caller already holds
 export function fetchAccountOperations(
@@ -425,7 +447,7 @@ export function fetchAccountOperations(
   cursor?: string,
   signal?: AbortSignal,
 ) {
-  return horizonGet<HorizonPage<OperationRecord>>(
+  return accountHistoryPage(
     network,
     `/accounts/${address}/operations`,
     {
@@ -436,6 +458,37 @@ export function fetchAccountOperations(
       // joining it here is what keeps the history one request
       join: "transactions",
       ...(cursor === undefined ? {} : { cursor }),
+    },
+    signal,
+  );
+}
+
+/** Horizon's page limit. */
+export const PAYMENTS_PAGE = 200;
+
+/** Newest or oldest first; the cursor is an operation id and exclusive. */
+export type PaymentOrder = "desc" | "asc";
+
+/**
+ * Every record that moved money to or from an account, successful ones only.
+ * Joining the transactions makes a page about seven times as heavy.
+ */
+export function fetchAccountPayments(
+  network: NetworkId,
+  address: string,
+  order: PaymentOrder,
+  cursor: string | undefined,
+  joinTransactions: boolean,
+  signal?: AbortSignal,
+) {
+  return accountHistoryPage(
+    network,
+    `/accounts/${address}/payments`,
+    {
+      order,
+      limit: PAYMENTS_PAGE,
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(joinTransactions ? { join: "transactions" } : {}),
     },
     signal,
   );

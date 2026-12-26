@@ -14,6 +14,8 @@ const MISSING = "GAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCF6M";
 const MUXED =
   "MADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOAAAAAAAAAAAAG4HM";
 const MALFORMED = "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE";
+// did nothing for longer than the public history goes back
+const SILENT = "GBNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFV3TR";
 
 const CONTRACT_SCVAL =
   "AAAAEgAAAAHXkotywnA8z+r365/0701QSlWouXn8m0UOoshCtNHOYQ==";
@@ -286,6 +288,12 @@ function horizonHandler(route: Route) {
   }
   if (url.includes(`/accounts/${MISSING}`)) {
     return route.fulfill({ status: 404, json: { status: 404 } });
+  }
+  if (url.includes(`/accounts/${SILENT}/`)) {
+    return route.fulfill({ status: 404, json: { status: 404 } });
+  }
+  if (url.includes(`/accounts/${SILENT}`)) {
+    return route.fulfill({ json: { ...account(), account_id: SILENT } });
   }
   if (url.includes(`/accounts/${MALFORMED}`)) {
     // a provider answering 200 with a body of the wrong shape
@@ -962,6 +970,16 @@ test("an unfunded address says so instead of failing", async ({ page }) => {
 
   await expect(
     page.getByText("does not exist on the ledger", { exact: false }),
+  ).toBeVisible();
+});
+
+test("an account that was silent for long has no history, not a broken one", async ({
+  page,
+}) => {
+  await page.goto(`/account/${SILENT}?tab=history`);
+
+  await expect(
+    page.getByText("The public history has no activity of this account."),
   ).toBeVisible();
 });
 
