@@ -83,29 +83,3 @@ export const GENERAL_SUGGESTIONS = [
   "What is Soroban?",
   "How do trustlines work on Stellar?",
 ];
-
-const ID_IN_TEXT = /[GC][A-Z2-7]{55}|[0-9a-fA-F]{64}/g;
-const LEDGER_CUE = /\bledger\s+#?(\d{1,12})\b/i;
-
-/**
- * Finds the first entity a snippet of free text refers to, used to carry the
- * conversation subject forward. A bare number is only read as a ledger when the
- * word "ledger" precedes it, matching the backend's own extraction.
- */
-export function firstRefIn(text: string): AiRef | null {
-  for (const match of text.matchAll(ID_IN_TEXT)) {
-    const target = classifySearch(match[0]);
-    if (
-      target.type === "account" ||
-      target.type === "contract" ||
-      target.type === "tx"
-    ) {
-      return { kind: target.type, id: target.value };
-    }
-  }
-  const ledger = text.match(LEDGER_CUE);
-  if (ledger) {
-    return { kind: "ledger", id: ledger[1] };
-  }
-  return null;
-}

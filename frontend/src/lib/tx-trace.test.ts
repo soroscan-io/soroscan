@@ -27,6 +27,7 @@ import {
   Preconditions,
   PublicKey,
   ScAddress,
+  ScError,
   ScVal,
   SorobanAddressCredentials,
   SorobanAddressCredentialsWithDelegates,
@@ -191,6 +192,55 @@ test("builds the executed call tree from diagnostic events", async () => {
     type: "u32",
     text: "9",
   });
+});
+
+test("a failed call is closed and marked once its caller goes on", async () => {
+  const CALLEE = new Uint8Array(32).fill(9);
+  const from = (
+    contract: Uint8Array | null,
+    topics: ScVal[],
+    data: ScVal,
+  ): DiagnosticEvent =>
+    new DiagnosticEvent({
+      inSuccessfulContractCall: false,
+      event: new ContractEvent({
+        ext: ExtensionPoint.v0(),
+        contractId: contract === null ? null : new ContractId(contract),
+        type: ContractEventType.diagnostic,
+        body: ContractEventBody.v0(new ContractEventV0({ topics, data })),
+      }),
+    });
+  const call = (caller: Uint8Array | null, callee: Uint8Array, fn: string) =>
+    from(
+      caller,
+      [sym("fn_call"), ScVal.scvBytes(callee), sym(fn)],
+      ScVal.scvVoid(),
+    );
+  const error = (contract: Uint8Array, message: string) =>
+    from(
+      contract,
+      [sym("error"), ScVal.scvError(ScError.sceContract(9))],
+      ScVal.scvVec([ScVal.scvString(ascii(message))]),
+    );
+  const trace = await decodeTrace(
+    metaOf([
+      call(null, C1_BYTES, "harvest_all"),
+      call(C1_BYTES, CALLEE, "first"),
+      error(CALLEE, "failing with contract error"),
+      error(C1_BYTES, "contract try_call failed"),
+      call(C1_BYTES, CALLEE, "second"),
+      from(CALLEE, [sym("fn_return"), sym("second")], ScVal.scvU32(1)),
+      from(C1_BYTES, [sym("fn_return"), sym("harvest_all")], ScVal.scvU32(1)),
+    ]),
+    undefined,
+  );
+  const [root] = trace!.calls;
+  expect(root.error).toBeUndefined(); // it caught the error and went on
+  expect(root.calls.map(({ fn, error }) => ({ fn, error }))).toEqual([
+    { fn: "first", error: "contract error #9" },
+    { fn: "second", error: undefined },
+  ]);
+  expect(root.result).toBeDefined();
 });
 
 test("tolerates unbalanced streams and skips non-call events", async () => {

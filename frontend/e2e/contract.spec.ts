@@ -73,6 +73,47 @@ const WASM_CONTRACT_SCVAL =
 const HARVEST_SCVAL = "AAAADwAAAAdoYXJ2ZXN0AA=="; // symbol "harvest"
 const U32_SCVAL = "AAAAAwACuHE="; // u32 178289
 
+const FAILED_CALL_HASH = "ddee".repeat(16);
+const TRAPPED_RESULT_XDR = "AAAAAAAAhTT/////AAAAAQAAAAAAAAAY/////gAAAAA=";
+
+function asciiBytes(text: string): Uint8Array {
+  return Uint8Array.from(text, (char) => char.charCodeAt(0));
+}
+
+/** The meta of a call that WASM_CONTRACT ended with one of its own errors. */
+function contractErrorMeta(code: number): string {
+  const raised = new xdr.ContractEvent({
+    ext: xdr.ExtensionPoint.v0(),
+    contractId: new xdr.ContractId(StrKey.decodeContract(WASM_CONTRACT)),
+    type: xdr.ContractEventType.diagnostic,
+    body: xdr.ContractEventBody.v0(
+      new xdr.ContractEventV0({
+        topics: [
+          xdr.ScVal.scvSymbol(asciiBytes("error")),
+          xdr.ScVal.scvError(xdr.ScError.sceContract(code)),
+        ],
+        data: xdr.ScVal.scvString(asciiBytes("failing with contract error")),
+      }),
+    ),
+  });
+  return xdr.TransactionMeta.v4(
+    new xdr.TransactionMetaV4({
+      ext: xdr.ExtensionPoint.v0(),
+      txChangesBefore: [],
+      operations: [],
+      txChangesAfter: [],
+      sorobanMeta: null,
+      events: [],
+      diagnosticEvents: [
+        new xdr.DiagnosticEvent({
+          inSuccessfulContractCall: false,
+          event: raised,
+        }),
+      ],
+    }),
+  ).toXdr("base64");
+}
+
 const ENTRY_BY_KEY: Record<
   string,
   { xdr: string; lastModifiedLedgerSeq: number; liveUntilLedgerSeq?: number }
@@ -448,6 +489,71 @@ test("invocations reaches history far older than any rpc retention window", asyn
   // this fixture transaction failed on-chain, and the row must say so
   // instead of letting it pass for a success
   await expect(row.getByText("failed")).toBeVisible();
+});
+
+test("a failed call is explained by the error its contract declares", async ({
+  page,
+}) => {
+  const transaction = {
+    hash: FAILED_CALL_HASH,
+    paging_token: "1",
+    successful: false,
+    source_account: CALLER,
+    fee_account: CALLER,
+    operation_count: 1,
+    created_at: "2026-08-24T10:00:00Z",
+    fee_charged: "189",
+    max_fee: "1000",
+    ledger: 99_000,
+    memo_type: "none",
+    envelope_xdr: "",
+    result_xdr: TRAPPED_RESULT_XDR,
+    source_account_sequence: "1",
+    signatures: [],
+  };
+  // the ledger keys a transaction was going to read are part of its envelope
+  const withCode = { ...transaction, envelope_xdr: WASM_CODE_KEY };
+  const withOlderCode = { ...transaction, envelope_xdr: WASM_INSTANCE_KEY };
+  let answer = withCode;
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().endsWith(`/transactions/${FAILED_CALL_HASH}`)
+        ? route.fulfill({ json: answer })
+        : horizonHandler(route),
+    );
+  }
+  for (const pattern of RPC_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const { id, method } = JSON.parse(route.request().postData() ?? "{}") as {
+        id?: number;
+        method?: string;
+      };
+      return method === "getTransaction"
+        ? route.fulfill({
+            json: {
+              jsonrpc: "2.0",
+              id,
+              result: { status: "FAILED", resultMetaXdr: contractErrorMeta(2) },
+            },
+          })
+        : rpcHandler(route);
+    });
+  }
+
+  await page.goto(`/tx/${FAILED_CALL_HASH}`);
+  const reason = page.getByRole("region", { name: "Why it failed" });
+  await expect(reason).toContainText("its own error: No harvestable pails.");
+  await expect(reason).toContainText(
+    "Harvesting all pails results in 0 reward",
+  );
+  await expect(reason).toContainText("Error(Contract, #2)");
+  await expect(reason.getByRole("link", { name: WASM_CONTRACT })).toBeVisible();
+
+  // an upgrade since then may have given the number another meaning
+  answer = withOlderCode;
+  await page.reload();
+  await expect(reason).toContainText("its own error, number 2.");
+  await expect(reason).not.toContainText("harvestable");
 });
 
 test("invocations says up to which ledger the list is complete", async ({

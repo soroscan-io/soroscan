@@ -34,6 +34,7 @@ import { NetChanges } from "@/components/net-changes";
 import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
 import { TAB_PILL, useTabParam } from "@/features/entity-tabs";
 import { InvalidEntity } from "@/features/invalid-entity";
+import { FailureBanner, OperationOutcome } from "@/features/tx/failure";
 import {
   assetCodeOf,
   isContractInvocation,
@@ -55,10 +56,12 @@ import {
   type OperationRecord,
   type TxDetailRecord,
 } from "@/lib/horizon/client";
+import { followPath } from "@/lib/flow/link";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import {
   MAX_TX_EFFECTS,
   txEffectsQuery,
+  txFailureQuery,
   txOperationsQuery,
   txQuery,
   txDecodedXdrQuery,
@@ -67,6 +70,7 @@ import {
 } from "@/lib/queries";
 import { decodeScSymbol, decodeScVal } from "@/lib/scval";
 import { addressHint, extractSignatureHints } from "@/lib/signatures";
+import type { TxFailure } from "@/lib/tx-failure";
 import { countTraceCalls, type TraceFees } from "@/lib/tx-trace";
 import { balanceHolderOf, operationIdOf } from "@/lib/balance-changes";
 import { classifySearch } from "@/lib/search";
@@ -539,11 +543,14 @@ function Overview({
   primaryOp,
   now,
   call,
+  moneyFlow,
 }: {
   tx: TxDetailRecord;
   primaryOp?: PrimaryOp;
   now: number;
   call?: ReactNode;
+  /** where the money of a successful payment can be followed */
+  moneyFlow?: string;
 }) {
   const feeBumped =
     tx.fee_account !== undefined &&
@@ -620,13 +627,24 @@ function Overview({
       ) : null}
       {call}
       <SectionBreak />
-      {tx.operation_count === 1 && primaryOp?.amount ? (
+      {tx.successful && tx.operation_count === 1 && primaryOp?.amount ? (
         <Row
           label="Value"
           hint="The amount moved by this transaction's single operation."
         >
-          <span className="font-mono">
-            {formatDecimalDisplay(primaryOp.amount)} {primaryOp.assetCode ?? ""}
+          <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="font-mono">
+              {formatDecimalDisplay(primaryOp.amount)}{" "}
+              {primaryOp.assetCode ?? ""}
+            </span>
+            {moneyFlow === undefined ? null : (
+              <Link
+                to={appPath(moneyFlow)}
+                className="text-link transition-colors hover:text-link-hover"
+              >
+                Follow this money
+              </Link>
+            )}
           </span>
         </Row>
       ) : null}
@@ -678,20 +696,38 @@ const OPERATION_COLUMNS: Column[] = [
 
 const OPERATIONS_MIN_WIDTH = "min-w-[56rem]";
 
+const [TYPE_COLUMN, ...OTHER_COLUMNS] = OPERATION_COLUMNS;
+const FAILED_OPERATION_COLUMNS: Column[] = [
+  TYPE_COLUMN,
+  { label: "What happened" },
+  ...OTHER_COLUMNS,
+];
+
 function OperationsTable({
   rows,
   tx,
+  failure,
 }: {
   rows: Array<{ id: string; op: PrimaryOp }>;
   tx: TxDetailRecord;
+  /** set when the transaction failed and the network's reasons are known */
+  failure?: TxFailure;
 }) {
   return (
-    <DataTable minWidth={OPERATIONS_MIN_WIDTH} columns={OPERATION_COLUMNS}>
-      {rows.map(({ id, op }) => (
+    <DataTable
+      minWidth={failure ? "min-w-[72rem]" : OPERATIONS_MIN_WIDTH}
+      columns={failure ? FAILED_OPERATION_COLUMNS : OPERATION_COLUMNS}
+    >
+      {rows.map(({ id, op }, index) => (
         <DataRow key={id}>
-          <DataCell>
+          <DataCell className="whitespace-nowrap">
             <OpTag family={op.family}>{op.label}</OpTag>
           </DataCell>
+          {failure ? (
+            <DataCell className="min-w-64">
+              <OperationOutcome index={index} failure={failure} />
+            </DataCell>
+          ) : null}
           <DataCell>
             {op.detail ? <FunctionChip name={op.detail} /> : <NoValue />}
           </DataCell>
@@ -1080,12 +1116,19 @@ export function TxPage() {
       : undefined;
   const invokes =
     firstRecord !== undefined && isContractInvocation(firstRecord);
+  const failure = useQuery({
+    ...txFailureQuery(ACTIVE_NETWORK, target.value, tx.data?.result_xdr ?? ""),
+    enabled: tx.data?.successful === false && tx.data.result_xdr !== undefined,
+  });
   const soroban = useQuery({
     ...txSorobanQuery(ACTIVE_NETWORK, target.value, {
       envelopeXdr: tx.data?.envelope_xdr,
       ledger: tx.data?.ledger,
     }),
-    enabled: invokes,
+    // a refused upload or deployment has its reason in there too, and it is
+    // no invocation
+    enabled:
+      invokes || failure.data?.operations[0]?.type === "invoke_host_function",
   });
 
   if (!valid) {
@@ -1136,15 +1179,22 @@ export function TxPage() {
         </TabsList>
         <TabsContent value="details" className="pt-5">
           {tx.data.successful ? null : (
-            <p className="mb-4 rounded-lg bg-red-500/10 px-4 py-3 text-red-700 dark:text-red-400">
-              This transaction failed: its state changes were rolled back, but
-              the fee was still charged.
-            </p>
+            <FailureBanner
+              tx={tx.data}
+              failure={failure}
+              soroban={soroban}
+              onShowOperations={() => openTab("operations")}
+            />
           )}
           <Overview
             tx={tx.data}
             primaryOp={primaryOp}
             now={now}
+            moneyFlow={
+              tx.data.successful && firstRecord !== undefined
+                ? followPath(firstRecord)
+                : undefined
+            }
             call={
               invokes ? (
                 <FunctionCall record={firstRecord} soroban={soroban} />
@@ -1175,6 +1225,7 @@ export function TxPage() {
           {operations.isSuccess ? (
             <OperationsTable
               tx={tx.data}
+              failure={failure.data ?? undefined}
               rows={operations.data._embedded.records.map((record) => ({
                 id: record.id,
                 op: presentOperation(record),

@@ -31,6 +31,8 @@ export interface TraceCall {
   fn: string;
   args: Array<ScDisplay | undefined>;
   result?: ScDisplay;
+  /** the error that ended this call, which then has no result */
+  error?: string;
   events: TraceEvent[];
   calls: TraceCall[];
   /**
@@ -174,6 +176,17 @@ interface DiagnosticWalk {
   truncated: boolean;
 }
 
+// a call that fails never returns, so its frame is only known to be over
+// once its caller is heard from again
+function unwindTo(stack: TraceCall[], contract: string | undefined): void {
+  if (contract !== undefined) {
+    const at = stack.findLastIndex((frame) => frame.contract === contract);
+    if (at !== -1) {
+      stack.length = at + 1;
+    }
+  }
+}
+
 // fn_call pushes a frame and fn_return pops it; a contract event lands
 // on the frame that was executing when it fired
 function walkDiagnostics(
@@ -192,6 +205,7 @@ function walkDiagnostics(
       continue;
     }
     const { topics, data } = raw.event.body.v0;
+    unwindTo(stack, contractIdOf(xdr, raw.event.contractId));
     if (raw.event.type.name === "contract") {
       if (raised >= MAX_ITEMS) {
         return { calls, events, metrics, truncated: true };
@@ -252,6 +266,24 @@ function walkDiagnostics(
       if (frame !== undefined) {
         const value = decodeScVal(scValB64(data));
         frame.result = value?.type === "void" ? undefined : value;
+      }
+    } else if (label === "error") {
+      const frame = stack[stack.length - 1];
+      const error =
+        topics[1] === undefined ? undefined : decodeScVal(scValB64(topics[1]));
+      // a caller also reports the failure of a call it made, which is not
+      // yet a failure of its own
+      const detail = decodeScVal(scValB64(data));
+      const reported = detail?.kind === "vec" ? detail.items[0] : detail;
+      if (
+        frame !== undefined &&
+        error?.kind === "text" &&
+        !(
+          reported?.kind === "text" &&
+          /^contract \S*call failed/.test(reported.text)
+        )
+      ) {
+        frame.error = error.text;
       }
     }
   }

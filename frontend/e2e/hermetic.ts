@@ -15,6 +15,9 @@ export const LEDGER_ARCHIVE =
 // soroscan's own contract-invocations index
 export const INDEXER = "https://api.soroscan.io/**";
 
+// names of well-known accounts, read by the money flow
+export const DIRECTORY = "https://api.stellar.expert/**";
+
 export const HORIZON_PROVIDERS = [
   "https://horizon.stellar.org/**",
   "https://horizon.stellar.lobstr.co/**",
@@ -30,6 +33,7 @@ export async function blockLiveHosts(page: Page) {
     ...RPC_PROVIDERS,
     LEDGER_ARCHIVE,
     INDEXER,
+    DIRECTORY,
   ]) {
     await page.route(pattern, (route) => route.abort());
   }

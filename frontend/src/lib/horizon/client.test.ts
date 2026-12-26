@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   fetchAccount,
   fetchAccountOperations,
+  fetchAccountPayments,
   fetchTransactionMeta,
   fetchLatestLedgers,
   fetchLedger,
@@ -211,6 +212,19 @@ test("the first page of history asks for no cursor at all", async () => {
   await fetchAccountOperations("testnet", "GADQ", 20);
 
   expect(fetchMock.mock.calls[0][0]).not.toContain("cursor");
+});
+
+test("an account without recent activity has an empty history", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => response(404, '{"title":"Resource Missing"}')),
+  );
+
+  const empty = { _embedded: { records: [] } };
+  expect(await fetchAccountOperations("testnet", "GADQ", 20)).toEqual(empty);
+  expect(
+    await fetchAccountPayments("testnet", "GADQ", "desc", undefined, false),
+  ).toEqual(empty);
 });
 
 test("the meta comes from whichever provider still keeps one", async () => {

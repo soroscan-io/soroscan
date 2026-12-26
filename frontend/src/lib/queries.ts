@@ -45,6 +45,13 @@ import {
 } from "@/lib/contract";
 import { decodeReturnValue } from "@/lib/tx-meta";
 import { fetchArchivedMeta } from "@/lib/ledger-lake";
+import { builtInError } from "@/lib/failure-text";
+import { hexOf } from "@/lib/hex";
+import {
+  decodeHostError,
+  decodeTxFailure,
+  type HostError,
+} from "@/lib/tx-failure";
 import { decodeTrace, type TxTrace } from "@/lib/tx-trace";
 import { decodeXdrJson } from "@/lib/xdr-decode";
 import type { ScDisplay } from "@/lib/scval";
@@ -198,9 +205,24 @@ export function txOperationsQuery(network: NetworkId, hash: string) {
   });
 }
 
+/** Which operations of a failed transaction were refused, and why. */
+export function txFailureQuery(
+  network: NetworkId,
+  hash: string,
+  resultXdr: string,
+) {
+  return queryOptions({
+    queryKey: [network, "xdr", "failure", hash],
+    queryFn: async () => (await decodeTxFailure(resultXdr)) ?? null,
+    staleTime: Infinity,
+  });
+}
+
 export interface SorobanDetails {
   returnValue: ScDisplay | null;
   trace: TxTrace | null;
+  /** the last error raised; in a failed transaction, the one that ended it */
+  lastError: HostError | null;
 }
 
 export interface TxSources {
@@ -247,7 +269,13 @@ export function txSorobanQuery(
           ? await decodeReturnValue(metaXdr)
           : undefined;
       const trace = await decodeTrace(metaXdr, envelopeXdr);
-      return { returnValue: returnValue ?? null, trace: trace ?? null };
+      const lastError =
+        metaXdr === undefined ? undefined : await decodeHostError(metaXdr);
+      return {
+        returnValue: returnValue ?? null,
+        trace: trace ?? null,
+        lastError: lastError ?? null,
+      };
     },
     staleTime: Infinity, // a confirmed transaction's meta is immutable
   });
@@ -399,6 +427,62 @@ export function contractCodeQuery(network: NetworkId, wasmHash: string) {
           ? undefined
           : await contractInterface(code.wasmBytes);
       return { code, interface: contractInterfaceInfo };
+    },
+    staleTime: Infinity,
+  });
+}
+
+export interface NamedContractError {
+  name: string;
+  /** plain words for an error of the contracts built into the network */
+  reason?: string;
+  /** what the contract's author wrote about it; untrusted text */
+  doc?: string;
+}
+
+function envelopeHolds(envelopeXdr: string, hash: string): boolean {
+  const bytes = Uint8Array.from(atob(envelopeXdr), (char) =>
+    char.charCodeAt(0),
+  );
+  return hexOf(bytes).includes(hash);
+}
+
+/**
+ * What a contract calls one of its own numbered errors. An upgrade can
+ * renumber them, so the name only counts when the transaction's envelope
+ * lists the code the contract runs today as something it was going to read.
+ */
+export function contractErrorQuery(
+  network: NetworkId,
+  contractId: string,
+  code: string,
+  tx: { hash: string; envelopeXdr: string },
+) {
+  return queryOptions({
+    queryKey: [network, "rpc", "contract", contractId, "error", code, tx.hash],
+    queryFn: async ({ client }): Promise<NamedContractError | null> => {
+      const { instance } = await client.fetchQuery(
+        contractInstanceQuery(network, contractId),
+      );
+      if (instance === undefined) {
+        return null;
+      }
+      if (instance.executable.kind === "stellarAsset") {
+        return builtInError(code) ?? null;
+      }
+      const { wasmHash } = instance.executable;
+      if (!envelopeHolds(tx.envelopeXdr, wasmHash)) {
+        return null;
+      }
+      const details = await client.fetchQuery(
+        contractCodeQuery(network, wasmHash),
+      );
+      const named = details.interface?.errors
+        .flatMap(({ cases }) => cases)
+        .find(({ value }) => String(value) === code);
+      return named === undefined
+        ? null
+        : { name: named.name, doc: named.doc || undefined };
     },
     staleTime: Infinity,
   });
