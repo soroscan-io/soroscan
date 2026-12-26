@@ -38,11 +38,17 @@ export function ActionSummary({
   opCount?: number;
 }) {
   const amount =
-    op.amount === undefined ? undefined : formatDecimalDisplay(op.amount);
+    op.amount === undefined
+      ? undefined
+      : (op.amountIsMinimum ? "at least " : "") +
+        formatDecimalDisplay(op.amount);
   const sourceAmount =
     op.sourceAmount === undefined
       ? undefined
-      : formatDecimalDisplay(op.sourceAmount);
+      : (op.sourceAmountIsMaximum ? "up to " : "") +
+        formatDecimalDisplay(op.sourceAmount);
+  const verb = (past: string, base: string) =>
+    op.failed ? `tried to ${base}` : past;
 
   let action: ReactNode;
   switch (op.type) {
@@ -50,7 +56,7 @@ export function ActionSummary({
       action =
         amount && op.assetCode && op.to ? (
           <>
-            <span>sent</span>{" "}
+            <span>{verb("sent", "send")}</span>{" "}
             <AssetMention
               amount={amount}
               code={op.assetCode}
@@ -60,7 +66,7 @@ export function ActionSummary({
             <Address value={op.to} />
           </>
         ) : (
-          <span>sent a payment</span>
+          <span>{verb("sent", "send")} a payment</span>
         );
       break;
     // one asset in, another out. Landing back on the sender makes it a
@@ -80,7 +86,7 @@ export function ActionSummary({
           : ` via ${op.hops} ${op.hops === 1 ? "hop" : "hops"}`;
       action = swap ? (
         <>
-          <span>swapped</span>{" "}
+          <span>{verb("swapped", "swap")}</span>{" "}
           <AssetMention
             amount={sourceAmount}
             code={op.sourceAssetCode ?? ""}
@@ -102,7 +108,7 @@ export function ActionSummary({
         </>
       ) : amount && op.assetCode && op.to ? (
         <>
-          <span>sent</span>
+          <span>{verb("sent", "send")}</span>
           <AssetMention
             amount={amount}
             code={op.assetCode}
@@ -112,7 +118,7 @@ export function ActionSummary({
           <Address value={op.to} />
         </>
       ) : (
-        <span>sent a payment</span>
+        <span>{verb("sent", "send")} a payment</span>
       );
       break;
     }
@@ -123,10 +129,10 @@ export function ActionSummary({
       const asset = op.assetCode ?? (op.toHint ? "a pool share" : undefined);
       action =
         asset === undefined ? (
-          <span>changed a trustline</span>
+          <span>{verb("changed", "change")} a trustline</span>
         ) : op.limit === "0" ? (
           <>
-            <span>removed the</span>
+            <span>{verb("removed", "remove")} the</span>
             {op.assetCode === undefined ? (
               <span>{asset}</span>
             ) : (
@@ -142,7 +148,7 @@ export function ActionSummary({
           </>
         ) : (
           <>
-            <span>trusted</span>
+            <span>{verb("trusted", "trust")}</span>
             {op.assetCode === undefined ? (
               <span>{asset}</span>
             ) : (
@@ -169,7 +175,9 @@ export function ActionSummary({
         amount && op.assetCode && op.buyingAssetCode ? (
           <>
             <span>
-              {op.type === "manage_buy_offer" ? "offered to buy" : "offered"}
+              {op.type === "manage_buy_offer"
+                ? verb("offered to buy", "buy")
+                : verb("offered", "offer")}
             </span>
             <AssetMention
               amount={amount}
@@ -186,13 +194,13 @@ export function ActionSummary({
             )}
           </>
         ) : (
-          <span>placed a DEX offer</span>
+          <span>{verb("placed", "place")} a DEX offer</span>
         );
       break;
     case "invoke_host_function":
       action = (
         <>
-          <span>called</span>
+          <span>{verb("called", "call")}</span>
           {op.detail ? (
             <FunctionChip name={op.detail} />
           ) : (
@@ -207,17 +215,21 @@ export function ActionSummary({
       action =
         op.to && op.amount ? (
           <>
-            <span>created account</span>
+            <span>{verb("created", "create")} account</span>
             <Address value={op.to} />
             <span>with</span>
             <AssetMention amount={formatDecimalDisplay(op.amount)} code="XLM" />
           </>
         ) : (
-          <span>created an account</span>
+          <span>{verb("created", "create")} an account</span>
         );
       break;
     default:
-      action = <span>{`performed ${op.label.toLowerCase()}`}</span>;
+      action = (
+        <span>
+          {verb("performed", "perform")} {op.label.toLowerCase()}
+        </span>
+      );
   }
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">

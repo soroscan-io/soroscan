@@ -17,6 +17,10 @@ const MALFORMED_HASH = "1234".repeat(16);
 const ENVELOPE_XDR =
   "AAAAAgAAAAAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIgAAAIYAAAAAAAAAIwAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAPv7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7AAAAAAAAAAAAmJaiAAAAAAAAAAA=";
 const RESULT_XDR = "AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=";
+// a payment that went through, undone because the second operation, a trade,
+// returned less than its sender would accept
+const FAILED_RESULT_XDR =
+  "AAAAAAAAAMj/////AAAAAgAAAAAAAAABAAAAAAAAAAAAAAAN////9AAAAAA=";
 const G1 = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
 const G2 = "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S";
 const CONTRACT = "CAS5PJYZQ74Z7W3YO24J6MX47WG6UFY52Z4JESCAE5I4COZFPAN664B3";
@@ -208,7 +212,9 @@ function horizonHandler(route: Route) {
     return route.fulfill({ json: operations(FAILED_HASH) });
   }
   if (url.includes(`/transactions/${FAILED_HASH}`)) {
-    return route.fulfill({ json: detail(FAILED_HASH, false) });
+    return route.fulfill({
+      json: { ...detail(FAILED_HASH, false), result_xdr: FAILED_RESULT_XDR },
+    });
   }
   if (url.includes(`/transactions/${SOROBAN_HASH}/operations`)) {
     return route.fulfill({ json: sorobanOperations() });
@@ -965,14 +971,41 @@ test("balance changes say when only a part was loaded", async ({ page }) => {
   await expect(page.getByText("cover the first 200 only")).toBeVisible();
 });
 
-test("a failed transaction says so", async ({ page }) => {
+test("a failed transaction says why, and which operation it was", async ({
+  page,
+}) => {
   await page.goto(`/tx/${FAILED_HASH}`);
 
   await expect(page.getByText("failed", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("state changes were rolled back", { exact: false }),
-  ).toBeVisible();
+  const reason = page.getByRole("region", { name: "Why it failed" });
+  await expect(reason).toContainText("less than the minimum the sender");
+  await expect(reason).toContainText("This was operation 2 of 2.");
+  await expect(reason).toContainText("PATH_PAYMENT_STRICT_SEND_UNDER_DESTMIN");
   await expect(page.getByText("Fee paid by")).toBeVisible();
+
+  await reason.getByRole("button", { name: "See all operations" }).click();
+  const rows = page.getByRole("row");
+  await expect(rows.nth(1)).toContainText("Undone with the rest");
+  await expect(rows.nth(2)).toContainText("less than the minimum the sender");
+});
+
+test("a failed transaction without a readable result still says so", async ({
+  page,
+}) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().endsWith(`/transactions/${FAILED_HASH}`)
+        ? route.fulfill({
+            json: { ...detail(FAILED_HASH, false), result_xdr: "AAAA" },
+          })
+        : horizonHandler(route),
+    );
+  }
+  await page.goto(`/tx/${FAILED_HASH}`);
+
+  await expect(
+    page.getByText("The data providers did not return the reason."),
+  ).toBeVisible();
 });
 
 test("an unknown hash explains ingestion lag instead of a bare 404", async ({

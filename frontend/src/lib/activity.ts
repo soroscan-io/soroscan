@@ -8,15 +8,21 @@ export interface PrimaryOp {
   type: string;
   label: string;
   family: OpFamily;
+  /** its transaction failed, so this is what was attempted, not what happened */
+  failed?: boolean;
   detail?: string;
   toHint?: string;
   from?: string;
   to?: string;
   amount?: string;
+  /** the amount is the least the sender would accept */
+  amountIsMinimum?: boolean;
   assetCode?: string;
   assetIssuer?: string;
   /** what went in, when an operation trades one asset for another */
   sourceAmount?: string;
+  /** the source amount is the most the sender would pay */
+  sourceAmountIsMaximum?: boolean;
   sourceAssetCode?: string;
   sourceAssetIssuer?: string;
   /** what an offer asks for, and at what rate */
@@ -135,10 +141,12 @@ function claimableCodeOf(asset: string | undefined): string | undefined {
 
 export function presentOperation(op: OperationRecord): PrimaryOp {
   const preset = OP_PRESENTATIONS[op.type];
+  const failed = op.transaction_successful === false;
   const base = {
     type: op.type,
     label: preset?.label ?? sanitizeChainText(op.type).replace(/_/g, " "),
     family: preset?.family ?? ("other" as OpFamily),
+    ...(failed ? { failed } : {}),
   };
   switch (op.type) {
     case "payment":
@@ -166,15 +174,21 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
         sourceAssetCode !== undefined &&
         (assetCode !== sourceAssetCode ||
           op.asset_issuer !== op.source_asset_issuer);
+      // Horizon reports the side the market would have decided as zero when
+      // the payment failed; the limit the sender set on it is the real figure
+      const minimum = failed ? amountOf(op.destination_min) : undefined;
+      const maximum = failed ? amountOf(op.source_max) : undefined;
       return {
         ...base,
         label: swapped ? "Swap" : base.label,
         from: op.from,
         to: op.to,
-        amount: amountOf(op.amount),
+        amount: minimum ?? amountOf(op.amount),
+        ...(minimum === undefined ? {} : { amountIsMinimum: true }),
         assetCode,
         assetIssuer: op.asset_issuer,
-        sourceAmount: amountOf(op.source_amount),
+        sourceAmount: maximum ?? amountOf(op.source_amount),
+        ...(maximum === undefined ? {} : { sourceAmountIsMaximum: true }),
         sourceAssetCode,
         sourceAssetIssuer: op.source_asset_issuer,
         hops: op.path?.length,

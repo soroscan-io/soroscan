@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { ActionSummary } from "./action-summary";
@@ -180,4 +180,47 @@ test("an operation with nothing decodable still says its kind", () => {
   expect(sentenceOf({ type: "bump_sequence" })).toContain(
     "performed bump sequence",
   );
+});
+
+test("a failed transaction only tried", () => {
+  expect(
+    sentenceOf({
+      transaction_successful: false,
+      from: G1,
+      to: G2,
+      amount: "40.0000000",
+      asset_type: "native",
+    }),
+  ).toMatch(/tried to send 40 XLM .*to/);
+});
+
+test("a failed swap shows the limits its sender set, not the zero that moved", () => {
+  const swap = {
+    transaction_successful: false,
+    from: G1,
+    to: G1,
+    source_asset_type: "native",
+    asset_type: "credit_alphanum4",
+    asset_code: "USDC",
+    asset_issuer: G2,
+  };
+  expect(
+    sentenceOf({
+      ...swap,
+      type: "path_payment_strict_send",
+      source_amount: "5.0000000",
+      amount: "0.0000000",
+      destination_min: "0.8400000",
+    }),
+  ).toMatch(/tried to swap 5 XLM .*for at least 0.84 USDC/);
+  cleanup();
+  expect(
+    sentenceOf({
+      ...swap,
+      type: "path_payment_strict_receive",
+      source_amount: "0.0000000",
+      source_max: "6.0000000",
+      amount: "0.8400000",
+    }),
+  ).toMatch(/tried to swap up to 6 XLM .*for 0.84 USDC/);
 });

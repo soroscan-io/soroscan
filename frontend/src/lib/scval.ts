@@ -35,6 +35,19 @@ const ERROR_TYPES = [
   "auth",
 ];
 
+const ERROR_CODES = [
+  "arith domain",
+  "index bounds",
+  "invalid input",
+  "missing value",
+  "existing value",
+  "exceeded limit",
+  "invalid action",
+  "internal error",
+  "unexpected type",
+  "unexpected size",
+];
+
 function bytesOf(base64: string): Uint8Array | undefined {
   try {
     return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -137,7 +150,9 @@ function readError(reader: Reader): ScDisplay {
   if (errorType === 0) {
     return text("err", `contract error #${code}`);
   }
-  return text("err", `${ERROR_TYPES[errorType] ?? "unknown"} error`);
+  const type = `${ERROR_TYPES[errorType] ?? "unknown"} error`;
+  const reason = ERROR_CODES[code];
+  return text("err", reason === undefined ? type : `${type}: ${reason}`);
 }
 
 function addressOf(strkey: string): ScDisplay {
