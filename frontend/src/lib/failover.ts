@@ -43,6 +43,7 @@ function isRetriableStatus(status: number) {
  * network errors, per-attempt timeouts, unparseable bodies, 401/403/429,
  * and 5xx. Other statuses (incl. 404) are real answers and are returned
  * with their body. Later calls start from the last URL that worked.
+ * `refuse` names the error of a 200 body that is no answer, which rotates too.
  * Retrying POSTs is safe while every method is read-only; guard
  * sendTransaction before it ever goes through this path.
  */
@@ -51,6 +52,7 @@ export async function fetchJsonWithFailover<T>(
   path: string,
   init?: RequestInit,
   signal?: AbortSignal,
+  refuse?: (body: T) => Error | undefined,
 ): Promise<JsonFetchResult<T>> {
   const key = baseUrls.join();
   const start = lastHealthy.get(key) ?? 0;
@@ -72,12 +74,18 @@ export async function fetchJsonWithFailover<T>(
         await response.body?.cancel();
         continue;
       }
+      const latency = Date.now() - requestStarted;
+      const body = (await response.json()) as T;
+      const refusal = response.ok ? refuse?.(body) : undefined;
+      if (refusal !== undefined) {
+        lastError = refusal;
+        continue;
+      }
       // only providers whose answer we accept get to steer the clock
       const serverDate = response.headers.get("date");
       if (serverDate) {
-        recordClockSample(serverDate, Date.now() - requestStarted);
+        recordClockSample(serverDate, latency);
       }
-      const body = (await response.json()) as T;
       lastHealthy.set(key, index);
       return { status: response.status, ok: response.ok, body };
     } catch (error) {

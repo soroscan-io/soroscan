@@ -80,6 +80,24 @@ test("a conversion that lands on somebody else names them", () => {
   ).toContain("swapped 5 XLM stellar.org for 1 USDC to");
 });
 
+test("two assets that share a code but not an issuer are swapped", () => {
+  expect(
+    sentenceOf({
+      type: "path_payment_strict_send",
+      from: G1,
+      to: G1,
+      source_amount: "5.0000000",
+      source_asset_type: "credit_alphanum4",
+      source_asset_code: "USDC",
+      source_asset_issuer: G1,
+      amount: "4.0000000",
+      asset_type: "credit_alphanum4",
+      asset_code: "USDC",
+      asset_issuer: G2,
+    }),
+  ).toMatch(/swapped 5 USDC G\S+ for 4 USDC G/);
+});
+
 test("a path payment in one asset is still a payment", () => {
   // same asset on both sides converts nothing, whatever route it took
   expect(

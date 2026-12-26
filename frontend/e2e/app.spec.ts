@@ -83,3 +83,16 @@ for (const width of [320, 360, 390]) {
     expect(overflow).toBe(0);
   });
 }
+
+for (const network of ["testnet", "futurenet"]) {
+  test(`a ${network} page names its own site as canonical`, async ({
+    page,
+  }) => {
+    await page.goto(`/ledger/5?network=${network}`);
+
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      `https://${network}.soroscan.io/ledger/5`,
+    );
+  });
+}

@@ -123,3 +123,34 @@ test("rejects a malformed getHealth body instead of returning it", async () => {
   expect(failure).toBeInstanceOf(UpstreamError);
   expect(String(failure)).toMatch(/malformed/);
 });
+
+test.each([
+  { error: { code: -32603, message: "internal error" } },
+  { error: "rate limited" },
+  {},
+])("a 200 without an answer moves on to the next provider: %j", async (bad) => {
+  const fetchMock = vi
+    .fn()
+    .mockImplementationOnce(async () => Response.json(bad))
+    .mockImplementation(async () => Response.json({ result: "answer" }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await expect(rpcCall("mainnet", "getSomething")).resolves.toBe("answer");
+  await expect(rpcCall("mainnet", "getSomething")).resolves.toBe("answer");
+
+  const urls = fetchMock.mock.calls.map(([url]) => String(url));
+  expect(urls[1]).not.toBe(urls[0]);
+  expect(urls[2]).toBe(urls[1]);
+});
+
+test("a call every provider would refuse is sent once", async () => {
+  const fetchMock = stubRpc((id) => ({
+    id,
+    error: { code: -32602, message: "invalid params" },
+  }));
+
+  await expect(rpcCall("mainnet", "getSomething")).rejects.toThrowError(
+    /invalid params/,
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
