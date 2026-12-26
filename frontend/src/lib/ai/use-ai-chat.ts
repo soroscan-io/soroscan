@@ -1,18 +1,17 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   AiError,
   askAi,
   type AiAnalysis,
   type AiHistoryTurn,
-  type AiRef,
+  type AiPage,
 } from "@/lib/ai/client";
-import { firstRefIn } from "@/lib/ai/entity";
 import type { NetworkId } from "@/lib/network";
 
 export interface AiTurn {
   id: number;
   question: string;
-  context: AiRef | null;
+  page: AiPage | null;
   network: NetworkId;
   status: "pending" | "done" | "error";
   analysis?: AiAnalysis;
@@ -22,9 +21,9 @@ export interface AiTurn {
 export interface AiChat {
   turns: AiTurn[];
   pending: boolean;
-  activeEntity: AiRef | null;
-  ask: (question: string, context: AiRef | null, network: NetworkId) => void;
+  ask: (question: string, page: AiPage | null, network: NetworkId) => void;
   retry: (turnId: number) => void;
+  clear: () => void;
 }
 
 const HISTORY_LIMIT = 5;
@@ -42,6 +41,8 @@ function historyFrom(turns: AiTurn[], beforeId?: number): AiHistoryTurn[] {
     .map((turn) => ({
       question: turn.question,
       answer: turn.analysis!.summary.slice(0, ANSWER_LIMIT),
+      about: turn.analysis!.about,
+      page: turn.page?.entity ?? undefined,
     }));
 }
 
@@ -59,12 +60,12 @@ export function useAiChat(): AiChat {
     async (
       turnId: number,
       question: string,
-      context: AiRef | null,
+      page: AiPage | null,
       network: NetworkId,
       history: AiHistoryTurn[],
     ) => {
       try {
-        const analysis = await askAi(question, network, context, history);
+        const analysis = await askAi(question, network, page, history);
         setTurns((current) =>
           current.map((turn) =>
             turn.id === turnId ? { ...turn, status: "done", analysis } : turn,
@@ -84,14 +85,14 @@ export function useAiChat(): AiChat {
   );
 
   const ask = useCallback(
-    (question: string, context: AiRef | null, network: NetworkId) => {
+    (question: string, page: AiPage | null, network: NetworkId) => {
       const history = historyFrom(turns);
       const id = nextId.current++;
       setTurns((current) => [
         ...current,
-        { id, question, context, network, status: "pending" },
+        { id, question, page, network, status: "pending" },
       ]);
-      void run(id, question, context, network, history);
+      void run(id, question, page, network, history);
     },
     [turns, run],
   );
@@ -110,24 +111,14 @@ export function useAiChat(): AiChat {
             : item,
         ),
       );
-      void run(turn.id, turn.question, turn.context, turn.network, history);
+      void run(turn.id, turn.question, turn.page, turn.network, history);
     },
     [turns, run],
   );
 
-  // the conversation subject: the most recent turn that named an entity, so a
-  // follow-up with no id ("what has it been doing") still resolves.
-  const activeEntity = useMemo(() => {
-    for (let i = turns.length - 1; i >= 0; i--) {
-      const ref = turns[i].context ?? firstRefIn(turns[i].question);
-      if (ref) {
-        return ref;
-      }
-    }
-    return null;
-  }, [turns]);
+  const clear = useCallback(() => setTurns([]), []);
 
   const pending = turns.some((turn) => turn.status === "pending");
 
-  return { turns, pending, activeEntity, ask, retry };
+  return { turns, pending, ask, retry, clear };
 }

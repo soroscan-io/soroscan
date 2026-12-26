@@ -31,28 +31,41 @@ export interface AiAnalysis {
   highlights: string[];
   caveats: string[];
   assets: AiAsset[];
+  /** What was looked up for the answer; empty when nothing had to be. */
+  about: AiRef[];
   view?: AiView;
 }
 
-// the kind opens the path of a link, so an unknown one could lead off the site
-function parseView(v: unknown): AiView | undefined {
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    const kind = AI_ENTITY_KINDS.find((known) => known === o.kind);
-    if (
-      kind !== undefined &&
-      typeof o.id === "string" &&
-      typeof o.tab === "string"
-    ) {
-      return { kind, id: o.id, tab: o.tab };
-    }
-  }
-  return undefined;
+/** What the reader has in front of them while asking. */
+export interface AiPage {
+  entity: AiRef | null;
+  tab?: string;
+  text: string;
 }
 
 export interface AiHistoryTurn {
   question: string;
   answer: string;
+  about: AiRef[];
+  page?: AiRef;
+}
+
+// the kind opens the path of a link, so an unknown one could lead off the site
+function parseRef(value: unknown): AiRef | undefined {
+  if (value && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    const kind = AI_ENTITY_KINDS.find((known) => known === o.kind);
+    if (kind !== undefined && typeof o.id === "string") {
+      return { kind, id: o.id };
+    }
+  }
+  return undefined;
+}
+
+function parseView(value: unknown): AiView | undefined {
+  const ref = parseRef(value);
+  const tab = (value as Record<string, unknown> | undefined)?.tab;
+  return ref && typeof tab === "string" ? { ...ref, tab } : undefined;
 }
 
 // Dev routes through the Vite proxy (see vite.config.ts) so the browser stays
@@ -63,16 +76,15 @@ const AI_BASE = import.meta.env.DEV ? "/ai" : "https://api.soroscan.io/ai";
 export class AiError extends Error {}
 
 /**
- * Sends a free-form question to the analysis backend. `context` is the entity
- * the user is currently viewing, an optional hint the backend adds to whatever
- * ids it finds in the question itself.
+ * Sends a free-form question to the analysis backend. The page and the earlier
+ * turns only help it work out what the question is about; it reports what it
+ * looked up in `about`.
  */
 export async function askAi(
   question: string,
   network: NetworkId,
-  context: AiRef | null,
+  page: AiPage | null,
   history: AiHistoryTurn[],
-  signal?: AbortSignal,
 ): Promise<AiAnalysis> {
   let response: Response;
   try {
@@ -82,10 +94,10 @@ export async function askAi(
       body: JSON.stringify({
         network,
         question,
-        context: context ?? undefined,
+        context: page?.entity ? { ...page.entity, tab: page.tab } : undefined,
+        page_text: page?.text || undefined,
         history: history.length ? history : undefined,
       }),
-      signal,
     });
   } catch {
     throw new AiError("Could not reach the analysis service.");
@@ -97,7 +109,9 @@ export async function askAi(
         : "The analysis service could not answer that.",
     );
   }
-  const body = (await response.json()) as Partial<AiAnalysis>;
+  const body = (await response.json()) as Partial<AiAnalysis> & {
+    entities?: unknown;
+  };
   if (typeof body.summary !== "string") {
     throw new AiError("The analysis service returned an unexpected response.");
   }
@@ -110,6 +124,9 @@ export async function askAi(
           (asset): asset is AiAsset =>
             typeof asset?.code === "string" && asset.code !== "",
         )
+      : [],
+    about: Array.isArray(body.entities)
+      ? body.entities.flatMap((entity) => parseRef(entity) ?? [])
       : [],
     view: parseView(body.view),
   };

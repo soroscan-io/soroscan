@@ -5,9 +5,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function answerTo(body: object) {
+  vi.stubGlobal("fetch", async () => Response.json({ summary: "ok", ...body }));
+  return askAi("question", "mainnet", null, []);
+}
+
 async function viewFor(view: unknown) {
-  vi.stubGlobal("fetch", async () => Response.json({ summary: "ok", view }));
-  return (await askAi("question", "mainnet", null, [])).view;
+  return (await answerTo({ view })).view;
 }
 
 test("a view of a known entity is kept", async () => {
@@ -21,3 +25,15 @@ test.each(["/evil.example", "home", "", 5])(
     expect(await viewFor({ kind, id: "x", tab: "y" })).toBeUndefined();
   },
 );
+
+test("an answer names what was looked up, except what has no page", async () => {
+  const answer = await answerTo({
+    entities: [
+      { kind: "ledger", id: "5", network: "mainnet" },
+      { kind: "network", id: "mainnet", network: "mainnet" },
+      null,
+    ],
+  });
+  expect(answer.about).toEqual([{ kind: "ledger", id: "5" }]);
+  expect((await answerTo({})).about).toEqual([]);
+});

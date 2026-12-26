@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { AiEntityName } from "@/components/ai/entity-name";
 import { ArrowGlyph } from "@/components/ai/icons";
 import { AiRichText } from "@/components/ai/rich-text";
 import type { AiAnalysis, AiView } from "@/lib/ai/client";
@@ -23,6 +24,13 @@ export function AiAnalysisView({ analysis }: { analysis: AiAnalysis }) {
   const assets = analysis.assets;
   return (
     <div className="space-y-3">
+      {analysis.about.length > 0 ? (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {analysis.about.map((entity) => (
+            <AiEntityName key={`${entity.kind}:${entity.id}`} entity={entity} />
+          ))}
+        </div>
+      ) : null}
       <AiRichText
         text={analysis.summary}
         assets={assets}

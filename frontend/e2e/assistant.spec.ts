@@ -4,11 +4,22 @@ import { blockLiveHosts } from "./hermetic";
 const ASSISTANT = "https://api.soroscan.io/ai/v1/ask";
 const CONTRACT = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
 
+interface Ref {
+  kind: string;
+  id: string;
+}
+
 interface Question {
   network: string;
   question: string;
-  context?: { kind: string; id: string };
-  history?: Array<{ question: string; answer: string }>;
+  context?: Ref & { tab?: string };
+  page_text?: string;
+  history?: Array<{
+    question: string;
+    answer: string;
+    about: Ref[];
+    page?: Ref;
+  }>;
 }
 
 // answers in order and keeps what was asked; the last answer repeats
@@ -45,6 +56,7 @@ test("an answer is about the open page and links into it", async ({ page }) => {
       summary: "A farming contract.",
       highlights: ["Most calls are plant."],
       caveats: ["Only recent calls were read."],
+      entities: [{ kind: "contract", id: CONTRACT, network: "mainnet" }],
       view: { kind: "contract", id: CONTRACT, tab: "invocations" },
     }),
   ]);
@@ -66,6 +78,7 @@ test("an answer is about the open page and links into it", async ({ page }) => {
       network: "mainnet",
       question: "What does this contract do?",
       context: { kind: "contract", id: CONTRACT },
+      page_text: expect.stringContaining(CONTRACT) as string,
     },
   ]);
 });
@@ -81,26 +94,104 @@ test("a page the reader ignores is not sent", async ({ page }) => {
 
   await expect(page.getByText("A trustline.")).toBeVisible();
   expect(asked[0].context).toBeUndefined();
+  expect(asked[0].page_text).toBeUndefined();
 });
 
-test("a follow-up carries the subject and the answers before it", async ({
+test("the conversation follows the reader to another page", async ({
   page,
 }) => {
   const asked = await answerWith(page, [
-    saying({ summary: "It closed at noon." }),
-    saying({ summary: "It held 5 operations." }),
+    saying({
+      summary: "Mostly farming calls.",
+      entities: [{ kind: "ledger", id: "5", network: "mainnet" }],
+      view: { kind: "contract", id: CONTRACT, tab: "invocations" },
+    }),
+    saying({
+      summary: "A farming contract.",
+      entities: [{ kind: "contract", id: CONTRACT, network: "mainnet" }],
+    }),
+    saying({ summary: "A permission to hold a token.", entities: [] }),
   ]);
+  await page.goto("/ledger/5");
+  await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
+  await ask(page, "What is notable here?");
+  const chat = page.getByRole("dialog", { name: "Soroscan AI" });
+  await chat.getByRole("link", { name: "View all invocations" }).click();
+  await chat
+    .getByRole("button", { name: "What does this contract do?" })
+    .click();
+  await expect(chat.getByText("A farming contract.")).toBeVisible();
+  await expect(
+    chat.getByRole("link", { name: "5", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("banner").getByRole("link").first().click();
+  await ask(page, "What is a trustline?");
+  await expect(chat.getByText("A permission to hold a token.")).toBeVisible();
+
+  const ledger = { kind: "ledger", id: "5" };
+  const contract = { kind: "contract", id: CONTRACT };
+  expect(asked[1].context).toEqual({ ...contract, tab: "invocations" });
+  expect(asked[2].context).toBeUndefined();
+  expect(asked[2].history).toEqual([
+    {
+      question: "What is notable here?",
+      answer: "Mostly farming calls.",
+      about: [ledger],
+      page: ledger,
+    },
+    {
+      question: "What does this contract do?",
+      answer: "A farming contract.",
+      about: [contract],
+      page: contract,
+    },
+  ]);
+});
+
+test("a long wait says that the answer is still coming", async ({ page }) => {
+  let answer = () => {};
+  const isReady = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await answerWith(page, [
+    async (route) => {
+      await isReady;
+      await saying({ summary: "It moved to a new contract." })(route);
+    },
+  ]);
+  await page.clock.install();
   await page.goto("/");
   await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
-  await ask(page, "When did ledger 5 close?");
-  await expect(page.getByText("It closed at noon.")).toBeVisible();
-  await ask(page, "How busy was it?");
-  await expect(page.getByText("It held 5 operations.")).toBeVisible();
+  await ask(page, "Where did the money go?");
 
-  expect(asked[1].context).toEqual({ kind: "ledger", id: "5" });
-  expect(asked[1].history).toEqual([
-    { question: "When did ledger 5 close?", answer: "It closed at noon." },
+  const chat = page.getByRole("dialog", { name: "Soroscan AI" });
+  const stillDigging = chat.getByText("Still digging");
+  await expect(chat.getByLabel("Thinking")).toBeVisible();
+  await page.clock.runFor(5000);
+  await expect(stillDigging).toBeHidden();
+  await page.clock.runFor(1500);
+  await expect(stillDigging).toBeVisible();
+
+  answer();
+  await expect(chat.getByText("It moved to a new contract.")).toBeVisible();
+  await expect(stillDigging).toBeHidden();
+});
+
+test("a new chat forgets the conversation", async ({ page }) => {
+  const asked = await answerWith(page, [
+    saying({ summary: "It closed at noon." }),
   ]);
+  await page.goto("/ledger/5");
+  await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
+  await ask(page, "When did this close?");
+  await expect(page.getByText("It closed at noon.")).toBeVisible();
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page.getByText("It closed at noon.")).toBeHidden();
+  await ask(page, "How busy was it?");
+
+  await expect(page.getByText("It closed at noon.")).toBeVisible();
+  expect(asked[1].history).toBeUndefined();
 });
 
 test("a failed answer can be asked again", async ({ page }) => {

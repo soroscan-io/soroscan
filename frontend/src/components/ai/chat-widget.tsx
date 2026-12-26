@@ -6,9 +6,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useLocation } from "react-router";
-import { Address } from "@/components/address";
 import { AiAnalysisView } from "@/components/ai/analysis";
-import { AssetIcon } from "@/components/asset-icon";
+import { AiEntityName } from "@/components/ai/entity-name";
 import {
   CloseGlyph,
   EyeGlyph,
@@ -20,17 +19,21 @@ import { AiRichText } from "@/components/ai/rich-text";
 import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import type { AiRef } from "@/lib/ai/client";
+import type { AiPage, AiRef } from "@/lib/ai/client";
 import {
-  firstRefIn,
   GENERAL_SUGGESTIONS,
   kindLabel,
   routeEntityFromPath,
   suggestionsFor,
 } from "@/lib/ai/entity";
+import { readPageText } from "@/lib/ai/page-text";
 import { useAiChat } from "@/lib/ai/use-ai-chat";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { cn } from "@/lib/utils";
+
+function keyOf(entity: AiRef | null | undefined): string {
+  return entity ? `${entity.kind}:${entity.id}` : "";
+}
 
 export function AiChatWidget() {
   const [open, setOpen] = useState(false);
@@ -42,13 +45,19 @@ export function AiChatWidget() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const routeCtx = routeEntityFromPath(location.pathname);
-  const routeKey = routeCtx ? `${routeCtx.kind}:${routeCtx.id}` : "";
+  const routeKey = keyOf(routeCtx);
   // the page's context is on by default; the eye mutes it for this one route,
   // and moving to another page starts fresh with it on
   const useRouteContext = routeKey !== "" && mutedRoute !== routeKey;
   // what the header bar and suggestions describe: the current page, or nothing
   // when its eye is off. never an earlier page, so the bar can't go stale
   const subject = useRouteContext ? routeCtx : null;
+  const lastTurn = chat.turns.at(-1);
+  // the conversation goes on across pages, so a new page offers its questions
+  const movedTo =
+    lastTurn && subject && keyOf(lastTurn.page?.entity) !== routeKey
+      ? subject
+      : null;
 
   useEffect(() => {
     if (open) {
@@ -76,20 +85,30 @@ export function AiChatWidget() {
     }
   }, [chat.turns]);
 
+  function readOpenPage(): AiPage | null {
+    if (routeCtx && !useRouteContext) {
+      return null;
+    }
+    const main = document.querySelector("main");
+    return {
+      entity: routeCtx,
+      tab: new URLSearchParams(location.search).get("tab") ?? undefined,
+      text: main ? readPageText(main) : "",
+    };
+  }
+
   function send(question: string) {
     const trimmed = question.trim();
     if (!trimmed || chat.pending) {
       return;
     }
-    // the eye only governs the page you are on; the conversation still
-    // remembers the entity it has been about, so a follow-up ("when was that")
-    // stays answerable with fresh on-chain data even when the page is ignored
-    const context =
-      useRouteContext && routeCtx
-        ? routeCtx
-        : (firstRefIn(trimmed) ?? chat.activeEntity);
-    chat.ask(trimmed, context, ACTIVE_NETWORK);
+    chat.ask(trimmed, readOpenPage(), ACTIVE_NETWORK);
     setDraft("");
+  }
+
+  function startOver() {
+    chat.clear();
+    inputRef.current?.focus();
   }
 
   function handleSubmit(event: FormEvent) {
@@ -134,12 +153,21 @@ export function AiChatWidget() {
     >
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
         <LogoMark size={18} className="text-foreground" />
-        <span className="text-sm font-semibold">Soroscan AI</span>
+        <span className="mr-auto text-sm font-semibold">Soroscan AI</span>
+        {chat.turns.length > 0 ? (
+          <button
+            type="button"
+            onClick={startOver}
+            className="h-7 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            New chat
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label="Close"
           onClick={() => setOpen(false)}
-          className="ml-auto flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <CloseGlyph className="size-4" />
         </button>
@@ -190,6 +218,20 @@ export function AiChatWidget() {
       </div>
 
       <form onSubmit={handleSubmit} className="border-t border-border p-3">
+        {movedTo ? (
+          <div className="mb-2.5 flex flex-wrap gap-1.5">
+            {suggestionsFor(movedTo.kind).map((question) => (
+              <button
+                key={question}
+                type="button"
+                onClick={() => send(question)}
+                className="rounded-full border border-border px-2.5 py-1 text-xs transition-colors hover:border-primary/50 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="flex items-end gap-2">
           <Textarea
             ref={inputRef}
@@ -200,8 +242,8 @@ export function AiChatWidget() {
             aria-label="Ask a question"
             placeholder={
               subject
-                ? `Ask about this ${subject.kind}, or anything...`
-                : "Ask about a tx, account, contract, or Stellar itself..."
+                ? `Ask about this ${kindLabel(subject.kind).toLowerCase()}, or anything...`
+                : "Ask about a transaction, account, contract, or Stellar..."
             }
             className="max-h-28 min-h-9 flex-1 resize-none rounded-xl focus-visible:ring-2 focus-visible:ring-ring/35"
           />
@@ -251,30 +293,13 @@ function ContextBar({
           <EyeOffGlyph className="size-4 text-muted-foreground" />
         )}
       </button>
-      <span className={cn("flex items-center gap-2", !active && "opacity-45")}>
-        <span className="font-medium">{kindLabel(subject.kind)}</span>
-        {subject.kind === "asset" ? (
-          <AssetContext id={subject.id} />
-        ) : (
-          <Address value={subject.id} className="text-xs" />
-        )}
+      <span className={cn(!active && "opacity-45")}>
+        <AiEntityName entity={subject} />
       </span>
       <span className="ml-auto text-muted-foreground">
         {NETWORKS[ACTIVE_NETWORK].label}
       </span>
     </div>
-  );
-}
-
-function AssetContext({ id }: { id: string }) {
-  const dash = id.indexOf("-");
-  const code = dash < 0 ? id : id.slice(0, dash);
-  const issuer = dash < 0 ? undefined : id.slice(dash + 1);
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <AssetIcon code={code} issuer={issuer} size={16} />
-      <span className="font-mono">{code}</span>
-    </span>
   );
 }
 
@@ -292,7 +317,7 @@ function EmptyState({
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
         {context
-          ? `Ask about this ${context.kind}, or anything on Stellar. Try:`
+          ? `Ask about this ${kindLabel(context.kind).toLowerCase()}, or anything on Stellar. Try:`
           : "Ask me anything about Stellar or Soroban, or mention an id. Try:"}
       </p>
       <div className="flex flex-col gap-2">
@@ -327,16 +352,32 @@ function UserAvatar() {
   );
 }
 
+// most answers are there by then; the ones that take longer are looked up
+// step by step
+const LONG_WAIT_MS = 6000;
+
 function PendingRow() {
+  const [isLong, setIsLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLong(true), LONG_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <div
-      className="flex items-center gap-1.5 py-1.5"
-      aria-live="polite"
-      aria-label="Thinking"
-    >
-      <span className="ai-typing-dot" />
-      <span className="ai-typing-dot" />
-      <span className="ai-typing-dot" />
+    <div className="flex items-center gap-2.5 py-1.5" aria-live="polite">
+      <span
+        role="img"
+        aria-label="Thinking"
+        className="flex items-center gap-1.5"
+      >
+        <span className="ai-typing-dot" />
+        <span className="ai-typing-dot" />
+        <span className="ai-typing-dot" />
+      </span>
+      {isLong ? (
+        <span className="text-sm text-muted-foreground">
+          Still digging, hold on a moment
+        </span>
+      ) : null}
     </div>
   );
 }
