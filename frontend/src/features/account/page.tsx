@@ -14,6 +14,10 @@ import {
 } from "@/components/data-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UntrustedText } from "@/components/untrusted-text";
+import {
+  MoneyFlow,
+  MoneyFlowSkeleton,
+} from "@/features/account/flow/money-flow";
 import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
 import { TAB_PILL, useTabParam } from "@/features/entity-tabs";
 import { InvalidEntity } from "@/features/invalid-entity";
@@ -25,6 +29,8 @@ import {
 } from "@/features/history-table-layout";
 import { enabledFlags, sortedBalances, xlmBreakdown } from "@/lib/account";
 import { assetCodeOf } from "@/lib/activity";
+import { paymentsQuery } from "@/lib/flow/queries";
+import { formatMinute } from "@/lib/flow/text";
 import { formatAgo, formatDecimalDisplay, truncateMiddle } from "@/lib/format";
 import { useSeo } from "@/lib/seo";
 import {
@@ -47,7 +53,7 @@ import { useNow } from "@/lib/use-now";
 
 const HISTORY_PAGE = 20;
 
-const TABS = ["details", "history", "offers"];
+const TABS = ["details", "history", "flow", "offers"];
 
 // label and hint of every row the placeholder also renders, so the two
 // cannot describe a row differently or leave the hint icon out of one
@@ -401,7 +407,9 @@ function History({ address }: { address: string }) {
   if (records === undefined || entries === undefined || entries.length === 0) {
     return (
       <p className="text-muted-foreground">
-        No activity on this page of the account's history.
+        {pages.cursor === undefined
+          ? "The public history has no activity of this account."
+          : "No activity on this page of the account's history."}
       </p>
     );
   }
@@ -427,7 +435,7 @@ function History({ address }: { address: string }) {
   );
 }
 
-const TAB_PLACEHOLDER_WIDTHS = ["w-12", "w-16", "w-14"];
+const TAB_PLACEHOLDER_WIDTHS = ["w-12", "w-16", "w-24", "w-14"];
 
 // the pager holds the same band while it loads, so the table header below
 // it does not move once the rows arrive
@@ -493,10 +501,70 @@ function AccountSkeleton({ tab }: { tab: string }) {
               rows={6}
             />
           </div>
+        ) : tab === "flow" ? (
+          <MoneyFlowSkeleton />
         ) : (
           <DetailsSkeleton />
         )}
       </TabsContent>
+    </Tabs>
+  );
+}
+
+/** What there is to see of an account, or what is left of a closed one. */
+function AccountTabs({
+  address,
+  account,
+  muxed,
+}: {
+  address: string;
+  /** undefined when the account was closed */
+  account?: AccountRecord;
+  muxed?: MuxedAddress;
+}) {
+  const activity = [
+    {
+      value: "history",
+      label: "History",
+      content: <History address={address} />,
+    },
+    {
+      value: "flow",
+      label: "Money flow",
+      content: <MoneyFlow address={address} />,
+    },
+  ];
+  const tabs =
+    account === undefined
+      ? activity
+      : [
+          {
+            value: "details",
+            label: "Details",
+            content: <Details account={account} muxed={muxed} />,
+          },
+          ...activity,
+          {
+            value: "offers",
+            label: "Offers",
+            content: <Offers address={address} />,
+          },
+        ];
+  const [wanted, openTab] = useTabParam(tabs.map(({ value }) => value));
+  return (
+    <Tabs value={wanted} onValueChange={openTab}>
+      <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
+        {tabs.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value} className={TAB_PILL}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {tabs.map(({ value, content }) => (
+        <TabsContent key={value} value={value} className="pt-5">
+          {content}
+        </TabsContent>
+      ))}
     </Tabs>
   );
 }
@@ -508,7 +576,7 @@ export function AccountPage() {
     description:
       "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
   });
-  const [wanted, openTab] = useTabParam(TABS);
+  const [wanted] = useTabParam(TABS);
   const target = classifySearch(address);
   const valid = target.type === "account";
 
@@ -522,40 +590,41 @@ export function AccountPage() {
     ...accountQuery(ACTIVE_NETWORK, ledgerAddress),
     enabled: valid,
   });
+  // nothing can pay or be paid by an account that does not exist, so one
+  // with payments was closed, and the last of them is when
+  const isMissing = account.error instanceof NotFoundError;
+  const past = useQuery({
+    ...paymentsQuery(ACTIVE_NETWORK, {
+      address: ledgerAddress,
+      order: "desc",
+      pages: 1,
+    }),
+    enabled: isMissing,
+  });
 
   if (!valid) {
     return <InvalidEntity expected="account address" value={address} />;
   }
 
   let body: ReactNode;
-  if (account.isPending) {
+  if (account.isPending || (isMissing && past.isPending)) {
     body = <AccountSkeleton tab={wanted} />;
   } else if (account.isSuccess) {
     body = (
-      <Tabs value={wanted} onValueChange={openTab}>
-        <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
-          <TabsTrigger value="details" className={TAB_PILL}>
-            Details
-          </TabsTrigger>
-          <TabsTrigger value="history" className={TAB_PILL}>
-            History
-          </TabsTrigger>
-          <TabsTrigger value="offers" className={TAB_PILL}>
-            Offers
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="details" className="pt-5">
-          <Details account={account.data} muxed={muxed} />
-        </TabsContent>
-        <TabsContent value="history" className="pt-5">
-          <History key={ledgerAddress} address={ledgerAddress} />
-        </TabsContent>
-        <TabsContent value="offers" className="pt-5">
-          <Offers key={ledgerAddress} address={ledgerAddress} />
-        </TabsContent>
-      </Tabs>
+      <AccountTabs
+        key={ledgerAddress}
+        address={ledgerAddress}
+        account={account.data}
+        muxed={muxed}
+      />
     );
-  } else if (account.error instanceof NotFoundError) {
+  } else if (!isMissing) {
+    body = (
+      <p className="text-muted-foreground">
+        Could not load this account; the data providers are unreachable.
+      </p>
+    );
+  } else if (past.data?.first === undefined) {
     body = (
       <p className="text-muted-foreground">
         This account does not exist on the ledger. An address only becomes an
@@ -564,9 +633,13 @@ export function AccountPage() {
     );
   } else {
     body = (
-      <p className="text-muted-foreground">
-        Could not load this account; the data providers are unreachable.
-      </p>
+      <>
+        <p className="pb-6 text-muted-foreground">
+          This account was closed on {formatMinute(past.data.first.at)}. What it
+          did before that is still here.
+        </p>
+        <AccountTabs key={ledgerAddress} address={ledgerAddress} />
+      </>
     );
   }
 
