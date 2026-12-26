@@ -4,15 +4,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { NAMES_PER_REQUEST, type Names } from "@/lib/directory";
 import type { TrailState } from "@/lib/flow/link";
 import { assetsOf, partiesOf, type Party, type Side } from "@/lib/flow/parties";
-import {
-  namesQuery,
-  paymentsQuery,
-  rangeOf,
-  type Payments,
-} from "@/lib/flow/queries";
+import { paymentsQuery, rangeOf, type Payments } from "@/lib/flow/queries";
 import {
   endOf,
   pathTo,
@@ -21,6 +15,7 @@ import {
   type Step,
   type TrailEnd,
 } from "@/lib/flow/trail";
+import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 
 /** The accounts next to one account on the trail, on one side of it. */
@@ -67,17 +62,6 @@ export function partiesAt(
     : partiesOf(payments.transfers, address, side, asset);
 }
 
-/** Asks for the largest parties' names, as many as one request can take. */
-export function namesFor(parties: Party[][], start?: string) {
-  const room = Math.floor((NAMES_PER_REQUEST - 1) / parties.length);
-  const addresses = parties.flatMap((side) =>
-    side.slice(0, room).map((party) => party.address),
-  );
-  return namesQuery(ACTIVE_NETWORK, [
-    ...new Set(start === undefined ? addresses : [start, ...addresses]),
-  ]);
-}
-
 /** Loads the start and every open step, and lists who is next to them. */
 export function useBranches(
   address: string,
@@ -117,22 +101,7 @@ export function useBranches(
   const stepParties = steps.map((step, index) =>
     partiesAt(stepResults[index].data, step.side, step),
   );
-  const nameResults = useQueries({
-    queries: [
-      {
-        ...namesFor([incoming, outgoing], address),
-        enabled: start.data !== undefined,
-      },
-      ...stepParties.map((parties) => ({
-        ...namesFor([parties]),
-        enabled: parties.length > 0,
-      })),
-    ],
-  });
-  const names: Names = Object.assign(
-    {},
-    ...nameResults.map(({ data }) => data),
-  );
+  const labels = useLabels();
 
   const startBranch = (side: Side, parties: Party[]): Branch => ({
     ...origin,
@@ -150,7 +119,7 @@ export function useBranches(
   const stepBranch = (step: Step, index: number): Branch => {
     const key = keyOf(step);
     const result = stepResults[index];
-    const end = endOf(steps, index, origin, names[step.address]);
+    const end = endOf(steps, index, origin, labels.names.get(step.address));
     const isFollowedAnyway =
       views[key]?.isFollowedAnyway === true ||
       steps.some(({ parent }) => parent === index);
@@ -176,5 +145,5 @@ export function useBranches(
     ...steps.map(stepBranch),
   ];
 
-  return { start, assets, origin, branches, names };
+  return { start, assets, origin, branches, labels };
 }

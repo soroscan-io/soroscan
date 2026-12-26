@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Address } from "@/components/address";
+import { AddressLabel } from "@/components/address-label";
 import { AssetIcon } from "@/components/asset-icon";
 import { UntrustedText } from "@/components/untrusted-text";
 import { useAssetMeta } from "@/lib/asset-meta";
@@ -138,6 +139,7 @@ function IssuedDetails({ code, issuer }: { code: string; issuer: string }) {
         hint="The account that created this asset and can issue more of it. The issuer plus the code is what makes an asset unique; anyone can issue an asset with the same code."
       >
         <Address value={issuer} />
+        <AddressLabel address={issuer} />
       </Row>
       {record.contract_id === undefined ? null : (
         <Row

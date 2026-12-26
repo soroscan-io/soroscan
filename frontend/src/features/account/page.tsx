@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Address } from "@/components/address";
+import { AddressLabel } from "@/components/address-label";
 import { AssetLink } from "@/components/asset-link";
 import {
   DataCell,
@@ -647,6 +648,7 @@ export function AccountPage() {
     <EntityShell
       title="Account"
       identifier={<Address value={target.value} full />}
+      summary={<AddressLabel address={ledgerAddress} />}
     >
       {body}
     </EntityShell>

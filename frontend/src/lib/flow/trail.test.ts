@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { KnownName } from "@/lib/directory";
+import type { KnownName } from "@/lib/labels";
 import type { Party } from "./parties";
 import {
   decodeSteps,
@@ -19,7 +19,11 @@ const [A, B, C, D] = ["A", "B", "C", "D"].map(address);
 const CONTRACT = "C" + "A".repeat(55);
 const USDC = `USDC-${address("U")}`;
 const ORIGIN = { address: A, asset: "XLM" };
-const EXCHANGE = { name: "OKX", tags: ["exchange"] };
+const EXCHANGE = {
+  name: "Kraken",
+  kind: "exchange",
+  source: "https://kraken.example",
+};
 
 function party(to: string, ids: string[], asset = "XLM", share = 0.5): Party {
   return {
@@ -100,13 +104,11 @@ test.each([
 });
 
 test("a trail ends where money cannot be followed", () => {
-  const endAfter = (steps: Step[], name?: KnownName) =>
-    endOf(steps, steps.length - 1, ORIGIN, name);
+  const endAfter = (steps: Step[], known?: KnownName) =>
+    endOf(steps, steps.length - 1, ORIGIN, known);
 
   expect(endAfter([step(B)])).toBeUndefined();
-  expect(
-    endAfter([step(B)], { name: "Somebody", tags: ["wallet"] }),
-  ).toBeUndefined();
+  expect(endAfter([step(B)], { ...EXCHANGE, kind: "service" })).toBeUndefined();
   expect(endAfter([step(B)], EXCHANGE)).toBe("exchange");
   expect(endAfter([step(B), step(A, 0)])).toBe("loop");
   expect(endAfter([step(B), step(C, 0), step(B, 1)])).toBe("loop");
@@ -123,7 +125,7 @@ test("an account that traded its own money is no end", () => {
 /** The trail after every hop, with money going where `reached` says. */
 async function follow(
   reached: (address: string) => Party[],
-  { names = {}, isBusy = false }: Partial<Reached> = {},
+  { names = new Map(), isBusy = false }: Partial<Reached> = {},
   steps: Step[] = [],
 ) {
   const trails: Step[][] = [];
@@ -149,7 +151,7 @@ test("following the largest amounts shows every hop, and the end itself", async 
     [D]: [party(address("E"), ["6"])],
   };
   const trails = await follow((at) => reached[at], {
-    names: { [D]: EXCHANGE },
+    names: new Map([[D, EXCHANGE]]),
   });
   expect(trails.map(visited)).toEqual([[B], [B, C], [B, C, D]]);
 });

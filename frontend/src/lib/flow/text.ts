@@ -1,4 +1,3 @@
-import type { KnownName } from "@/lib/directory";
 import type { Side } from "@/lib/flow/parties";
 import type { TrailEnd } from "@/lib/flow/trail";
 import { formatAmount } from "@/lib/format";
@@ -39,28 +38,6 @@ export function columnTitle(column: number): string {
     return column > 0 ? "Went to" : "Came from";
   }
   return column > 0 ? "Then went to" : "Before that, from";
-}
-
-const TAG_LABELS: Record<string, string> = {
-  exchange: "Exchange",
-  custodian: "Custodian",
-  anchor: "Anchor",
-  issuer: "Issuer",
-};
-
-/** What kind of account this is, in one word, when that is known. */
-export function kindOf(address: string, name?: KnownName): string | undefined {
-  const tag = name?.tags.find((candidate) => candidate in TAG_LABELS);
-  if (tag !== undefined) {
-    return TAG_LABELS[tag];
-  }
-  return address.startsWith("C") ? "Contract" : undefined;
-}
-
-export function isReported(name?: KnownName): boolean {
-  return (
-    name?.tags.some((tag) => tag === "malicious" || tag === "unsafe") ?? false
-  );
 }
 
 /** Why the trail ends at an account, for a reader who never heard the terms. */

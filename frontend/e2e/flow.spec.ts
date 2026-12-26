@@ -1,5 +1,10 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { blockLiveHosts, DIRECTORY, HORIZON_PROVIDERS } from "./hermetic";
+import {
+  blockLiveHosts,
+  HORIZON_PROVIDERS,
+  LABELS,
+  labelWith,
+} from "./hermetic";
 
 const ME = "GAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWYPX";
 const BOSS = "GAGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYXH2";
@@ -148,22 +153,23 @@ test.beforeEach(async ({ page }) => {
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, horizonHandler);
   }
-  await page.route(DIRECTORY, (route) =>
-    route.fulfill({
-      json: {
-        _embedded: {
-          records: [
-            {
-              address: EXCHANGE,
-              name: "Big Exchange",
-              domain: "exchange.example",
-              tags: ["exchange"],
-            },
-          ],
-        },
+  await labelWith(page, {
+    names: [
+      {
+        address: EXCHANGE,
+        name: "Big Exchange",
+        kind: "exchange",
+        source: "https://exchange.example/deposits",
       },
-    }),
-  );
+    ],
+    reports: [
+      {
+        address: LANDLORD,
+        note: "Took rent for a room that does not exist.",
+        source: "https://github.com/soroscan-io/address-labels/issues/7",
+      },
+    ],
+  });
 });
 
 const short = (address: string) =>
@@ -242,6 +248,24 @@ test("money that was traded is followed as what it became", async ({
     .click();
   await expect(card(page, short(LANDLORD))).toBeVisible();
   await expect(page.getByText("280 USDC")).toBeVisible();
+});
+
+test("a reported account is called out, with what it did", async ({ page }) => {
+  await page.goto(
+    `/account/${TRADER}?tab=flow&asset=USDC-${USDC.asset_issuer}`,
+  );
+  await expect(page.getByText("Reported", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "1 payment" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Took rent for a room"),
+  ).toBeVisible();
+});
+
+test("the trail works without any names", async ({ page }) => {
+  await page.route(LABELS, (route) => route.abort());
+  await page.goto(`/account/${ME}?tab=flow`);
+  await page.getByRole("button", { name: "Follow the largest" }).click();
+  await expect(card(page, short(EXCHANGE))).toBeVisible();
 });
 
 test("the payments behind a card lead to their transactions", async ({

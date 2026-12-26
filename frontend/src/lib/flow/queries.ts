@@ -1,5 +1,4 @@
 import { queryOptions } from "@tanstack/react-query";
-import { fetchNames } from "@/lib/directory";
 import { joinTrades } from "@/lib/flow/parties";
 import type { Step } from "@/lib/flow/trail";
 import {
@@ -165,15 +164,4 @@ export function isBusy({ hasMore, first, last }: Payments): boolean {
     last !== undefined &&
     Math.abs(Date.parse(first.at) - Date.parse(last.at)) < DAY_MS
   );
-}
-
-export function namesQuery(network: NetworkId, addresses: string[]) {
-  return queryOptions({
-    queryKey: [network, "directory", ...addresses],
-    queryFn: ({ signal }) => fetchNames(network, addresses, signal),
-    // the directory refuses quick requests, and works again moments later
-    retry: 1,
-    retryDelay: 3000,
-    staleTime: Infinity,
-  });
 }

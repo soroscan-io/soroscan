@@ -41,7 +41,7 @@ function drawFace({ color, rows }: IdenticonFace): string | null {
 
 /**
  * SEP-33 identicon: the same account renders the same face here as in
- * Lobstr and StellarExpert. Contract and muxed addresses get a pixel
+ * every other app that follows it. Contract and muxed addresses get a pixel
  * face derived from their payload bytes; garbage falls back to a
  * deterministic color chip.
  */

@@ -6,11 +6,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
 import { FlowView } from "@/features/account/flow/flow-view";
 import { useFlow, type Flow } from "@/features/account/flow/use-flow";
-import { Warning } from "@/features/account/flow/warning";
+import { LookAlikeWarning } from "@/features/account/flow/warning";
 import { MAX_PAGES } from "@/lib/flow/link";
 import { codeOf, count, formatMinute } from "@/lib/flow/text";
 import { issuerOf } from "@/lib/flow/transfers";
 import { truncateMiddle } from "@/lib/format";
+import { LABELS_REPO } from "@/lib/labels";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -140,7 +141,7 @@ function Intro() {
 
 /** What a trail cannot say, and where the names in it come from. */
 function Limits() {
-  const hasNames = NETWORKS[ACTIVE_NETWORK].directoryUrls.length > 0;
+  const hasNames = NETWORKS[ACTIVE_NETWORK].labelUrls.length > 0;
   return (
     <p className="max-w-[80ch] text-muted-foreground">
       A trail shows where the money could have gone, not proof: an account can
@@ -149,16 +150,16 @@ function Limits() {
       {hasNames ? (
         <>
           {" "}
-          Names come from the public{" "}
+          Names come from{" "}
           <a
-            href="https://stellar.expert/directory"
+            href={LABELS_REPO}
             target="_blank"
             rel="noreferrer"
             className="text-link transition-colors hover:text-link-hover"
           >
-            StellarExpert directory
+            Soroscan's own list
           </a>
-          .
+          , which everybody can add to.
         </>
       ) : null}
     </p>
@@ -212,10 +213,9 @@ export function MoneyFlow({ address }: { address: string }) {
   return (
     <div className="flex flex-col gap-5">
       <Intro />
-      <Warning
-        flow={flow}
-        address={address}
-        className="rounded-lg bg-destructive/10 px-4 py-3"
+      <LookAlikeWarning
+        original={flow.lookAlikes.get(address)}
+        className="rounded-lg bg-destructive/10 px-4 py-3 text-foreground"
       />
       {flow.start.data === undefined ? (
         <ChipsSkeleton />
