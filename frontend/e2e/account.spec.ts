@@ -392,8 +392,10 @@ test("renders holdings, signing, and identity", async ({ page }) => {
   await expect(page.getByText("aGVsbG8=")).toBeVisible();
 });
 
-const ISSUE_FORM =
-  "https://github.com/soroscan-io/address-labels/issues/new?template=";
+function issueForm(template: string, address: string): string {
+  const title = `${template}%3A+${address.slice(0, 6)}...${address.slice(-6)}`;
+  return `https://github.com/soroscan-io/address-labels/issues/new?template=${template}.yml&title=${title}&address=${address}`;
+}
 
 test("a known account shows its name and what proves it", async ({ page }) => {
   await labelWith(page, {
@@ -422,11 +424,11 @@ test("everybody can name or report an account", async ({ page }) => {
   await expect(page.getByText("Name not known")).toBeVisible();
   await expect(page.getByRole("link", { name: "Suggest one" })).toHaveAttribute(
     "href",
-    `${ISSUE_FORM}name.yml&address=${G}`,
+    issueForm("name", G),
   );
   await expect(
     page.getByRole("link", { name: "Report", exact: true }),
-  ).toHaveAttribute("href", `${ISSUE_FORM}report.yml&address=${G}`);
+  ).toHaveAttribute("href", issueForm("report", G));
 });
 
 test("a reported account warns on every tab", async ({ page }) => {

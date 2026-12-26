@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { UntrustedText } from "@/components/untrusted-text";
+import { truncateMiddle } from "@/lib/format";
 import { kindOf, LABELS_REPO, labelsQuery, type Report } from "@/lib/labels";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,12 @@ function OutsideLink({
 }
 
 function issueForm(template: "name" | "report", address: string): string {
-  return `${LABELS_REPO}/issues/new?template=${template}.yml&address=${address}`;
+  const fields = new URLSearchParams({
+    template: `${template}.yml`,
+    title: `${template}: ${truncateMiddle(address, 6)}`,
+    address,
+  });
+  return `${LABELS_REPO}/issues/new?${fields}`;
 }
 
 /** Warns about an address that others reported, and says why. */
