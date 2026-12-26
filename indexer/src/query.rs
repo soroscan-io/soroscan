@@ -16,7 +16,7 @@ use crate::store::{Lease, WORKER, bytes32, parse_json, unpack};
 const FAST_PATH_LIMIT: Duration = Duration::from_secs(2);
 
 // no single request may hold a connection longer than this
-const REQUEST_LIMIT: Duration = Duration::from_secs(25);
+pub(crate) const REQUEST_LIMIT: Duration = Duration::from_secs(25);
 
 // the windowed scan's budget per request keeps the densest contract around a
 // second: each window decompresses only its own slice
@@ -361,7 +361,7 @@ async fn read_page(
   page(&scan.transaction, end, &rows, continue_below).await
 }
 
-fn deadline(start: Instant, limit: Duration) -> Instant {
+pub(crate) fn deadline(start: Instant, limit: Duration) -> Instant {
   start.checked_add(limit).unwrap_or(start)
 }
 
@@ -373,7 +373,7 @@ fn to_i64(count: usize) -> i64 {
   i64::try_from(count).unwrap_or(i64::MAX)
 }
 
-async fn limit_time(transaction: &Transaction<'_>, end: Instant) -> Result<()> {
+pub(crate) async fn limit_time(transaction: &Transaction<'_>, end: Instant) -> Result<()> {
   let left = end.saturating_duration_since(Instant::now());
   let left = left.as_millis().max(1); // zero would mean no limit at all
   let sql = format!("SET LOCAL statement_timeout = {left}");

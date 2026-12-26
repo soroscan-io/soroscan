@@ -15,6 +15,7 @@ use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use soroscan_indexer::api::routes;
+use soroscan_indexer::busiest::{Busiest, Ranking};
 use soroscan_indexer::error::{Result, ledger_error};
 use soroscan_indexer::icons::Icons;
 use soroscan_indexer::lake::{decode, object_key};
@@ -25,6 +26,7 @@ use soroscan_indexer::remote::{CheckedLedger, Fetch};
 use soroscan_indexer::run::{backfill, check, follow};
 use soroscan_indexer::source::Source;
 use soroscan_indexer::store::{Progress, Range, Row, Store, WORKER, connect, rows_of, stored_rows};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::task::Poll;
 use std::time::Duration;
@@ -362,6 +364,7 @@ async fn ask(store: &Store, path: &str) -> (u16, Value) {
 async fn the_api_answers_from_the_index() {
   with_store(|store| async move {
     assert_eq!(ask(&store, "/status").await.0, 503);
+    assert_eq!(ask(&store, "/contracts/busiest").await.0, 503);
 
     let other = Row {
       contract: [2; 32],
@@ -403,6 +406,148 @@ async fn the_api_answers_from_the_index() {
       (&json!(499), &json!([ADDRESS]))
     );
     assert_eq!(call["fee_charged"], json!("100"), "amounts are text");
+
+    let later = row(700, 1, "work", json!([])); // ends the ten minutes of the calls above
+    store.save(&[later], Progress::Follow(700)).await.unwrap();
+    let (_, busiest) = ask(&store, "/contracts/busiest").await;
+    assert_eq!(busiest["calls"], json!(4));
+    assert_eq!(
+      busiest["contracts"][0],
+      json!({"contract": format!("{id}"), "calls": 3, "function": "work"})
+    );
+  })
+  .await;
+}
+
+const DAY: SignedDuration = SignedDuration::from_hours(24);
+
+// adds up every call one by one. Contracts with the same number of calls may
+// come in any order, so this holds a ranking against the rows instead of
+// building one
+fn check_ranking(ranking: &Ranking, rows: &[Row]) {
+  assert_eq!(ranking.to.duration_since(ranking.from), DAY);
+  let mut wanted: BTreeMap<String, BTreeMap<&str, i64>> = BTreeMap::new();
+  for row in rows {
+    if row.closed_at >= ranking.from && row.closed_at < ranking.to {
+      let functions = wanted.entry(format!("{}", Contract(row.contract)));
+      *functions
+        .or_default()
+        .entry(row.function.as_str())
+        .or_default() += 1;
+    }
+  }
+  let total = |functions: &BTreeMap<&str, i64>| functions.values().sum::<i64>();
+  assert_eq!(ranking.calls, wanted.values().map(total).sum::<i64>());
+  assert_eq!(ranking.contracts.len(), wanted.len().min(20));
+  let mut listed = BTreeSet::new();
+  for busy in &ranking.contracts {
+    let functions = &wanted[&busy.contract];
+    assert_eq!(busy.calls, total(functions), "{}", busy.contract);
+    let most = functions.values().max().unwrap();
+    assert_eq!(&functions[busy.function.as_str()], most);
+    assert!(listed.insert(&busy.contract), "{} is twice", busy.contract);
+  }
+  assert!(ranking.contracts.is_sorted_by(|a, b| a.calls >= b.calls));
+  let least = ranking.contracts.last().map_or(0, |busy| busy.calls);
+  let left_out = wanted.iter().filter(|(name, _)| !listed.contains(name));
+  for (contract, functions) in left_out {
+    assert!(total(functions) <= least, "{contract} is missing");
+  }
+}
+
+#[test]
+fn the_busiest_contracts_are_those_with_the_most_calls() {
+  let runtime = tokio::runtime::Runtime::new().unwrap();
+  // about three days of ledgers, half of them crowded into one hour
+  let ledger = prop_oneof![1..50_000_u32, 30_000..30_720_u32];
+  let calls = prop::collection::btree_map((ledger, 0..200_u8), (0..30_u8, 0..4_u8), 1..400);
+  let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::with_cases(16));
+  runner
+    .run(&(calls, 1..60_usize), |(calls, batch)| {
+      runtime.block_on(with_store(|store| async move {
+        let rows: Vec<Row> = calls
+          .iter()
+          .map(|((ledger, hash), (contract, function))| Row {
+            contract: [*contract; 32],
+            ..row(*ledger, *hash, &format!("f{function}"), json!([]))
+          })
+          .collect();
+        let mut kept = Busiest::default();
+        let mut stored = Vec::new();
+        for batch in rows
+          .chunk_by(|a, b| a.ledger == b.ledger)
+          .collect::<Vec<_>>()
+          .chunks(batch)
+        {
+          let batch = batch.concat();
+          let newest = batch.last().unwrap();
+          let progress = Progress::Follow(newest.ledger);
+          store.save(&batch, progress).await.unwrap();
+          stored.extend(batch.iter().cloned());
+          let ranking = kept.ranking(store.pool()).await.unwrap().unwrap();
+          assert!(ranking.to <= newest.closed_at);
+          assert!(newest.closed_at.duration_since(ranking.to) < SignedDuration::from_mins(10));
+          check_ranking(&ranking, &stored);
+          let anew = Busiest::default().ranking(store.pool()).await.unwrap();
+          assert_eq!(anew, Some(ranking), "a restart changes the answer");
+        }
+      }));
+      Ok(())
+    })
+    .unwrap();
+}
+
+#[tokio::test]
+async fn calls_beyond_a_gap_do_not_count_yet() {
+  with_store(|store| async move {
+    let mut busiest = Busiest::default();
+    assert_eq!(busiest.ranking(store.pool()).await.unwrap(), None);
+    let rows: Vec<_> = (0..500)
+      .map(|ledger| row(ledger, 1, "a", json!([])))
+      .collect();
+    store
+      .save(&rows[..250], Progress::Follow(249))
+      .await
+      .unwrap();
+    store
+      .save(&rows[260..], piece(260, 499, 499))
+      .await
+      .unwrap();
+    let ranking = busiest.ranking(store.pool()).await.unwrap().unwrap();
+    assert!(ranking.to <= rows[249].closed_at);
+    check_ranking(&ranking, &rows[..250]);
+
+    store
+      .save(&rows[250..260], piece(250, 259, 259))
+      .await
+      .unwrap();
+    let ranking = busiest.ranking(store.pool()).await.unwrap().unwrap();
+    assert!(ranking.to > rows[260].closed_at);
+    check_ranking(&ranking, &rows);
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_count_that_failed_is_not_repeated_at_once() {
+  with_store(|store| async move {
+    let rows: Vec<_> = (0..500)
+      .map(|ledger| row(ledger, 1, "a", json!([])))
+      .collect();
+    store.save(&rows, Progress::Follow(499)).await.unwrap();
+    let client = store.pool().get().await.unwrap();
+    let rename = "ALTER TABLE functions RENAME TO away";
+    client.batch_execute(rename).await.unwrap();
+    let mut busiest = Busiest::default();
+    busiest.ranking(store.pool()).await.unwrap_err();
+
+    let rename = "ALTER TABLE away RENAME TO functions";
+    client.batch_execute(rename).await.unwrap();
+    let error = busiest.ranking(store.pool()).await.unwrap_err();
+    assert!(error.to_string().contains("a moment ago"), "{error}");
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let ranking = busiest.ranking(store.pool()).await.unwrap().unwrap();
+    check_ranking(&ranking, &rows);
   })
   .await;
 }

@@ -14,8 +14,10 @@ use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{Value, json};
 use stellar_strkey::Contract;
+use tokio::sync::Mutex;
 
 use crate::args::hex;
+use crate::busiest::Busiest;
 use crate::error::{Error, Result};
 use crate::icons::{Icons, Web};
 use crate::query::{Cursor, Filter, StoredCall, freshness, ledger_stats, transactions};
@@ -26,6 +28,7 @@ const MAX_LIMIT: usize = 50;
 struct App<W> {
   pool: Pool,
   icons: Icons<W>,
+  busiest: Mutex<Busiest>,
 }
 
 pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
@@ -34,12 +37,17 @@ pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
       "/contracts/{id}/transactions",
       get(contract_transactions::<W>),
     )
+    .route("/contracts/busiest", get(busiest_contracts::<W>))
     .route("/ledgers/{sequence}/soroban", get(ledger_soroban::<W>))
     .route("/status", get(status::<W>))
     .route("/assets/{code}/{issuer}/icon", get(asset_icon::<W>))
     .route("/assets/{code}/{issuer}/meta", get(asset_meta::<W>))
     .route("/assets/icons", get(cached_icons::<W>))
-    .with_state(Arc::new(App { pool, icons }))
+    .with_state(Arc::new(App {
+      pool,
+      icons,
+      busiest: Mutex::default(),
+    }))
 }
 
 fn reply(status: StatusCode, body: &impl Serialize) -> Response {
@@ -268,6 +276,16 @@ fn parse_hash(raw: &str) -> Option<[u8; 32]> {
     *byte = u8::from_str_radix(pair, 16).ok()?;
   }
   Some(out)
+}
+
+async fn busiest_contracts<W: Web>(State(app): State<Arc<App<W>>>) -> Response {
+  // one request counts while the others wait for its result
+  let ranking = app.busiest.lock().await.ranking(&app.pool).await;
+  match ranking {
+    Ok(Some(ranking)) => cached(reply(StatusCode::OK, &ranking), "public, max-age=60"),
+    Ok(None) => refuse(StatusCode::SERVICE_UNAVAILABLE, "nothing indexed yet"),
+    Err(error) => failed("busiest contracts", &error),
+  }
 }
 
 async fn ledger_soroban<W: Web>(

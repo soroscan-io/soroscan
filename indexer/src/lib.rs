@@ -1,5 +1,6 @@
 pub mod api;
 pub mod args;
+pub mod busiest;
 pub mod error;
 pub mod extract;
 pub mod icons;
