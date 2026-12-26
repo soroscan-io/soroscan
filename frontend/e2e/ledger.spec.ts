@@ -179,7 +179,7 @@ test("type chips summarize the ledger and filter its list", async ({
   // each chip carries its count; picking one narrows the list to its type
   await page.getByRole("button", { name: "Payment 1" }).click();
   await expect(page.getByText("harvest(")).not.toBeVisible();
-  await expect(page.getByText("sent 5 XLM")).toBeVisible();
+  await expect(page.getByText("tried to send 5 XLM")).toBeVisible();
 
   // picking the active chip again lifts the filter
   await page.getByRole("button", { name: "Payment 1" }).click();
@@ -188,7 +188,7 @@ test("type chips summarize the ledger and filter its list", async ({
   // the failed chip is its own dimension, cutting across the types
   await page.getByRole("button", { name: "failed 1" }).click();
   await expect(page.getByText("harvest(")).not.toBeVisible();
-  await expect(page.getByText("sent 5 XLM")).toBeVisible();
+  await expect(page.getByText("tried to send 5 XLM")).toBeVisible();
 });
 
 test("a future ledger explains it has not closed yet", async ({ page }) => {

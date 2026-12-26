@@ -100,7 +100,12 @@ function flattenCall(
       actor: caller,
       target: call.contract,
       signature: (
-        <CallSignature name={call.fn} args={call.args} result={call.result} />
+        <CallSignature
+          name={call.fn}
+          args={call.args}
+          result={call.result}
+          error={call.error}
+        />
       ),
     },
   ];

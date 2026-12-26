@@ -175,6 +175,10 @@ export interface OperationRecord {
   price?: string;
   offer_id?: string;
   source_amount?: string;
+  /** the least a strict send path payment accepts */
+  destination_min?: string;
+  /** the most a strict receive path payment pays */
+  source_max?: string;
   source_asset_type?: string;
   source_asset_code?: string;
   path?: Array<{

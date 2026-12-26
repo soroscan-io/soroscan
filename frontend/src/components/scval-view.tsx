@@ -44,12 +44,15 @@ export function CallSignature({
   name,
   args,
   result,
+  error,
   variant = "call",
   standalone = false,
 }: {
   name: string;
   args: Array<ScDisplay | undefined>;
   result?: ScDisplay;
+  /** stands in for the result of a call that failed */
+  error?: string;
   variant?: "call" | "event";
   /** the call is the whole value, not a phrase inside a sentence */
   standalone?: boolean;
@@ -102,6 +105,9 @@ export function CallSignature({
           <ScValView value={result} />
         </>
       ) : null}
+      {error === undefined ? null : (
+        <span className="text-red-700 dark:text-red-400"> failed: {error}</span>
+      )}
     </code>
   );
 }

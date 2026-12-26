@@ -13,6 +13,7 @@ import {
   ScAddress,
   ScContractInstance,
   ScError,
+  ScErrorCode,
   ScMapEntry,
   ScVal,
   Uint128Parts,
@@ -213,6 +214,10 @@ test("decodes errors and reduces exotic values to their type", () => {
     kind: "text",
     type: "err",
     text: "contract error #5",
+  });
+  const missing = ScError.sceStorage(ScErrorCode.scecMissingValue);
+  expect(decodeScVal(b64(ScVal.scvError(missing)))).toMatchObject({
+    text: "storage error: missing value",
   });
   const instance = ScVal.scvContractInstance(
     new ScContractInstance({
