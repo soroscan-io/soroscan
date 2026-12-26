@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { Address } from "@/components/address";
+import { ReportNotice } from "@/components/address-label";
 import {
   Popover,
   PopoverContent,
@@ -8,11 +9,12 @@ import {
 } from "@/components/ui/popover";
 import { UntrustedText } from "@/components/untrusted-text";
 import { useFlowScene } from "@/features/account/flow/context";
-import { Warning } from "@/features/account/flow/warning";
+import { LookAlikeWarning } from "@/features/account/flow/warning";
 import type { Party } from "@/lib/flow/parties";
 import { codeOf, count, formatMinute } from "@/lib/flow/text";
 import type { Money, Transfer } from "@/lib/flow/transfers";
 import { formatAmount } from "@/lib/format";
+import { kindOf } from "@/lib/labels";
 import { appPath } from "@/lib/network";
 
 function Amount({ money }: { money: Money }) {
@@ -58,7 +60,8 @@ export function PaymentsPopover({
 }) {
   const { flow } = useFlowScene();
   const { address, asset, transfers } = party;
-  const name = flow.names[address];
+  const known = flow.labels.names.get(address);
+  const report = flow.labels.reports.get(address);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -80,15 +83,12 @@ export function PaymentsPopover({
         className="w-[min(26rem,calc(100vw-2rem))] gap-0 p-0"
       >
         <div className="flex flex-col gap-1 border-b px-4 py-3">
-          {name === undefined ? null : (
+          {known === undefined ? null : (
             <p className="font-medium">
-              <UntrustedText value={name.name} maxLength={60} />
-              {name.domain === undefined ? null : (
-                <span className="font-normal text-muted-foreground">
-                  {" "}
-                  <UntrustedText value={name.domain} maxLength={40} />
-                </span>
-              )}
+              <UntrustedText value={known.name} maxLength={60} />{" "}
+              <span className="font-normal text-muted-foreground">
+                {kindOf(address, known)}
+              </span>
             </p>
           )}
           <Address value={address} full />
@@ -101,12 +101,13 @@ export function PaymentsPopover({
             </Link>
           )}
         </div>
-        {isTrade ? null : (
-          <Warning
-            flow={flow}
-            address={address}
+        {isTrade ? null : report === undefined ? (
+          <LookAlikeWarning
+            original={flow.lookAlikes.get(address)}
             className="border-b px-4 py-3"
           />
+        ) : (
+          <ReportNotice report={report} className="border-b px-4 py-3" />
         )}
         <ul className="max-h-72 overflow-y-auto p-2">
           {transfers.map((transfer, index) => (

@@ -15,8 +15,8 @@ export const LEDGER_ARCHIVE =
 // soroscan's own contract-invocations index
 export const INDEXER = "https://api.soroscan.io/**";
 
-// names of well-known accounts, read by the money flow
-export const DIRECTORY = "https://api.stellar.expert/**";
+// soroscan's own list of known names and reported addresses
+export const LABELS = "https://soroscan-io.github.io/**";
 
 export const HORIZON_PROVIDERS = [
   "https://horizon.stellar.org/**",
@@ -33,10 +33,20 @@ export async function blockLiveHosts(page: Page) {
     ...RPC_PROVIDERS,
     LEDGER_ARCHIVE,
     INDEXER,
-    DIRECTORY,
+    LABELS,
   ]) {
     await page.route(pattern, (route) => route.abort());
   }
+}
+
+/** Serves a list with these names and reports in place of the public one. */
+export async function labelWith(
+  page: Page,
+  list: { names?: object[]; reports?: object[] },
+) {
+  await page.route(LABELS, (route) =>
+    route.fulfill({ json: { names: [], reports: [], ...list } }),
+  );
 }
 
 /** Opens a path and proves that no request carried `value` off the site. */

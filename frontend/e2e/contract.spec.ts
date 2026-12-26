@@ -6,6 +6,7 @@ import {
   expectNoLookup,
   HORIZON_PROVIDERS,
   INDEXER,
+  labelWith,
   RPC_PROVIDERS,
 } from "./hermetic";
 
@@ -309,6 +310,21 @@ test("a wasm contract shows its executable, storage, and interface", async ({
   await page.getByRole("tab", { name: "Storage" }).click();
   await expect(page.getByText(/own instance storage/)).toBeVisible();
   await expect(page.getByText("FARM")).toBeVisible();
+});
+
+test("a known contract shows its name", async ({ page }) => {
+  await labelWith(page, {
+    names: [
+      {
+        address: WASM_CONTRACT,
+        name: "Kale tractor",
+        kind: "protocol",
+        source: "https://kale.example/contracts",
+      },
+    ],
+  });
+  await page.goto(`/contract/${WASM_CONTRACT}`);
+  await expect(page.getByText("Kale tractor Protocol")).toBeVisible();
 });
 
 test("a stellar asset contract explains itself instead of showing an empty spec", async ({

@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import {
   keyOf,
-  namesFor,
   partiesAt,
   useBranches,
   type Branch,
@@ -15,6 +14,7 @@ import { lookAlikesIn } from "@/lib/flow/look-alikes";
 import { totalOf, type Party, type Side } from "@/lib/flow/parties";
 import { isBusy, paymentsQuery, rangeOf } from "@/lib/flow/queries";
 import { dropSteps, openStep, START, type Step } from "@/lib/flow/trail";
+import { labelsQuery, NO_LABELS } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 
 /** Everything the money flow of an account shows, and what can be done to it. */
@@ -24,7 +24,7 @@ export function useFlow(address: string) {
   const [views, setViews] = useState<Record<string, BranchView>>({});
   const trail = readTrail(params);
   const { steps } = trail;
-  const { start, assets, origin, branches, names } = useBranches(
+  const { start, assets, origin, branches, labels } = useBranches(
     address,
     trail,
     views,
@@ -82,20 +82,12 @@ export function useFlow(address: string) {
             rangeOf(step, views[keyOf(step)]?.pages ?? 1),
           ),
     );
-    const reached = partiesAt(payments, side, step ?? origin);
-    const named =
-      step === undefined
-        ? namesFor(
-            [
-              partiesAt(payments, "in", origin),
-              partiesAt(payments, "out", origin),
-            ],
-            address,
-          )
-        : namesFor([reached]);
+    const { names } = await client
+      .fetchQuery(labelsQuery(ACTIVE_NETWORK))
+      .catch(() => NO_LABELS);
     return {
-      parties: reached,
-      names: await client.fetchQuery(named).catch(() => ({})),
+      parties: partiesAt(payments, side, step ?? origin),
+      names,
       isBusy: isBusy(payments),
     };
   }
@@ -105,8 +97,8 @@ export function useFlow(address: string) {
     assets,
     branches,
     following,
+    labels,
     lookAlikes: lookAlikesIn([...own, ...parties]),
-    names,
     pages: trail.pages,
     start,
     steps,

@@ -7,8 +7,8 @@ export interface NetworkConfig {
   rpcUrls: string[];
   /** soroscan's own index of contract invocations; empty = not indexed */
   indexerUrls: string[];
-  /** public list of known accounts; empty = none for this network */
-  directoryUrls: string[];
+  /** soroscan's own list of names and reports; empty = none here */
+  labelUrls: string[];
 }
 
 // URL order is the failover order; none of the public endpoints carry an SLA
@@ -27,7 +27,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
       "https://stellar.api.onfinality.io/public",
     ],
     indexerUrls: ["https://api.soroscan.io"],
-    directoryUrls: ["https://api.stellar.expert/explorer/directory"],
+    labelUrls: ["https://soroscan-io.github.io/address-labels"],
   },
   testnet: {
     id: "testnet",
@@ -35,7 +35,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     horizonUrls: ["https://horizon-testnet.stellar.org"],
     rpcUrls: ["https://soroban-testnet.stellar.org"],
     indexerUrls: [],
-    directoryUrls: [],
+    labelUrls: [],
   },
   futurenet: {
     id: "futurenet",
@@ -43,7 +43,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     horizonUrls: ["https://horizon-futurenet.stellar.org"],
     rpcUrls: ["https://rpc-futurenet.stellar.org"],
     indexerUrls: [],
-    directoryUrls: [],
+    labelUrls: [],
   },
 };
 

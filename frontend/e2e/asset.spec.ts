@@ -4,6 +4,7 @@ import {
   expectNoLookup,
   HORIZON_PROVIDERS,
   INDEXER,
+  labelWith,
 } from "./hermetic";
 
 const ISSUER = "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S";
@@ -108,6 +109,39 @@ test("an issued asset shows its identity and ledger standing", async ({
     `/contract/${CONTRACT}`,
   );
   await expect(page.getByText("revocable", { exact: true })).toBeVisible();
+});
+
+test("an issued asset says who issues it", async ({ page }) => {
+  await labelWith(page, {
+    names: [
+      {
+        address: ISSUER,
+        name: "Big Bank",
+        kind: "issuer",
+        source: "https://bank.example/.well-known/stellar.toml",
+      },
+    ],
+  });
+  await page.goto(`/asset/USDC-${ISSUER}`);
+
+  await expect(page.getByText("Big Bank Issuer")).toBeVisible();
+});
+
+test("an asset of a reported issuer warns", async ({ page }) => {
+  await labelWith(page, {
+    reports: [
+      {
+        address: ISSUER,
+        note: "Sells a dollar that nobody pays back.",
+        source: "https://github.com/soroscan-io/address-labels/issues/7",
+      },
+    ],
+  });
+  await page.goto(`/asset/USDC-${ISSUER}`);
+
+  await expect(
+    page.getByText("Sells a dollar that nobody pays back."),
+  ).toBeVisible();
 });
 
 test("an asset nobody holds says so instead of showing numbers", async ({

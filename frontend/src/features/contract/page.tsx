@@ -9,6 +9,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { Address } from "@/components/address";
+import { AddressLabel } from "@/components/address-label";
 import { DataTable, TableSkeleton } from "@/components/data-table";
 import { ScValView } from "@/components/scval-view";
 import { Calendar } from "@/components/ui/calendar";
@@ -799,6 +800,7 @@ export function ContractPage() {
     <EntityShell
       title="Contract"
       identifier={<Address value={target.value} full />}
+      summary={<AddressLabel address={target.value} />}
     >
       {body}
     </EntityShell>

@@ -1,6 +1,6 @@
-import type { KnownName, Names } from "@/lib/directory";
 import type { Party, Side } from "@/lib/flow/parties";
 import { isAddress, issuerOf } from "@/lib/flow/transfers";
+import type { KnownName, Labels } from "@/lib/labels";
 
 /** The account a trail starts from has no step of its own. */
 export const START = -1;
@@ -72,7 +72,7 @@ export function endOf(
   steps: Step[],
   index: number,
   origin: Origin,
-  name?: KnownName,
+  known?: KnownName,
 ): TrailEnd | undefined {
   const { address, asset, parent } = steps[index];
   const [previous, ...earlier] = pathTo(steps, parent, origin);
@@ -88,9 +88,7 @@ export function endOf(
   if (address.startsWith("C")) {
     return "contract";
   }
-  return name?.tags.some((tag) => tag === "exchange" || tag === "custodian")
-    ? "exchange"
-    : undefined;
+  return known?.kind === "exchange" ? "exchange" : undefined;
 }
 
 const STEP =
@@ -138,7 +136,7 @@ export function decodeSteps(text: string, asset: string): Step[] {
 /** What is known about the accounts next to a step. */
 export interface Reached {
   parties: Party[];
-  names: Names;
+  names: Labels["names"];
   /** so many payments that the money of many people mixes here */
   isBusy: boolean;
 }
@@ -183,7 +181,7 @@ export async function* followLargest(
     trail = openStep(trail, index, side, next);
     index = trail.length - 1;
     yield trail;
-    if (endOf(trail, index, origin, names[next.address]) !== undefined) {
+    if (endOf(trail, index, origin, names.get(next.address)) !== undefined) {
       return;
     }
   }

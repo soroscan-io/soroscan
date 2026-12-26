@@ -3,6 +3,7 @@ import {
   blockLiveHosts,
   HORIZON_PROVIDERS,
   INDEXER,
+  labelWith,
   RPC_PROVIDERS,
 } from "./hermetic";
 
@@ -389,6 +390,81 @@ test("renders holdings, signing, and identity", async ({ page }) => {
 
   await expect(page.getByText("greeting")).toBeVisible();
   await expect(page.getByText("aGVsbG8=")).toBeVisible();
+});
+
+const ISSUE_FORM =
+  "https://github.com/soroscan-io/address-labels/issues/new?template=";
+
+test("a known account shows its name and what proves it", async ({ page }) => {
+  await labelWith(page, {
+    names: [
+      {
+        address: G,
+        name: "Big Exchange",
+        kind: "exchange",
+        source: "https://exchange.example/deposits",
+      },
+    ],
+  });
+  await page.goto(`/account/${G}?tab=history`);
+  await expect(page.getByText("Big Exchange Exchange")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Proof" })).toHaveAttribute(
+    "href",
+    "https://exchange.example/deposits",
+  );
+  await expect(page.getByText("This address was reported")).toBeHidden();
+});
+
+test("everybody can name or report an account", async ({ page }) => {
+  await labelWith(page, {});
+  // the list knows the account, not the subaccount id
+  await page.goto(`/account/${MUXED}`);
+  await expect(page.getByText("Name not known")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Suggest one" })).toHaveAttribute(
+    "href",
+    `${ISSUE_FORM}name.yml&address=${G}`,
+  );
+  await expect(
+    page.getByRole("link", { name: "Report", exact: true }),
+  ).toHaveAttribute("href", `${ISSUE_FORM}report.yml&address=${G}`);
+});
+
+test("a reported account warns on every tab", async ({ page }) => {
+  await labelWith(page, {
+    reports: [
+      {
+        address: G,
+        note: "Took rent for a room that does not exist.",
+        source: "https://github.com/soroscan-io/address-labels/issues/7",
+      },
+    ],
+  });
+  for (const tab of ["details", "history", "flow", "offers"]) {
+    await page.goto(`/account/${G}?tab=${tab}`);
+    await expect(
+      page.getByText("Took rent for a room that does not exist."),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("link", { name: "Read the report" }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/soroscan-io/address-labels/issues/7",
+  );
+  await expect(
+    page.getByRole("link", { name: "Report", exact: true }),
+  ).toBeHidden();
+});
+
+test("a list that cannot be read is not taken for an unknown name", async ({
+  page,
+}) => {
+  await page.goto(`/account/${G}`);
+  await expect(
+    page.getByRole("link", { name: "Report", exact: true }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText("Name not known")).toBeHidden();
 });
 
 // the summary carries links now, so a click has to land on the chevron
