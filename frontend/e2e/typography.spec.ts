@@ -76,6 +76,20 @@ const ACCOUNT = {
   data: { greeting: "aGVsbG8=" },
 };
 
+const PAYMENT = {
+  id: "1",
+  paging_token: "1",
+  transaction_hash: HASH,
+  transaction_successful: true,
+  type: "payment",
+  source_account: G1,
+  from: G1,
+  to: G1,
+  amount: "5.0000000",
+  asset_type: "native",
+  created_at: "2026-08-24T10:00:00Z",
+};
+
 function horizonHandler(route: Route) {
   const url = route.request().url();
   // the account page is only worth measuring with a body to render
@@ -91,6 +105,9 @@ function horizonHandler(route: Route) {
   if (url.includes(`/transactions/${HASH}`)) {
     return route.fulfill({ json: TX_DETAIL });
   }
+  if (url.includes(`/ledgers/${LEDGER.sequence}/operations`)) {
+    return route.fulfill({ json: { _embedded: { records: [PAYMENT] } } });
+  }
   if (url.includes("/ledgers/")) {
     return route.fulfill({ json: LEDGER });
   }
@@ -98,10 +115,23 @@ function horizonHandler(route: Route) {
 }
 
 function rpcHandler(route: Route) {
+  const request = route.request().postDataJSON() as {
+    id: number;
+    method: string;
+  };
+  if (request.method === "getLedgerEntries") {
+    return route.fulfill({
+      json: {
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { entries: [], latestLedger: 64000200 },
+      },
+    });
+  }
   return route.fulfill({
     json: {
       jsonrpc: "2.0",
-      id: 1,
+      id: request.id,
       result: {
         status: "healthy",
         latestLedger: 64000200,
@@ -124,19 +154,20 @@ test.beforeEach(async ({ page }) => {
   }
 });
 
-const ROUTES: Array<[string, string]> = [
-  ["home", "/"],
-  ["transaction", `/tx/${HASH}`],
-  ["account", `/account/${G1}`],
-  ["contract", `/contract/${C1}`],
-  ["ledger", "/ledger/64000123"],
-  ["not found", "/no-such-page"],
+// the last column is on the page only once its data has arrived
+const ROUTES: Array<[string, string, string]> = [
+  ["home", "/", "network healthy"],
+  ["transaction", `/tx/${HASH}`, "Transaction fee"],
+  ["account", `/account/${G1}`, "example.com"],
+  ["contract", `/contract/${C1}`, "No live entry was found"],
+  ["ledger", "/ledger/64000123", "sent"],
+  ["not found", "/no-such-page", "not found"],
 ];
 
-for (const [name, path] of ROUTES) {
+for (const [name, path, loadedText] of ROUTES) {
   test(`${name} renders text on the locked type scale`, async ({ page }) => {
     await page.goto(path);
-    await page.waitForTimeout(600);
+    await expect(page.getByText(loadedText).first()).toBeVisible();
 
     const offenders = await page.evaluate(() => {
       const found: Array<{ size: number; line: number; text: string }> = [];

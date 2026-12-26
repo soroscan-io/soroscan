@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   blockLiveHosts,
+  expectNoLookup,
   HORIZON_PROVIDERS,
   LEDGER_ARCHIVE,
   RPC_PROVIDERS,
@@ -985,7 +986,7 @@ test("an unknown hash explains ingestion lag instead of a bare 404", async ({
 });
 
 test("a malformed hash is rejected before any request", async ({ page }) => {
-  await page.goto("/tx/not-a-hash");
+  await expectNoLookup(page, "/tx/not-a-hash", "not-a-hash");
 
   await expect(page.getByText("transaction hash")).toBeVisible();
 });
