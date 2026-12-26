@@ -3,6 +3,7 @@ import * as xdr from "@stellar/stellar-sdk/xdr";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import {
   blockLiveHosts,
+  expectNoLookup,
   HORIZON_PROVIDERS,
   INDEXER,
   RPC_PROVIDERS,
@@ -346,7 +347,8 @@ for (const width of [320, 390]) {
 test("an invalid address is rejected before any request goes out", async ({
   page,
 }) => {
-  await page.goto("/contract/not-a-real-address");
+  const address = "not-a-real-address";
+  await expectNoLookup(page, `/contract/${address}`, address);
   await expect(page.getByText("contract address")).toBeVisible();
 });
 

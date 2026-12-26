@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { blockLiveHosts, HORIZON_PROVIDERS, INDEXER } from "./hermetic";
+import {
+  blockLiveHosts,
+  expectNoLookup,
+  HORIZON_PROVIDERS,
+  INDEXER,
+} from "./hermetic";
 
 const ISSUER = "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S";
 const CONTRACT = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
@@ -130,7 +135,7 @@ test("the native asset page knows itself without any issuer", async ({
 test("a malformed asset reference is called out, not looked up", async ({
   page,
 }) => {
-  await page.goto("/asset/not-an-asset");
+  await expectNoLookup(page, "/asset/not-an-asset", "not-an-asset");
 
   await expect(page.getByText("Not a valid asset")).toBeVisible();
 });

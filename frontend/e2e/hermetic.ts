@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export const RPC_PROVIDERS = [
   "https://mainnet.sorobanrpc.com/**",
@@ -33,4 +33,19 @@ export async function blockLiveHosts(page: Page) {
   ]) {
     await page.route(pattern, (route) => route.abort());
   }
+}
+
+/** Opens a path and proves that no request carried `value` off the site. */
+export async function expectNoLookup(page: Page, path: string, value: string) {
+  const lookups: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const sent = url.pathname + url.search + (request.postData() ?? "");
+    if (url.hostname !== "localhost" && sent.includes(value)) {
+      lookups.push(request.url());
+    }
+  });
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+  expect(lookups).toEqual([]);
 }
