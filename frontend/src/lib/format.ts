@@ -17,17 +17,20 @@ export function truncateMiddle(value: string, visible = 4): string {
   return `${value.slice(0, visible)}...${value.slice(-visible)}`;
 }
 
+/** Cuts a fraction short, but never so far that something looks like nothing. */
+function shorten(amount: string, maxFraction: number): string {
+  const [whole, fraction = ""] = amount.split(".");
+  const first = fraction.search(/[1-9]/);
+  const isTiny = whole === "0" && first >= maxFraction;
+  const shown = fraction
+    .slice(0, isTiny ? first + 2 : maxFraction)
+    .replace(/0+$/, "");
+  return shown === "" ? whole : `${whole}.${shown}`;
+}
+
 /** Display-only trim to 5 fraction digits; full precision stays on detail pages. */
 export function formatXlmDisplay(stroops: string): string {
-  const full = formatAmount(stroops);
-  const dot = full.indexOf(".");
-  if (dot === -1 || full.length - dot - 1 <= 5) {
-    return full;
-  }
-  return full
-    .slice(0, dot + 6)
-    .replace(/0+$/, "")
-    .replace(/\.$/, "");
+  return shorten(formatAmount(stroops), 5);
 }
 
 /**
@@ -67,7 +70,12 @@ export function formatAgo(iso: string, nowMs: number): string {
   if (seconds < 86400) {
     return `${Math.floor(seconds / 3600)}h ago`;
   }
-  return `${Math.floor(seconds / 86400)}d ago`;
+  const days = Math.floor(seconds / 86400);
+  if (days < 60) {
+    return `${days}d ago`;
+  }
+  const months = Math.floor(days / 30.44); // the average length of one
+  return months < 24 ? `${months}mo ago` : `${Math.floor(days / 365.25)}y ago`;
 }
 
 /**
@@ -81,9 +89,11 @@ export function formatDecimalDisplay(value: string, maxFraction = 5): string {
   }
   const [intPart, fraction = ""] = value.split(".");
   const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const trimmed = fraction.slice(0, maxFraction).replace(/0+$/, "");
-  return trimmed === "" ? grouped : grouped + "." + trimmed;
+  return shorten(`${grouped}.${fraction}`, maxFraction);
 }
+
+/** The largest amount there is, which is how a trustline says "no limit". */
+export const MAX_AMOUNT = "922337203685.4775807";
 
 /**
  * A 7-decimal amount string as exact stroops. Anything that is not a
@@ -96,6 +106,11 @@ export function decimalToStroops(value: string): bigint | undefined {
   }
   const [intPart, fraction = ""] = value.split(".");
   return BigInt(intPart + fraction.padEnd(7, "0"));
+}
+
+/** The plain decimal the network writes for an amount, without separators. */
+export function stroopsToDecimal(stroops: bigint): string {
+  return formatAmount(String(stroops)).replaceAll(",", "");
 }
 
 /**

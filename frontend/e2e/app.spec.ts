@@ -1,5 +1,10 @@
 import { expect, test, type Route } from "@playwright/test";
-import { blockLiveHosts, RPC_PROVIDERS } from "./hermetic";
+import {
+  blockLiveHosts,
+  HORIZON_PROVIDERS,
+  RPC_PROVIDERS,
+  sideways,
+} from "./hermetic";
 
 function rpcRoute(latestLedger: number) {
   return (route: Route) => {
@@ -33,17 +38,43 @@ function rpcRoute(latestLedger: number) {
   };
 }
 
+function ledger(sequence: number) {
+  return {
+    sequence,
+    hash: "ab".repeat(32),
+    closed_at: new Date(Date.UTC(2026, 7, 23) + sequence * 5000).toISOString(),
+    successful_transaction_count: 180,
+    failed_transaction_count: 20,
+    operation_count: 400,
+    protocol_version: 27,
+    paging_token: String(sequence),
+  };
+}
+
 test.beforeEach(async ({ page }) => {
   await blockLiveHosts(page);
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/ledgers?order=desc")
+        ? route.fulfill({
+            json: {
+              _embedded: { records: [ledger(64000001), ledger(64000000)] },
+            },
+          })
+        : route.abort(),
+    );
+  }
 });
 
-test("shows network health from the first provider", async ({ page }) => {
+test("shows the newest ledger that the first provider knows", async ({
+  page,
+}) => {
   await page.route(RPC_PROVIDERS[0], rpcRoute(64123456));
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "soroscan" })).toBeVisible();
-  await expect(page.getByText("network healthy")).toBeVisible();
+  await expect(page.getByRole("link", { name: "soroscan" })).toBeVisible();
+  await expect(page.getByText("64,123,456")).toBeVisible();
 });
 
 test("fails over to the next provider when the first is down", async ({
@@ -54,35 +85,53 @@ test("fails over to the next provider when the first is down", async ({
 
   await page.goto("/");
 
-  await expect(page.getByText("network healthy")).toBeVisible();
+  await expect(page.getByText("64,999,999")).toBeVisible();
+  await expect(page.getByText("0.000025 XLM")).toBeVisible();
 });
 
-test("degrades to network unreachable when every provider is down", async ({
-  page,
-}) => {
+test("without any provider of rpc the rest still works", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByText("network unreachable")).toBeVisible({
-    timeout: 20000,
-  });
+  const newest = page.getByText("Latest ledger", { exact: true }).locator("..");
+  await expect(newest).toContainText("64,000,001");
+  await expect(
+    page.getByText("Typical fee", { exact: true }).locator("../.."),
+  ).toHaveText(/-$/);
 });
 
 for (const width of [320, 360, 390]) {
-  test(`every header control fits a ${width}px screen`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto("/");
+  for (const network of ["mainnet", "testnet", "futurenet"]) {
+    test(`a finger can hit every header control at ${width}px on ${network}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/ledger/5?network=${network}`);
 
-    const header = page.getByRole("banner");
-    for (const name of [/Search/, /Switch network/, /Switch to the/]) {
-      const control = header.getByRole("button", { name });
-      await expect(control).toBeInViewport({ ratio: 1 });
-    }
-    const overflow = await header.evaluate(
-      (element) => element.scrollWidth - element.clientWidth,
-    );
-    expect(overflow).toBe(0);
-  });
+      const header = page.getByRole("banner");
+      for (const name of [/Search/, /Switch network/, /Switch to the/]) {
+        const control = header.getByRole("button", { name });
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const box = await control.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(32);
+        expect(box?.height).toBeGreaterThanOrEqual(32);
+      }
+      expect(await sideways(page)).toEqual([]);
+    });
+  }
 }
+
+test("the start page has one search field, not a second one above it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  await expect(page.getByRole("combobox", { name: "Search" })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Search" }),
+  ).toHaveCount(0);
+});
 
 for (const network of ["testnet", "futurenet"]) {
   test(`a ${network} page names its own site as canonical`, async ({

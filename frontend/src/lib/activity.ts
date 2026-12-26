@@ -1,4 +1,4 @@
-import type { OperationRecord, TxRecord } from "@/lib/horizon/client";
+import type { OperationRecord } from "@/lib/horizon/client";
 import { sanitizeChainText } from "@/lib/format";
 import { decodeScAddress, decodeScSymbol } from "@/lib/scval";
 
@@ -33,11 +33,6 @@ export interface PrimaryOp {
   limit?: string;
   /** how many hops a path payment took, when it took more than none */
   hops?: number;
-}
-
-export interface ActivityRow {
-  tx: TxRecord;
-  op?: PrimaryOp;
 }
 
 const OP_PRESENTATIONS: Record<string, { label: string; family: OpFamily }> = {
@@ -87,6 +82,22 @@ export function assetCodeOf(
 
 const INVOKE_CONTRACT_FN = "HostFunctionTypeHostFunctionTypeInvokeContract";
 
+/** What the operation that runs contracts can do besides calling one. */
+const CONTRACT_SETUPS: Record<string, { type: string; label: string }> = {
+  HostFunctionTypeHostFunctionTypeCreateContract: {
+    type: "create_contract",
+    label: "New contract",
+  },
+  HostFunctionTypeHostFunctionTypeCreateContractV2: {
+    type: "create_contract",
+    label: "New contract",
+  },
+  HostFunctionTypeHostFunctionTypeUploadContractWasm: {
+    type: "upload_contract_code",
+    label: "Upload code",
+  },
+};
+
 /** True when the operation calls a contract function (not wasm upload or deploy). */
 export function isContractInvocation(op: OperationRecord): boolean {
   return (
@@ -97,6 +108,16 @@ export function isContractInvocation(op: OperationRecord): boolean {
 // horizon's own address field is empty in practice, so the invoked
 // contract and function come from the first two invocation parameters
 function presentInvoke(op: OperationRecord, base: PrimaryOp): PrimaryOp {
+  const setup = CONTRACT_SETUPS[op.function ?? ""];
+  if (setup !== undefined) {
+    return {
+      ...base,
+      ...setup,
+      from: op.source_account,
+      to: op.address || undefined,
+      toHint: "contract",
+    };
+  }
   const invoke = op.function === INVOKE_CONTRACT_FN;
   const target = invoke
     ? decodeScAddress(op.parameters?.[0]?.value ?? "")
@@ -180,7 +201,7 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
       const maximum = failed ? amountOf(op.source_max) : undefined;
       return {
         ...base,
-        label: swapped ? "Swap" : base.label,
+        ...(swapped ? { label: "Swap", family: "dex" as const } : {}),
         from: op.from,
         to: op.to,
         amount: minimum ?? amountOf(op.amount),
@@ -262,7 +283,17 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
       };
     case "set_trust_line_flags":
     case "allow_trust":
-      return { ...base, from: op.source_account, to: op.trustor };
+      return {
+        ...base,
+        from: op.source_account,
+        to: op.trustor,
+        assetCode: assetCodeOf(op.asset_type, op.asset_code),
+        assetIssuer: op.asset_issuer,
+      };
+    case "begin_sponsoring_future_reserves":
+      return { ...base, from: op.source_account, to: op.sponsored_id };
+    case "end_sponsoring_future_reserves":
+      return { ...base, from: op.source_account, to: op.begin_sponsor };
     case "change_trust": {
       const to = op.trustee ?? op.asset_issuer;
       return {
@@ -285,34 +316,4 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
     default:
       return { ...base, from: op.source_account };
   }
-}
-
-const HASH_SHAPE = /^[0-9a-f]{64}$/;
-
-/**
- * Pairs each transaction with its first operation so the feed can show
- * what a transaction does. Operations come from a separate lookback
- * window; a transaction whose operations fall outside it renders
- * without the presentation and stays a plain row.
- */
-export function buildActivityRows(
-  txs: TxRecord[],
-  ops: OperationRecord[],
-): ActivityRow[] {
-  const primaryByTx = new Map<string, OperationRecord>();
-  for (const op of ops) {
-    const current = primaryByTx.get(op.transaction_hash);
-    // paging tokens of one tx share a length, so string order is numeric
-    if (current === undefined || op.paging_token < current.paging_token) {
-      primaryByTx.set(op.transaction_hash, op);
-    }
-  }
-  // a hash that is not hex-64 is provider garbage; it must never be
-  // rendered, linked, copied, or interpolated into a request path
-  return txs
-    .filter((tx) => HASH_SHAPE.test(tx.hash))
-    .map((tx) => {
-      const op = primaryByTx.get(tx.hash);
-      return op === undefined ? { tx } : { tx, op: presentOperation(op) };
-    });
 }

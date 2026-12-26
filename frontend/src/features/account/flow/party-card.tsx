@@ -127,7 +127,7 @@ export function PartyCard({
       className={cn(
         "border bg-card py-2 transition-colors",
         isLeftward ? "ps-7" : "pe-7",
-        isOpen ? "border-primary" : "hover:border-foreground/30",
+        isOpen ? "border-chart" : "hover:border-foreground/30",
       )}
     >
       <button

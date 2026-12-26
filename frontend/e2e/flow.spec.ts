@@ -4,6 +4,7 @@ import {
   HORIZON_PROVIDERS,
   LABELS,
   labelWith,
+  sideways,
 } from "./hermetic";
 
 const ME = "GAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWYPX";
@@ -236,6 +237,26 @@ test("one press follows the largest amounts, and its link shows the same trail",
   await expect(page).toHaveURL(/tab=flow&asset=XLM$/);
 });
 
+test("an account closed with nothing on it left no money to follow", async ({
+  page,
+}) => {
+  const merge = {
+    ...PAYMENTS.at(-1),
+    transaction: {
+      result_xdr: "AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAA==",
+    },
+  };
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes(`/accounts/${COPY}/payments`)
+        ? route.fulfill({ json: { _embedded: { records: [merge] } } })
+        : route.fallback(),
+    );
+  }
+  await page.goto(`/account/${COPY}?tab=flow`);
+  await expect(page.getByText("There is no money to follow")).toBeVisible();
+});
+
 test("money that was traded is followed as what it became", async ({
   page,
 }) => {
@@ -266,6 +287,16 @@ test("the trail works without any names", async ({ page }) => {
   await page.goto(`/account/${ME}?tab=flow`);
   await page.getByRole("button", { name: "Follow the largest" }).click();
   await expect(card(page, short(EXCHANGE))).toBeVisible();
+});
+
+test("the mark on a name in a card is as wide as the name", async ({
+  page,
+}) => {
+  await page.goto(`/account/${ME}?tab=flow`);
+  const name = page.locator(`[data-address="${BOSS}"]`).first();
+  const mark = await name.boundingBox();
+  const last = await name.locator("> :last-child").boundingBox();
+  expect(mark!.x + mark!.width - last!.x - last!.width).toBeLessThan(8);
 });
 
 test("the payments behind a card lead to their transactions", async ({
@@ -310,6 +341,19 @@ test("an account that could not be loaded can be tried again", async ({
   isDown = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(card(page, short(BROKER))).toBeVisible();
+});
+
+test("code that did not load is there after another try", async ({ page }) => {
+  // twice, as in a browser that does not ask again until the page is new
+  let failures = 2;
+  await page.route(/\/assets\/money-flow-.*\.js$/, (route) =>
+    failures-- > 0 ? route.abort() : route.fallback(),
+  );
+  await page.goto(`/account/${ME}?tab=flow`);
+  await expect(page.getByText("Could not load the money flow.")).toBeVisible();
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(card(page, short(FRIEND))).toBeVisible();
+  await expect(page).toHaveURL(`/account/${ME}?tab=flow`);
 });
 
 test("a transaction leads to where its money went", async ({ page }) => {
@@ -365,10 +409,33 @@ test("on a phone the trail is a list that never scrolls sideways", async ({
       expect(box!.x).toBeGreaterThan(boxes[i - 1]!.x);
     }
   }
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  expect(await sideways(page)).toEqual([]);
+});
+
+test("the longest amounts fit a small phone too", async ({ page }) => {
+  const token = { ...USDC, asset_code: "W".repeat(12) };
+  const most = "922337203685.4775807";
+  const records = [pay(BOSS, ME, most, token), pay(ME, FRIEND, most, token)];
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/payments")
+        ? route.fulfill({
+            json: {
+              _embedded: {
+                records: records.map((payment, index) => ({
+                  ...PAYMENTS[index],
+                  ...payment,
+                })),
+              },
+            },
+          })
+        : route.fallback(),
+    );
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/account/${ME}?tab=flow`);
+  await expect(card(page, short(FRIEND))).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
 });
 
 test("a map wider than the page keeps the newest account in view", async ({

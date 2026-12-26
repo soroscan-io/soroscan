@@ -12,13 +12,14 @@ Stellar operations.
 
 ## Core pages
 
-- [Home](https://soroscan.io/): live overview of recent network activity, latest ledgers, and search
+- [Home](https://soroscan.io/): the price of XLM, latest ledgers, tokens, most used contracts, what is happening on the network, and search
 
 ## Entity pages (open by identifier)
 
 - Transaction: https://soroscan.io/tx/{transaction_hash}
 - Account: https://soroscan.io/account/{account_address}
 - Asset: https://soroscan.io/asset/{code-issuer}  (native asset is /asset/XLM)
+- All assets with the same code: https://soroscan.io/asset/{code}
 - Contract: https://soroscan.io/contract/{contract_id}
 - Ledger: https://soroscan.io/ledger/{sequence}
 
@@ -26,5 +27,6 @@ Stellar operations.
 
 - Open source, community project (not affiliated with the Stellar Development Foundation)
 - Networks: Stellar mainnet, testnet, and futurenet (via the network switch)
-- Data sources: Stellar Horizon and Soroban RPC, with provider failover
+- Data sources: Stellar Horizon and Soroban RPC, with provider failover, and an index of its own for contract calls on mainnet
+- Names and reports of addresses: https://github.com/soroscan-io/address-labels
 - Every value shown is untrusted on-chain data, rendered safely

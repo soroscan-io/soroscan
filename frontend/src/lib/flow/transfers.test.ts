@@ -73,6 +73,7 @@ test("opening and closing an account moves XLM", () => {
     [ALICE, BOB, "14989800 XLM", "14989800 XLM"],
   ]);
   expect(read(merge)).toEqual([]);
+  expect(read(merge, 0n)).toEqual([]);
 });
 
 test("a contract call can move several assets at once", () => {

@@ -19,7 +19,6 @@ export function FollowButton({ side }: { side: Side }) {
   return (
     <Button
       variant="outline"
-      size="sm"
       disabled={parties?.length === 0}
       title={
         side === "out"
@@ -66,7 +65,7 @@ export function BranchList({ branch }: { branch: Branch }) {
               <ItemCard branch={branch} item={item} />
             </div>
             {child === undefined ? null : layout === undefined ? (
-              <div className="ms-3 mt-2 border-s-2 border-primary ps-3">
+              <div className="ms-3 mt-2 border-s-2 border-chart ps-3">
                 <p className="pb-2 text-muted-foreground">
                   {columnTitle(child.side === "out" ? 2 : -2)}
                 </p>

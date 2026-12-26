@@ -1,22 +1,60 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/** Horizontal room one level of nesting takes. */
-export const TREE_STEP = 24;
+/** Rows tied together by lines. A level takes less room in a narrow panel. */
+export function Tree({
+  label,
+  className,
+  children,
+}: {
+  label?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <ol
+      aria-label={label}
+      className={cn("[--tree-step:24px] stacked:[--tree-step:16px]", className)}
+    >
+      {children}
+    </ol>
+  );
+}
 
-/**
- * Where a connector's centre sits inside its own level: half an identicon,
- * so the line drops out of the middle of the address it belongs to.
- */
-export const TREE_LINE = 7;
+const LEAST_ROOM = "12rem"; // for the words, at any depth
 
-// a hairline is one pixel wide, so its box starts half a pixel before the
-// centre it is meant to sit on
-function stem(centre: number) {
-  return centre - 0.5;
+export function TreeRow({
+  depth = 1,
+  className,
+  children,
+}: {
+  depth?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const indent = `var(--tree-step) * ${depth}`;
+  return (
+    <li
+      className={cn("relative py-2", className)}
+      style={{
+        paddingInlineStart: `calc(${indent})`,
+        minWidth: `calc(${indent} + ${LEAST_ROOM})`,
+      }}
+    >
+      {children}
+    </li>
+  );
+}
+
+// where the line of a level stands: in the middle of the identicon of the
+// address it drops out of. It is one pixel wide, so its box starts half a
+// pixel before that
+function lineOf(level: number): string {
+  return `calc(var(--tree-step) * ${level} + 6.5px)`;
 }
 
 // how far the elbow reaches toward the label
-const STUB = 10;
+const STUB = "min(10px, var(--tree-step) - 11px)";
 
 // the elbow points at the row's first line rather than at the middle of the
 // row, so a label that wraps to two lines does not drag the connector down
@@ -28,11 +66,11 @@ const FIRST_LINE = "calc(0.5rem + 0.5lh)";
  * below. Positioned against the row box rather than its contents, so it
  * runs the full height and meets the row below without a break.
  */
-export function TreeGuide({ start }: { start: number }) {
+export function TreeGuide({ level }: { level: number }) {
   return (
     <span
       className="absolute inset-y-0 w-px bg-border"
-      style={{ insetInlineStart: stem(start) }}
+      style={{ insetInlineStart: lineOf(level) }}
     />
   );
 }
@@ -42,19 +80,30 @@ export function TreeGuide({ start }: { start: number }) {
  * across to the label. The last child stops at its own first line instead
  * of carrying the line on to a sibling that is not there.
  */
-export function TreeElbow({ start, last }: { start: number; last: boolean }) {
+export function TreeElbow({
+  level = 0,
+  last,
+}: {
+  /** the level of the parent */
+  level?: number;
+  last: boolean;
+}) {
   return (
     <>
       <span
         className={cn("absolute top-0 w-px bg-border", !last && "bottom-0")}
         style={{
-          insetInlineStart: stem(start),
+          insetInlineStart: lineOf(level),
           height: last ? FIRST_LINE : undefined,
         }}
       />
       <span
         className="absolute h-px bg-border"
-        style={{ insetInlineStart: stem(start), top: FIRST_LINE, width: STUB }}
+        style={{
+          insetInlineStart: lineOf(level),
+          top: FIRST_LINE,
+          width: STUB,
+        }}
       />
     </>
   );

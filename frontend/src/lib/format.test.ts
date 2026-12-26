@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  decimalToStroops,
   formatAgo,
   formatAmount,
   formatDecimalDisplay,
   formatTimestamp,
+  stroopsToDecimal,
   subtractDecimalStrings,
   formatXlmDisplay,
   sanitizeChainText,
@@ -46,6 +48,17 @@ test("formatXlmDisplay trims display precision without rounding up", () => {
   expect(formatXlmDisplay("10000000")).toBe("1");
 });
 
+test("an amount that is not nothing never looks like nothing", () => {
+  expect(formatXlmDisplay("1")).toBe("0.0000001");
+  expect(formatXlmDisplay("0")).toBe("0");
+  expect(formatDecimalDisplay("0.0000001")).toBe("0.0000001");
+  expect(formatDecimalDisplay("0.0000129")).toBe("0.00001");
+  expect(formatDecimalDisplay("0.0001234", 3)).toBe("0.00012");
+  expect(formatDecimalDisplay("0.5", 0)).toBe("0.5");
+  expect(formatDecimalDisplay("7.0000001")).toBe("7");
+  expect(formatDecimalDisplay("0.0000000")).toBe("0");
+});
+
 test("formatAmount handles zero decimals and non-integer input", () => {
   expect(formatAmount("1234", 0)).toBe("1,234");
   expect(formatAmount("abc")).toBe("abc");
@@ -84,6 +97,10 @@ test("formatAgo formats ages and refuses malformed timestamps", () => {
   const now = Date.parse("2026-08-24T12:00:10Z");
   expect(formatAgo("2026-08-24T12:00:06Z", now)).toBe("4s ago");
   expect(formatAgo("2026-08-24T11:58:00Z", now)).toBe("2m ago");
+  expect(formatAgo("2026-06-26T12:00:00Z", now)).toBe("59d ago");
+  expect(formatAgo("2026-06-20T12:00:00Z", now)).toBe("2mo ago");
+  expect(formatAgo("2024-09-01T12:00:00Z", now)).toBe("23mo ago");
+  expect(formatAgo("2015-11-03T22:29:05Z", now)).toBe("10y ago");
   expect(formatAgo("not a date", now)).toBe("-");
   expect(formatAgo("", now)).toBe("-");
 });
@@ -100,4 +117,13 @@ test("formatTimestamp renders an absolute time with its zone", () => {
   expect(rendered).toMatch(/\d{2}:\d{2}:\d{2}/);
   expect(rendered).toMatch(/UTC|GMT/);
   expect(formatTimestamp("not a date")).toBe("-");
+});
+
+test("writes stroops as the decimal the network expects", () => {
+  expect(stroopsToDecimal(0n)).toBe("0");
+  expect(stroopsToDecimal(1n)).toBe("0.0000001");
+  expect(stroopsToDecimal(12_345_678_900_000_000n)).toBe("1234567890");
+  expect(decimalToStroops(stroopsToDecimal(9_223_372_036_854_775_807n))).toBe(
+    9_223_372_036_854_775_807n,
+  );
 });

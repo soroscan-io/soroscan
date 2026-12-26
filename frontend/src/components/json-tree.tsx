@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
+import { QuotedText } from "@/components/quoted-text";
 import { Skeleton } from "@/components/ui/skeleton";
-import { sanitizeChainText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // decoded XDR nests deeply but not without bound; anything past this is a
@@ -13,11 +13,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// keeps every key at one level on the same x whether or not its value can
-// be folded
-function Gutter() {
-  return <span className="me-1 inline-block size-3.5" aria-hidden="true" />;
-}
+// the room a chevron takes, so that every key at one level starts on the same
+// x whether or not its value can be folded, and so does what wraps below it
+const UNFOLDED = "ps-4.5";
 
 function Key({ name }: { name?: string }) {
   if (name === undefined) {
@@ -25,7 +23,9 @@ function Key({ name }: { name?: string }) {
   }
   return (
     <>
-      <span className="text-sky-700 dark:text-sky-300">{`"${name}"`}</span>
+      <span className="wrap-anywhere text-sky-800 dark:text-sky-300">
+        {`"${name}"`}
+      </span>
       <span className={PUNCTUATION}>: </span>
     </>
   );
@@ -43,11 +43,11 @@ function Leaf({ value }: { value: unknown }) {
     );
   }
   if (typeof value === "number") {
-    return <span className="text-amber-700 dark:text-amber-400">{value}</span>;
+    return <span className="text-amber-800 dark:text-amber-400">{value}</span>;
   }
   return (
-    <bdi className="break-all text-emerald-700 dark:text-emerald-400">
-      {`"${sanitizeChainText(String(value))}"`}
+    <bdi className="break-all text-emerald-800 dark:text-emerald-400">
+      <QuotedText value={String(value)} full="wide" />
     </bdi>
   );
 }
@@ -94,8 +94,7 @@ export function JsonTree({
 
   if (!branch || depth > MAX_DEPTH) {
     return (
-      <div className="whitespace-pre-wrap">
-        <Gutter />
+      <div className={cn(UNFOLDED, "whitespace-pre-wrap")}>
         <Key name={name} />
         {depth > MAX_DEPTH ? (
           <span className={PUNCTUATION}>...</span>
@@ -114,8 +113,7 @@ export function JsonTree({
 
   if (entries.length === 0) {
     return (
-      <div>
-        <Gutter />
+      <div className={UNFOLDED}>
         <Key name={name} />
         <span className={PUNCTUATION}>{open + close}</span>
         {comma}
@@ -136,7 +134,7 @@ export function JsonTree({
           className={cn(PUNCTUATION, "json-folded")}
         >{` ... ${close}`}</span>
       </summary>
-      <div className="ms-1.5 border-s border-border/50 ps-3">
+      <div className="ms-1.5 border-s border-border/50 ps-1 @min-[50rem]:ps-3">
         {entries.map(([key, child], index) => (
           <JsonTree
             key={key ?? index}
@@ -147,8 +145,7 @@ export function JsonTree({
           />
         ))}
       </div>
-      <div>
-        <Gutter />
+      <div className={UNFOLDED}>
         <span className={PUNCTUATION}>{close}</span>
         {comma}
       </div>

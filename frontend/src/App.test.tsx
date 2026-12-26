@@ -34,15 +34,26 @@ test("renders the app shell while offline", () => {
 
   renderApp();
 
-  expect(
-    screen.getByRole("heading", { level: 1, name: "soroscan" }),
-  ).toBeDefined();
+  expect(screen.getByRole("link", { name: "soroscan" })).toBeDefined();
 });
 
-test("shows network health when rpc responds", async () => {
+test("the newest ledger is the one that rpc knows first", async () => {
+  const known = Array.from({ length: 3 }, (_, index) => ({
+    sequence: 55443320 - index,
+    hash: "ab".repeat(32),
+    closed_at: new Date(1_000_000 - index * 5000).toISOString(),
+    successful_transaction_count: 40,
+    failed_transaction_count: 10,
+    operation_count: 60,
+    protocol_version: 30,
+    paging_token: String(index),
+  }));
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: unknown, init?: RequestInit) => {
+    vi.fn(async (url: unknown, init?: RequestInit) => {
+      if (String(url).includes("/ledgers?")) {
+        return Response.json({ _embedded: { records: known } });
+      }
       const request = JSON.parse(String(init?.body)) as { id: number };
       return new Response(
         JSON.stringify({
@@ -64,7 +75,11 @@ test("shows network health when rpc responds", async () => {
 
   renderApp();
 
-  expect(await screen.findByText("network healthy")).toBeDefined();
+  // its digits come in one after the other
+  const isNewest = (_: string, node: Element | null) =>
+    node?.tagName === "DD" && node.textContent.startsWith("55,443,322");
+  expect(await screen.findByText(isNewest)).toBeDefined();
+  expect(await screen.findByText("55,443,320")).toBeDefined();
 });
 
 test("a url with a broken escape still shows the site", async () => {

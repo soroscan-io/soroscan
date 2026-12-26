@@ -29,6 +29,7 @@ import {
 import { readPageText } from "@/lib/ai/page-text";
 import { useAiChat } from "@/lib/ai/use-ai-chat";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
+import { explain, hasPhrase, hasSecret } from "@/lib/search-problem";
 import { cn } from "@/lib/utils";
 
 function keyOf(entity: AiRef | null | undefined): string {
@@ -38,10 +39,15 @@ function keyOf(entity: AiRef | null | undefined): string {
 export function AiChatWidget() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [removed, setRemoved] = useState<"secret" | "phrase">();
+  const [isChecking, setChecking] = useState(false);
   const [mutedRoute, setMutedRoute] = useState<string | null>(null);
   const chat = useAiChat();
+  const isBusy = chat.pending || isChecking;
   const location = useLocation();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const routeCtx = routeEntityFromPath(location.pathname);
@@ -62,7 +68,10 @@ export function AiChatWidget() {
   useEffect(() => {
     if (open) {
       inputRef.current?.focus();
+    } else if (wasOpen.current && document.activeElement === document.body) {
+      openerRef.current?.focus(); // it was inside of what is gone now
     }
+    wasOpen.current = open;
   }, [open]);
 
   useEffect(() => {
@@ -70,8 +79,9 @@ export function AiChatWidget() {
       return;
     }
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false);
+      // whatever lies above the chat closes first
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        close();
       }
     }
     document.addEventListener("keydown", handleEscape);
@@ -85,6 +95,11 @@ export function AiChatWidget() {
     }
   }, [chat.turns]);
 
+  function close() {
+    setOpen(false);
+    setRemoved(undefined);
+  }
+
   function readOpenPage(): AiPage | null {
     if (routeCtx && !useRouteContext) {
       return null;
@@ -97,35 +112,51 @@ export function AiChatWidget() {
     };
   }
 
-  function send(question: string) {
+  function write(text: string) {
+    // off the screen at once, long before anybody could send it
+    const isSecret = hasSecret(text);
+    setDraft(isSecret ? "" : text);
+    setRemoved(isSecret ? "secret" : undefined);
+  }
+
+  async function send(question: string) {
     const trimmed = question.trim();
-    if (!trimmed || chat.pending) {
+    if (!trimmed || isBusy) {
       return;
     }
-    chat.ask(trimmed, readOpenPage(), ACTIVE_NETWORK);
+    const page = readOpenPage();
+    setChecking(true);
+    const isPhrase = await hasPhrase(trimmed);
+    setChecking(false);
     setDraft("");
+    setRemoved(isPhrase ? "phrase" : undefined);
+    if (!isPhrase) {
+      chat.ask(trimmed, page, ACTIVE_NETWORK);
+    }
   }
 
   function startOver() {
     chat.clear();
+    setRemoved(undefined);
     inputRef.current?.focus();
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    send(draft);
+    void send(draft);
   }
 
   function handleComposerKey(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      send(draft);
+      void send(draft);
     }
   }
 
   if (!open) {
     return (
       <button
+        ref={openerRef}
         type="button"
         aria-label="Ask Soroscan AI"
         onClick={() => setOpen(true)}
@@ -145,6 +176,7 @@ export function AiChatWidget() {
     );
   }
 
+  const warning = removed && explain({ kind: removed });
   return (
     <div
       role="dialog"
@@ -166,7 +198,7 @@ export function AiChatWidget() {
         <button
           type="button"
           aria-label="Close"
-          onClick={() => setOpen(false)}
+          onClick={close}
           className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <CloseGlyph className="size-4" />
@@ -186,7 +218,10 @@ export function AiChatWidget() {
         className="flex-1 space-y-4 overflow-y-auto px-4 py-3"
       >
         {chat.turns.length === 0 ? (
-          <EmptyState context={subject} onPick={send} />
+          <EmptyState
+            context={subject}
+            onPick={(question) => void send(question)}
+          />
         ) : (
           chat.turns.map((turn) => (
             <div key={turn.id} className="space-y-3">
@@ -224,7 +259,7 @@ export function AiChatWidget() {
               <button
                 key={question}
                 type="button"
-                onClick={() => send(question)}
+                onClick={() => void send(question)}
                 className="rounded-full border border-border px-2.5 py-1 text-xs transition-colors hover:border-primary/50 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {question}
@@ -232,11 +267,17 @@ export function AiChatWidget() {
             ))}
           </div>
         ) : null}
+        {warning ? (
+          <p role="alert" className="pb-2.5 text-pretty">
+            <span className="font-medium">{warning.title}.</span> {warning.text}
+          </p>
+        ) : null}
         <div className="flex items-end gap-2">
           <Textarea
             ref={inputRef}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            readOnly={isChecking}
+            onChange={(event) => write(event.target.value)}
             onKeyDown={handleComposerKey}
             rows={1}
             aria-label="Ask a question"
@@ -252,7 +293,7 @@ export function AiChatWidget() {
             size="icon"
             aria-label="Send"
             className="size-9 shrink-0 rounded-full"
-            disabled={draft.trim() === "" || chat.pending}
+            disabled={draft.trim() === "" || isBusy}
           >
             <SendGlyph className="size-[18px]" />
           </Button>
@@ -288,7 +329,7 @@ function ContextBar({
         className="-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted"
       >
         {active ? (
-          <EyeGlyph className="size-4 text-primary" />
+          <EyeGlyph className="size-4 dark:text-chart" />
         ) : (
           <EyeOffGlyph className="size-4 text-muted-foreground" />
         )}
@@ -338,7 +379,11 @@ function EmptyState({
 
 function SoroscanAvatar() {
   return (
-    <span className="flex size-7 shrink-0 items-center justify-center self-start rounded-full border border-border bg-muted">
+    <span
+      role="img"
+      aria-label="Soroscan AI"
+      className="flex size-7 shrink-0 items-center justify-center self-start rounded-full border border-border bg-muted"
+    >
       <LogoMark size={16} className="text-foreground" />
     </span>
   );
@@ -346,7 +391,11 @@ function SoroscanAvatar() {
 
 function UserAvatar() {
   return (
-    <span className="flex size-7 shrink-0 items-center justify-center self-start rounded-full border border-border bg-muted text-muted-foreground">
+    <span
+      role="img"
+      aria-label="You"
+      className="flex size-7 shrink-0 items-center justify-center self-start rounded-full border border-border bg-muted text-muted-foreground"
+    >
       <UserGlyph className="size-4" />
     </span>
   );
@@ -394,7 +443,7 @@ function ErrorRow({
       <p className="text-sm text-muted-foreground">
         {message ?? "Something went wrong. Try again."}
       </p>
-      <Button variant="outline" size="sm" onClick={onRetry}>
+      <Button variant="outline" onClick={onRetry}>
         Try again
       </Button>
     </div>

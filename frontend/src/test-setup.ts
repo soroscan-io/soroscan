@@ -16,3 +16,18 @@ class StubEventSource {
 if (typeof globalThis.EventSource === "undefined") {
   globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
 }
+
+// nor ResizeObserver, and nothing in it has a size anyway
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
+// nor matchMedia; a test that cares about the device brings its own
+if (typeof globalThis.matchMedia === "undefined") {
+  globalThis.matchMedia = () =>
+    Object.assign(new EventTarget(), { matches: false }) as MediaQueryList;
+}

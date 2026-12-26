@@ -136,27 +136,20 @@ test("renders a closed ledger with stats, mix, and transactions", async ({
     page.getByText("Aug 18, 2026, 10:00:00 UTC").first(),
   ).toBeVisible();
   // the close duration comes from the gap to the previous ledger
-  await expect(page.getByText("5.3s")).toBeVisible();
-  await expect(page.getByText("+30")).toBeVisible();
+  await expect(page.getByText("5.3s after the one before it")).toBeVisible();
+  await expect(page.getByText("185 succeeded, 30 failed")).toBeVisible();
   await expect(page.getByText("of 1,000 submitted")).toBeVisible();
   // the soroban stats come from the soroscan indexer, not horizon
   await expect(page.getByText("3 contracts")).toBeVisible();
   await expect(page.getByText("XLM collected")).toBeVisible();
-  // the ledger map draws one square per transaction, linked to its page
-  await expect(
-    page.getByRole("link", { name: /Payment failed transaction/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Each square is one transaction", { exact: false }),
-  ).toBeVisible();
   // the transaction list reuses the shared history rows
   await expect(page.getByText("harvest(")).toBeVisible();
 
-  // raw header data hides behind a disclosure, linked prev hash included
-  await expect(page.getByText("Fee pool")).not.toBeVisible();
-  await page.getByText("Show ledger internals").click();
-  await expect(page.getByText("Fee pool")).toBeVisible();
-  await expect(page.getByRole("link", { name: "a0b1...a0b1" })).toBeVisible();
+  // the rest of the header, linked prev hash included
+  await expect(page.getByText("10,382,649.54682 XLM")).toBeVisible();
+  await expect(page.getByText("XLM counted")).toBeVisible();
+  await page.getByRole("link", { name: "a0b1...a0b1" }).click();
+  await expect(page).toHaveURL("/ledger/63999999");
 });
 
 test("type chips summarize the ledger and filter its list", async ({
@@ -177,16 +170,18 @@ test("type chips summarize the ledger and filter its list", async ({
   await expect(page.getByText("harvest(")).toBeVisible();
 
   // each chip carries its count; picking one narrows the list to its type
-  await page.getByRole("button", { name: "Payment 1" }).click();
-  await expect(page.getByText("harvest(")).not.toBeVisible();
-  await expect(page.getByText("tried to send 5 XLM")).toBeVisible();
+  const calls = page.getByRole("button", { name: "Contract calls 1" });
+  await calls.click();
+  await expect(page.getByText("harvest(")).toBeVisible();
+  await expect(page.getByText("tried to send 5 XLM")).not.toBeVisible();
 
   // picking the active chip again lifts the filter
-  await page.getByRole("button", { name: "Payment 1" }).click();
-  await expect(page.getByText("harvest(")).toBeVisible();
+  await calls.click();
+  await expect(page.getByText("tried to send 5 XLM")).toBeVisible();
 
-  // the failed chip is its own dimension, cutting across the types
-  await page.getByRole("button", { name: "failed 1" }).click();
+  // what failed did nothing, so it is no payment but a kind of its own
+  await expect(page.getByRole("button", { name: /^Payments/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Failed 1" }).click();
   await expect(page.getByText("harvest(")).not.toBeVisible();
   await expect(page.getByText("tried to send 5 XLM")).toBeVisible();
 });
@@ -201,8 +196,16 @@ test("a future ledger explains it has not closed yet", async ({ page }) => {
 
   await page.goto("/ledger/4000000000");
 
-  await expect(page.getByText(/has not closed yet/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "This ledger does not exist yet" }),
+  ).toBeVisible();
   await expect(page.getByText("64,000,000", { exact: true })).toBeVisible();
+  await expect(page.getByText(/due in about 6\d\d years/)).toBeVisible();
+  // there is nothing after it either
+  await expect(page.getByRole("link", { name: "Next ledger" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
 });
 
 test("a ledger before recorded history explains itself", async ({ page }) => {
@@ -223,7 +226,11 @@ test("a ledger before recorded history explains itself", async ({ page }) => {
 
   await page.goto("/ledger/50457424");
 
-  await expect(page.getByText(/older than the data provider/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "This ledger is older than the records at hand",
+    }),
+  ).toBeVisible();
 });
 
 test("a truncated old ledger explains the retention window", async ({
@@ -238,7 +245,11 @@ test("a truncated old ledger explains the retention window", async ({
 
   await page.goto("/ledger/123");
 
-  await expect(page.getByText(/older than the data provider/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "This ledger is older than the records at hand",
+    }),
+  ).toBeVisible();
 });
 
 test("a future ledger resolves itself once the network catches up", async ({
@@ -252,7 +263,8 @@ test("a future ledger resolves itself once the network catches up", async ({
       return route.fulfill(NOT_FOUND);
     }
     ledgerCalls += 1;
-    if (ledgerCalls === 1) {
+    // the servers write it down only after the network has closed it
+    if (ledgerCalls <= 3) {
       return route.fulfill(NOT_FOUND);
     }
     return route.fulfill({ json: { ...LEDGER, sequence: 64000001 } });
@@ -268,8 +280,28 @@ test("a future ledger resolves itself once the network catches up", async ({
 
   await page.goto("/ledger/64000001");
 
-  await expect(page.getByText(/has not closed yet/)).toBeVisible();
-  await expect(page.getByText("+30")).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByRole("heading", { name: "This ledger does not exist yet" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "This ledger is not in the records yet",
+    }),
+  ).toBeVisible();
+  await expect(page.getByText("185 succeeded")).toBeVisible({
+    timeout: 15000,
+  });
+});
+
+test("there is no ledger 0, and the first one is one click away", async ({
+  page,
+}) => {
+  await page.goto("/ledger/0");
+  await expect(
+    page.getByRole("heading", { name: "There is no ledger 0" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Open ledger 1" }).click();
+  await expect(page).toHaveURL("/ledger/1");
 });
 
 test("a new ledger shows its contract calls once they are counted", async ({
@@ -291,7 +323,7 @@ test("a new ledger shows its contract calls once they are counted", async ({
   await page.clock.install();
 
   await page.goto("/ledger/64000000");
-  await expect(page.getByText("not indexed yet")).toBeVisible();
+  await expect(page.getByText("not counted yet")).toBeVisible();
 
   indexed = true;
   await page.clock.fastForward(6000);

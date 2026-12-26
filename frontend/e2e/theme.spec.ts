@@ -48,6 +48,21 @@ test("a first visit follows the system preference", async ({ browser }) => {
   await context.close();
 });
 
+test("an open page goes along when the device turns dark", async ({ page }) => {
+  await page.goto("/");
+  const bar = page.locator('meta[name="theme-color"]');
+  await expect(bar).toHaveAttribute("content", "#efeeeb");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  // the bar of a phone's browser has the color of the page
+  await expect(bar).toHaveAttribute("content", "#131316");
+  const background = await page.evaluate(
+    () => getComputedStyle(document.body).backgroundColor,
+  );
+  expect(background).toBe("rgb(19, 19, 22)");
+});
+
 test("the toggle switches the theme and the choice survives a reload", async ({
   page,
 }) => {
@@ -60,6 +75,11 @@ test("the toggle switches the theme and the choice survives a reload", async ({
 
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/dark/);
+
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#131316",
+  );
 
   // an explicit choice outlives the system preference on later visits
   await page.emulateMedia({ colorScheme: "light" });

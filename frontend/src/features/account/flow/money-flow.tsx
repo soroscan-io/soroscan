@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Link2 } from "lucide-react";
 import { AssetIcon } from "@/components/asset-icon";
+import { PartNotLoaded } from "@/components/explanation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
@@ -79,7 +80,6 @@ function CopyLinkButton() {
   return (
     <Button
       variant="outline"
-      size="sm"
       onClick={() =>
         void navigator.clipboard
           .writeText(window.location.href)
@@ -111,7 +111,6 @@ function ReadingLine({ flow }: { flow: Flow }) {
       {canReadMore ? (
         <Button
           variant="outline"
-          size="sm"
           disabled={isPlaceholderData}
           onClick={() => flow.readMore(flow.branches[0])}
         >
@@ -120,7 +119,7 @@ function ReadingLine({ flow }: { flow: Flow }) {
       ) : null}
       {flow.steps.length > 0 ? (
         <>
-          <Button variant="outline" size="sm" onClick={flow.startOver}>
+          <Button variant="outline" onClick={flow.startOver}>
             Start over
           </Button>
           <CopyLinkButton key={window.location.href} />
@@ -176,16 +175,6 @@ function ChipsSkeleton() {
   );
 }
 
-/** What stands here until the page knows that there is an account. */
-export function MoneyFlowSkeleton() {
-  return (
-    <div className="flex flex-col gap-5">
-      <Intro />
-      <ChipsSkeleton />
-    </div>
-  );
-}
-
 /**
  * Where the money of an account came from and where it went, one hop after
  * another. It reads public payment records only, so it shows what could have
@@ -196,10 +185,7 @@ export function MoneyFlow({ address }: { address: string }) {
   const isWide = useMediaQuery("(min-width: 1024px)");
   if (flow.start.isError) {
     return (
-      <p className="text-muted-foreground">
-        Could not load this account's payments; the data providers are
-        unreachable.
-      </p>
+      <PartNotLoaded what="the payments of this account" query={flow.start} />
     );
   }
   if (flow.start.data !== undefined && flow.assets.length === 0) {

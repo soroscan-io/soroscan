@@ -1,22 +1,13 @@
 import type { ReactNode } from "react";
 import { Address } from "@/components/address";
-import {
-  DataCell,
-  DataRow,
-  DataTable,
-  TableSkeleton,
-  type Column,
-} from "@/components/data-table";
+import { AssetLink } from "@/components/asset-link";
 import { CallSignature } from "@/components/scval-view";
-import { UntrustedText } from "@/components/untrusted-text";
+import { ACTIVE_NETWORK } from "@/lib/network";
+import { isWellKnown } from "@/lib/market";
 import { tokenMove, type TokenMove } from "@/lib/token-move";
-import {
-  TreeElbow,
-  TreeGuide,
-  TREE_LINE,
-  TREE_STEP,
-} from "@/components/tree-lines";
+import { Tree, TreeElbow, TreeGuide, TreeRow } from "@/components/tree-lines";
 import type { TraceCall, TraceEvent } from "@/lib/tx-trace";
+import { useFits } from "@/lib/use-fits";
 import { cn } from "@/lib/utils";
 
 interface TraceRow {
@@ -40,24 +31,21 @@ interface TraceRow {
 function MoveLine({ move }: { move: TokenMove }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-mono">
-        {move.amount}
-        {move.code === undefined ? null : (
-          <span className="text-muted-foreground">
-            {" "}
-            <UntrustedText value={move.code} maxLength={12} />
-          </span>
-        )}
-      </span>
+      <span className="font-mono">{move.amount}</span>{" "}
+      <AssetLink
+        code={move.code}
+        issuer={move.issuer}
+        showDomain={!isWellKnown(move)}
+      />{" "}
       {move.from === undefined ? null : (
         <>
-          <span className="text-muted-foreground">from</span>
-          <Address value={move.from} />
+          <span className="text-muted-foreground">from</span>{" "}
+          <Address value={move.from} />{" "}
         </>
       )}
       {move.to === undefined ? null : (
         <>
-          <span className="text-muted-foreground">to</span>
+          <span className="text-muted-foreground">to</span>{" "}
           <Address value={move.to} />
         </>
       )}
@@ -79,9 +67,8 @@ export function EventSignature({ event }: { event: TraceEvent }) {
   );
 }
 
-// the tree is flattened into rows so it can share the tabular surface the
-// rest of the page uses, and the nesting is redrawn with connector lines
-// instead of by indenting whole blocks
+// the tree is flattened into rows, and the nesting is redrawn with connector
+// lines instead of by indenting whole blocks
 function flattenCall(
   call: TraceCall,
   caller: string | undefined,
@@ -122,7 +109,7 @@ function flattenCall(
   children.forEach((child, position) => {
     const last = position === children.length - 1;
     if ("event" in child) {
-      const move = tokenMove(child.event);
+      const move = tokenMove(ACTIVE_NETWORK, child.event);
       rows.push({
         key: `${key}-event-${child.index}`,
         depth: depth + 1,
@@ -174,28 +161,14 @@ function flatten(calls: TraceCall[], invoker?: string): TraceRow[] {
   );
 }
 
-const COLUMNS: Column[] = [{ label: "Function call" }];
-const MIN_WIDTH = "min-w-[34rem]";
-
-/** The tree's table while the transaction meta is still being fetched. */
-export function CallTreeSkeleton() {
-  return <TableSkeleton columns={COLUMNS} minWidth={MIN_WIDTH} rows={3} />;
-}
-
-const CELL_PADDING = 12; // matches the shared cell's inline padding
-
-function lineStart(level: number) {
-  return CELL_PADDING + TREE_LINE + level * TREE_STEP;
-}
-
 function Connectors({ row }: { row: TraceRow }) {
   return (
     <>
       {row.guides.map((continues, level) =>
-        continues ? <TreeGuide key={level} start={lineStart(level)} /> : null,
+        continues ? <TreeGuide key={level} level={level} /> : null,
       )}
       {row.depth > 0 ? (
-        <TreeElbow start={lineStart(row.depth - 1)} last={row.lastSibling} />
+        <TreeElbow level={row.depth - 1} last={row.lastSibling} />
       ) : null}
     </>
   );
@@ -209,9 +182,9 @@ function Connectors({ row }: { row: TraceRow }) {
 export function AuthTraceNote() {
   return (
     <p className="pb-3 text-muted-foreground">
-      Reconstructed from the transaction's signed authorization data: only
-      sub-calls that required authorization appear, and return values are
-      unknown.
+      The public servers have no record of how this ran. This is what the sender
+      signed for, so calls that needed no signature are missing, and so are the
+      answers.
     </p>
   );
 }
@@ -245,39 +218,39 @@ export function CallTree({
   if (rows.length === 0) {
     return null;
   }
+  return <TraceRows rows={rows} />;
+}
+
+function TraceRows({ rows }: { rows: TraceRow[] }) {
+  const [watch, fits] = useFits();
   return (
-    <DataTable minWidth={MIN_WIDTH} columns={COLUMNS} headless={continuation}>
-      {rows.map((row) => (
-        <DataRow key={row.key} divided={false}>
-          <DataCell className="relative py-2">
+    // a deep tree scrolls in its own place, and never widens the table that
+    // it may be part of
+    <div
+      ref={watch}
+      className={cn("contain-inline-size", fits ? null : "overflow-x-auto")}
+    >
+      {/* the tint of a call reaches a little past the end of a full line */}
+      <Tree label="Function calls" className="pe-1.5">
+        {rows.map((row) => (
+          <TreeRow
+            key={row.key}
+            depth={row.depth}
+            // wide spaces rather than margins, which would indent a line
+            // that starts with them
+            className="[word-spacing:0.25rem]"
+          >
             <Connectors row={row} />
-            <span
-              className="block"
-              // depth is data, so the indent is computed rather than
-              // enumerated as a class per level
-              style={{ paddingInlineStart: row.depth * TREE_STEP }}
-            >
-              {row.actor ? <Address value={row.actor} /> : null}
-              {row.kind === "move" ? null : (
-                <span
-                  className={cn(
-                    "me-2 text-muted-foreground",
-                    row.actor ? "ms-2" : undefined,
-                  )}
-                >
-                  {row.kind === "event" ? "event" : "call"}
-                </span>
-              )}
-              {row.target ? <Address value={row.target} /> : null}
-              {/* the tint carries its own padding, so the gap before it is
-                  narrower than the one between two bare words */}
-              <span className={row.target ? "ms-1.5" : undefined}>
-                {row.signature}
+            {row.actor ? <Address value={row.actor} /> : null}{" "}
+            {row.kind === "move" ? null : (
+              <span className="text-muted-foreground">
+                {row.kind === "event" ? "event" : "call"}
               </span>
-            </span>
-          </DataCell>
-        </DataRow>
-      ))}
-    </DataTable>
+            )}{" "}
+            {row.target ? <Address value={row.target} /> : null} {row.signature}
+          </TreeRow>
+        ))}
+      </Tree>
+    </div>
   );
 }

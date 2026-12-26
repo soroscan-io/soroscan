@@ -1,651 +1,487 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ChevronLeft, ChevronRight, CircleX } from "lucide-react";
+import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { Address } from "@/components/address";
-import { Card, CardContent } from "@/components/ui/card";
-import { DataTable } from "@/components/data-table";
-import { InfoHint } from "@/components/info-hint";
-import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
-import { HistoryRow, Pager } from "@/features/history-table";
-import {
-  HISTORY_COLUMNS,
-  HISTORY_MIN_WIDTH,
-  PAGED_TABLE,
-} from "@/features/history-table-layout";
+import { Explanation, NotLoaded } from "@/components/explanation";
+import { Panel } from "@/components/panel";
+import { Stat, StatRow, StatSkeleton } from "@/components/stat";
+import { EntityShell, Row } from "@/features/entity-shell";
+import { HistorySkeleton } from "@/features/history-table";
 import { InvalidEntity } from "@/features/invalid-entity";
-import { OpTag } from "@/components/op-tag";
-import { presentOperation, type OpFamily } from "@/lib/activity";
+import { Transactions } from "@/features/ledger/transactions";
+import { count, formatMinute, formatSpan } from "@/lib/flow/text";
 import {
   formatAgo,
+  formatAmount,
   formatDecimalDisplay,
   formatTimestamp,
   subtractDecimalStrings,
 } from "@/lib/format";
-import { useSeo } from "@/lib/seo";
 import {
   BeforeHistoryError,
   NotFoundError,
   type LedgerRecord,
 } from "@/lib/horizon/client";
 import { indexerAvailable } from "@/lib/indexer/client";
+import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { ENTRIES, UNKNOWN, type Art } from "@/lib/pixel-drawings";
 import {
   healthQuery,
-  ledgerOperationsQuery,
+  LEDGER_CLOSE_MS,
   ledgerQuery,
   ledgerSorobanQuery,
+  oldestLedgerQuery,
 } from "@/lib/queries";
-import { classifySearch } from "@/lib/search";
+import { readId } from "@/lib/search";
+import { useSeo } from "@/lib/seo";
 import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
 
-const MAX_LEDGER_SEQUENCE = 4294967295; // u32, per the ledger header
-const TX_PAGE_SIZE = 25;
-const FAILED_FILTER = "__failed"; // never a real type label, so it cannot collide
-// entrance stagger stops after the first screenful, so a page of two
-// hundred rows does not spend seconds trickling in
-const MAX_STAGGER_STEPS = 12;
+const IS_INDEXED = indexerAvailable(ACTIVE_NETWORK);
+const ART: Art = { rows: ENTRIES, className: "text-chart" };
 
-function staggerDelay(index: number) {
-  return {
-    animationDelay: `calc(${Math.min(index, MAX_STAGGER_STEPS)} * var(--duration-stagger))`,
-  };
-}
+// shared with the placeholder, so the two cannot name a number differently
+const STAT = {
+  transactions: {
+    index: 0,
+    label: "Transactions",
+    hint: "Everything this ledger applied. A failed transaction changes nothing but still pays its fee, so it stays on the record.",
+  },
+  operations: {
+    index: 1,
+    label: "Operations",
+    hint: "The single steps of those transactions; one can hold up to 100. Steps of failed transactions were submitted but not applied.",
+  },
+  calls: {
+    index: 2,
+    label: "Contract calls",
+    hint: "Transactions that called a smart contract directly in this ledger, counted by Soroscan's own index.",
+  },
+  fees: {
+    index: 3,
+    label: "Fees",
+    hint: "What all of its transactions paid together. The network keeps it, and nobody can spend it again.",
+  },
+};
 
-function LedgerSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {[0, 1, 2, 3].map((index) => (
-        <div key={index} className="rounded-xl border border-border/60 p-4">
-          <ValueBar className="w-16" />
-          <div className="mt-3">
-            <ValueBar className="w-24" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Stat({
+function StepLink({
+  to,
   label,
-  value,
-  sub,
-  hint,
-  index,
+  icon: Icon,
+  isOff,
 }: {
+  to: number;
   label: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  hint?: ReactNode;
-  index: number;
+  icon: LucideIcon;
+  isOff: boolean;
 }) {
   return (
-    <div className="tx-row-in flex flex-col gap-1" style={staggerDelay(index)}>
-      <div className="font-mono text-xl font-bold leading-none tabular-nums">
-        {value}
-      </div>
-      {sub === undefined ? null : (
-        <div className="truncate font-mono text-muted-foreground">{sub}</div>
+    <Link
+      to={appPath(`/ledger/${to}`)}
+      aria-label={label}
+      aria-disabled={isOff}
+      tabIndex={isOff ? -1 : undefined}
+      className={cn(
+        "flex size-9 items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        isOff && "pointer-events-none opacity-40",
       )}
-      <div className="flex items-center gap-1.5 text-muted-foreground">
-        {label}
-        {hint === undefined ? null : <InfoHint>{hint}</InfoHint>}
-      </div>
-    </div>
+    >
+      <Icon className="size-4" aria-hidden="true" />
+    </Link>
   );
 }
 
-const FAMILY_CELL: Record<OpFamily, string> = {
-  contract: "bg-sky-500/80",
-  transfer: "bg-emerald-500/70",
-  dex: "bg-violet-500/70",
-  config: "bg-zinc-500/50",
-  other: "bg-zinc-500/50",
-};
-const MAP_CELL_LIMIT = 600;
-
-type PresentedRow = {
-  entry: { hash: string };
-  op: { label: string; family: OpFamily };
-  failed: boolean;
-};
-
-/**
- * The ledger as mempool.space draws a block: one square per transaction,
- * laid out in the order the ledger applied them. Color carries the type,
- * red alone marks failure so it pops out of any crowd, and the type chips
- * double as this map's legend and filter: a pick dims everything else.
- */
-function LedgerMap({
-  rows,
-  filter,
-  truncated,
-}: {
-  rows: PresentedRow[];
-  filter: string;
-  truncated: boolean;
-}) {
-  if (rows.length < 2) {
-    return null;
-  }
-  const shown = rows.slice(0, MAP_CELL_LIMIT);
-  const matches = (row: PresentedRow) =>
-    filter === "" ||
-    (filter === FAILED_FILTER ? row.failed : row.op.label === filter);
-  return (
-    <div className="reveal-in flex flex-col gap-2">
-      <div className="flex flex-wrap gap-[3px]">
-        {shown.map((row) => (
-          <Link
-            key={row.entry.hash}
-            to={appPath(`/tx/${row.entry.hash}`)}
-            aria-label={`${row.op.label}${row.failed ? " failed" : ""} transaction ${row.entry.hash}`}
-            title={
-              row.op.label +
-              (row.failed ? " (failed) " : " ") +
-              row.entry.hash.slice(0, 8)
-            }
-            className={
-              "size-2.5 rounded-[2px] transition-opacity hover:ring-1 hover:ring-ring " +
-              (row.failed ? "bg-red-500/80" : FAMILY_CELL[row.op.family]) +
-              (matches(row) ? "" : " opacity-20")
-            }
-          />
-        ))}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Each square is one transaction, in the order the ledger applied them
-        {truncated || rows.length > MAP_CELL_LIMIT
-          ? "; the largest ledgers show their first squares"
-          : ""}
-        .
-      </p>
-    </div>
-  );
-}
-
-function closeDuration(ledger: LedgerRecord, prev: LedgerRecord | undefined) {
+function secondsBetween(
+  ledger: LedgerRecord,
+  prev: LedgerRecord | undefined,
+): string | undefined {
   if (prev === undefined) {
     return undefined;
   }
   const seconds =
     (Date.parse(ledger.closed_at) - Date.parse(prev.closed_at)) / 1000;
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 60) {
-    return undefined;
-  }
-  return seconds.toFixed(1);
+  return seconds > 0 && seconds <= 60 ? seconds.toFixed(1) : undefined;
 }
 
-function SequenceNav({
-  sequence,
-  latest,
+function LedgerStats({
+  ledger,
+  prev,
 }: {
-  sequence: number;
-  latest: number | undefined;
+  ledger: LedgerRecord;
+  prev?: LedgerRecord;
 }) {
-  const atTip = latest !== undefined && sequence >= latest;
-  const arrow =
-    "flex size-7 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
-  const disabled = " pointer-events-none opacity-40";
-  return (
-    <span className="flex items-center gap-2">
-      <Link
-        to={appPath(`/ledger/${sequence - 1}`)}
-        aria-label="Previous ledger"
-        className={arrow + (sequence <= 1 ? disabled : "")}
-      >
-        <ChevronLeft className="size-4" aria-hidden="true" />
-      </Link>
-      <span className="font-mono">{sequence.toLocaleString("en-US")}</span>
-      <Link
-        to={appPath(`/ledger/${sequence + 1}`)}
-        aria-label="Next ledger"
-        className={arrow + (atTip ? disabled : "")}
-      >
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Link>
-    </span>
-  );
-}
-
-/**
- * The types this page of the ledger holds, as counted chips that filter
- * the list: the summary is the control. A count covers the loaded page,
- * which for most ledgers is the whole ledger.
- */
-function TypeChips({
-  counts,
-  selected,
-  onSelect,
-  failedCount,
-}: {
-  counts: Map<
-    string,
-    { family: Parameters<typeof OpTag>[0]["family"]; count: number }
-  >;
-  selected: string;
-  onSelect: (label: string) => void;
-  failedCount: number;
-}) {
-  if (counts.size < 2 && failedCount === 0) {
-    return null;
-  }
-  return (
-    <div className="reveal-in flex flex-wrap items-center gap-2">
-      {[...counts.entries()].map(([label, entry]) => {
-        const active = selected === label;
-        return (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelect(active ? "" : label)}
-            className={
-              "rounded-sm transition-opacity" +
-              (active
-                ? " ring-2 ring-ring"
-                : selected !== ""
-                  ? " opacity-50 hover:opacity-100"
-                  : " hover:opacity-80")
-            }
-          >
-            <OpTag family={entry.family}>
-              {label}
-              <span className="font-mono text-xs opacity-80">
-                {entry.count}
-              </span>
-            </OpTag>
-          </button>
-        );
-      })}
-      {failedCount === 0 ? null : (
-        <button
-          type="button"
-          aria-pressed={selected === FAILED_FILTER}
-          onClick={() =>
-            onSelect(selected === FAILED_FILTER ? "" : FAILED_FILTER)
-          }
-          className={
-            "rounded-sm transition-opacity" +
-            (selected === FAILED_FILTER
-              ? " ring-2 ring-ring"
-              : selected !== ""
-                ? " opacity-50 hover:opacity-100"
-                : " hover:opacity-80")
-          }
-        >
-          <span className="inline-flex h-6 items-center gap-1.5 rounded-sm bg-red-500/10 ps-1.5 pe-[7px] font-medium text-red-600 dark:text-red-400">
-            <CircleX className="size-4 shrink-0" aria-hidden="true" />
-            failed
-            <span className="font-mono text-xs opacity-80">{failedCount}</span>
-          </span>
-        </button>
-      )}
-    </div>
-  );
-}
-
-function LedgerBody({ ledger }: { ledger: LedgerRecord }) {
-  const now = useNow();
-  const top = useRef<HTMLDivElement>(null);
-  const [typeFilter, setTypeFilter] = useState("");
-  const [pageIndex, setPageIndex] = useState(0);
-  const sequence = ledger.sequence;
-  const prev = useQuery({
-    ...ledgerQuery(ACTIVE_NETWORK, String(sequence - 1)),
-    enabled: sequence > 1,
+  const {
+    data: soroban,
+    isPending,
+    isError,
+  } = useQuery({
+    ...ledgerSorobanQuery(ACTIVE_NETWORK, ledger.sequence),
+    enabled: IS_INDEXED,
   });
-  const soroban = useQuery({
-    ...ledgerSorobanQuery(ACTIVE_NETWORK, sequence),
-    enabled: indexerAvailable(ACTIVE_NETWORK),
-  });
-  const activity = useQuery(
-    ledgerOperationsQuery(ACTIVE_NETWORK, String(sequence)),
-  );
-
-  const duration = closeDuration(ledger, prev.data);
+  const {
+    successful_transaction_count: succeeded,
+    failed_transaction_count: failed,
+    operation_count: applied,
+    tx_set_operation_count: submitted = applied,
+  } = ledger;
+  const total = succeeded + failed;
   const fees = subtractDecimalStrings(
     ledger.fee_pool ?? "",
-    prev.data?.fee_pool ?? "",
+    prev?.fee_pool ?? "",
   );
-  const submitted = ledger.tx_set_operation_count;
-  const stats = soroban.data;
+  return (
+    <StatRow>
+      <Stat
+        {...STAT.transactions}
+        value={total.toLocaleString("en-US")}
+        sub={
+          total === 0 ? (
+            "nothing happened"
+          ) : failed === 0 ? (
+            "all succeeded"
+          ) : (
+            <>
+              {succeeded.toLocaleString("en-US")} succeeded,{" "}
+              <span className="text-destructive">
+                {failed.toLocaleString("en-US")} failed
+              </span>
+            </>
+          )
+        }
+      />
+      <Stat
+        {...STAT.operations}
+        value={applied.toLocaleString("en-US")}
+        sub={
+          submitted === 0
+            ? undefined
+            : submitted === applied
+              ? "all applied"
+              : `of ${submitted.toLocaleString("en-US")} submitted`
+        }
+      />
+      {!IS_INDEXED ? null : isPending ? (
+        <StatSkeleton {...STAT.calls} />
+      ) : (
+        <Stat
+          {...STAT.calls}
+          value={
+            soroban?.indexed ? soroban.invocations.toLocaleString("en-US") : "-"
+          }
+          sub={
+            soroban?.indexed
+              ? count(soroban.contracts, "contract")
+              : isError
+                ? "could not be loaded"
+                : "not counted yet"
+          }
+        />
+      )}
+      <Stat
+        {...STAT.fees}
+        value={fees === undefined ? "-" : formatDecimalDisplay(fees)}
+        sub="XLM collected"
+      />
+    </StatRow>
+  );
+}
 
-  const entries = activity.data?.entries;
-  const presented = useMemo(() => {
-    if (entries === undefined) {
-      return [];
-    }
-    return entries.map((entry) => {
-      const first = entry.operations[0];
-      return {
-        entry,
-        op: presentOperation(first),
-        failed:
-          first.transaction_successful === false ||
-          first.transaction?.successful === false,
-      };
-    });
-  }, [entries]);
-  const typeCounts = useMemo(() => {
-    const counts = new Map<
-      string,
-      { family: (typeof presented)[number]["op"]["family"]; count: number }
-    >();
-    for (const { op } of presented) {
-      const current = counts.get(op.label);
-      if (current === undefined) {
-        counts.set(op.label, { family: op.family, count: 1 });
-      } else {
-        current.count += 1;
+function About({ ledger }: { ledger: LedgerRecord }) {
+  return (
+    <Panel title="About this ledger">
+      <dl className="grid lg:grid-cols-2 lg:gap-x-12">
+        <Row label="Closed">{formatTimestamp(ledger.closed_at)}</Row>
+        <Row
+          label="Protocol"
+          hint="The version of the rules the network followed."
+        >
+          {ledger.protocol_version}
+        </Row>
+        <Row label="Hash" hint="The fingerprint of everything in this ledger.">
+          <Address value={ledger.hash} />
+        </Row>
+        {ledger.prev_hash === undefined ? null : (
+          <Row
+            label="Previous hash"
+            hint="Each ledger names the one before it, which is what makes them a chain."
+          >
+            <Link
+              to={appPath(`/ledger/${ledger.sequence - 1}`)}
+              className="font-mono text-link transition-colors hover:text-link-hover"
+            >
+              {ledger.prev_hash.slice(0, 4)}...{ledger.prev_hash.slice(-4)}
+            </Link>
+          </Row>
+        )}
+        {ledger.total_coins === undefined ? null : (
+          <Row
+            label="XLM counted"
+            hint={
+              hasMarket(ACTIVE_NETWORK)
+                ? "Every XLM the network knows of. About 55 billion of it are gone for good: Stellar's foundation destroyed them in 2019 by locking the account that holds them."
+                : "Every XLM that existed at that moment."
+            }
+          >
+            {formatDecimalDisplay(ledger.total_coins)} XLM
+          </Row>
+        )}
+        {ledger.fee_pool === undefined ? null : (
+          <Row
+            label="Fee pool"
+            hint="All fees paid up to this ledger. Nobody can spend from it."
+          >
+            {formatDecimalDisplay(ledger.fee_pool)} XLM
+          </Row>
+        )}
+        {ledger.base_fee_in_stroops === undefined ? null : (
+          <Row
+            label="Base fee"
+            hint="The least each operation had to pay. 1 XLM is 10,000,000 stroops."
+          >
+            {ledger.base_fee_in_stroops} stroops
+          </Row>
+        )}
+        {ledger.base_reserve_in_stroops === undefined ? null : (
+          <Row
+            label="Base reserve"
+            hint="What an account has to leave untouched for each thing it keeps on the network."
+          >
+            {formatAmount(String(ledger.base_reserve_in_stroops))} XLM
+          </Row>
+        )}
+        {ledger.max_tx_set_size === undefined ? null : (
+          <Row
+            label="Room for"
+            hint="The most operations that fit into one ledger. Contract calls have a limit of their own."
+          >
+            {count(ledger.max_tx_set_size, "operation")}
+          </Row>
+        )}
+      </dl>
+    </Panel>
+  );
+}
+
+function LedgerSkeleton() {
+  return (
+    <>
+      <StatRow>
+        {Object.values(STAT)
+          .filter((name) => IS_INDEXED || name !== STAT.calls)
+          .map((name) => (
+            <StatSkeleton key={name.label} {...name} />
+          ))}
+      </StatRow>
+      <HistorySkeleton />
+    </>
+  );
+}
+
+function Closing({
+  ledger,
+  prev,
+}: {
+  ledger: LedgerRecord;
+  prev?: LedgerRecord;
+}) {
+  const now = useNow();
+  const seconds = secondsBetween(ledger, prev);
+  return (
+    <p className="text-muted-foreground">
+      The network closed it {formatAgo(ledger.closed_at, now)}
+      {seconds === undefined ? "" : `, ${seconds}s after the one before it`}.
+    </p>
+  );
+}
+
+function LedgerLink({
+  sequence,
+  children,
+}: {
+  sequence: number;
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to={appPath(`/ledger/${sequence}`)}
+      className="text-link transition-colors hover:text-link-hover"
+    >
+      {children ?? sequence.toLocaleString("en-US")}
+    </Link>
+  );
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const NEW_LEDGERS = 12; // about a minute
+
+function NotYet({ sequence, latest }: { sequence: number; latest: number }) {
+  const wait = (sequence - latest) * LEDGER_CLOSE_MS;
+  return (
+    <Explanation title="This ledger does not exist yet">
+      <p>
+        The network is at ledger <LedgerLink sequence={latest} />. A new one
+        comes about every 5 seconds, so this one is due in{" "}
+        {wait < MINUTE ? "a few seconds" : `about ${formatSpan(wait)}`}.
+        {wait < HOUR ? " This page opens it by itself." : null}
+      </p>
+    </Explanation>
+  );
+}
+
+/** For a ledger that has closed, but that nobody can show yet. */
+function NotWritten() {
+  return (
+    <Explanation title="This ledger is not in the records yet">
+      <p>
+        It is closed, but the public servers that Soroscan reads have not
+        written it down. That takes a few seconds most of the time. This page
+        opens it by itself.
+      </p>
+    </Explanation>
+  );
+}
+
+function TooOld({ oldest }: { oldest?: LedgerRecord }) {
+  return (
+    <Explanation
+      title="This ledger is older than the records at hand"
+      next={
+        oldest === undefined ? null : (
+          <LedgerLink sequence={oldest.sequence}>
+            Open the oldest one
+          </LedgerLink>
+        )
       }
+    >
+      <p>
+        It exists, but the public servers that Soroscan reads keep only the last
+        part of the history.
+        {oldest === undefined
+          ? null
+          : ` Their oldest ledger is ${oldest.sequence.toLocaleString("en-US")}, from ${formatMinute(oldest.closed_at)}.`}
+      </p>
+    </Explanation>
+  );
+}
+
+function Ledger({ sequence: seq }: { sequence: number }) {
+  const ledger = useQuery(ledgerQuery(ACTIVE_NETWORK, String(seq)));
+  useSeo({
+    title: `Ledger ${seq} - Soroscan`,
+    description: `Stellar ledger ${seq} on Soroscan: transactions, operations, and close time.`,
+    noindex: ledger.isError,
+  });
+  const { data: prev } = useQuery({
+    ...ledgerQuery(ACTIVE_NETWORK, String(seq - 1)),
+    enabled: ledger.isSuccess && seq > 1,
+  });
+  const health = useQuery(healthQuery(ACTIVE_NETWORK));
+
+  const latest = health.data?.latestLedger;
+  // a number far too high is refused as if it came before the history
+  const isMissing =
+    ledger.error instanceof NotFoundError ||
+    ledger.error instanceof BeforeHistoryError;
+  const isClosed = latest !== undefined && seq <= latest;
+  const oldest = useQuery({
+    ...oldestLedgerQuery(ACTIVE_NETWORK),
+    enabled: isMissing && isClosed,
+  });
+  // where the history begins is not needed to tell that of a new one
+  const isNew =
+    isClosed &&
+    (seq > latest - NEW_LEDGERS ||
+      (ledger.error instanceof NotFoundError &&
+        oldest.isSuccess &&
+        seq >= oldest.data.sequence));
+  const { refetch } = ledger;
+  useEffect(() => {
+    if (isMissing && isNew) {
+      void refetch(); // it can be there with every ledger that follows
     }
-    return new Map(
-      [...counts.entries()].sort((a, b) => b[1].count - a[1].count),
+  }, [isMissing, isNew, latest, refetch]);
+
+  const isLoading =
+    ledger.isPending ||
+    (isMissing &&
+      (health.isPending || (isClosed && !isNew && oldest.isPending)));
+  let body: ReactNode;
+  if (isLoading) {
+    body = <LedgerSkeleton />;
+  } else if (ledger.isSuccess) {
+    body = (
+      <>
+        <LedgerStats ledger={ledger.data} prev={prev} />
+        <Transactions key={seq} sequence={seq} />
+        <About ledger={ledger.data} />
+      </>
     );
-  }, [presented]);
-  const failedCount = presented.filter(({ failed }) => failed).length;
-  const filteredEntries =
-    typeFilter === ""
-      ? presented
-      : typeFilter === FAILED_FILTER
-        ? presented.filter(({ failed }) => failed)
-        : presented.filter(({ op }) => op.label === typeFilter);
-  const pageCount = Math.max(
-    1,
-    Math.ceil(filteredEntries.length / TX_PAGE_SIZE),
-  );
-  const currentPage = Math.min(pageIndex, pageCount - 1);
-  const shownEntries = filteredEntries.slice(
-    currentPage * TX_PAGE_SIZE,
-    (currentPage + 1) * TX_PAGE_SIZE,
-  );
-  // the whole list is in memory, so the pager is a plain index walk
-  const pages = {
-    cursor: currentPage === 0 ? undefined : String(currentPage),
-    depth: currentPage,
-    atStart: currentPage === 0,
-    next: () => setPageIndex((index) => index + 1),
-    back: () => setPageIndex((index) => Math.max(0, index - 1)),
-    reset: () => setPageIndex(0),
-  };
-  const selectType = (label: string) => {
-    setTypeFilter(label);
-    setPageIndex(0);
-  };
+  } else if (isMissing && isNew) {
+    body = <NotWritten />;
+  } else if (isMissing && isClosed) {
+    body = <TooOld oldest={oldest.data} />;
+  } else if (isMissing && latest !== undefined) {
+    body = <NotYet sequence={seq} latest={latest} />;
+  } else {
+    // without the newest one it is not known on which side of the history a
+    // missing ledger lies
+    body = <NotLoaded what="this ledger" query={isMissing ? health : ledger} />;
+  }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="reveal-in flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-        <span>
-          {formatAgo(ledger.closed_at, now)}{" "}
-          <span>{formatTimestamp(ledger.closed_at)}</span>
-        </span>
-        {duration === undefined ? null : (
-          <span>
-            closed in <span className="font-mono">{duration}s</span>
-          </span>
-        )}
-        <span>Protocol {ledger.protocol_version}</span>
-      </div>
+    <EntityShell
+      title={`Ledger ${seq.toLocaleString("en-US")}`}
+      art={ART}
+      action={
+        <nav aria-label="Next to it" className="flex gap-2">
+          <StepLink
+            to={seq - 1}
+            label="Previous ledger"
+            icon={ChevronLeft}
+            isOff={seq <= 1}
+          />
+          <StepLink
+            to={seq + 1}
+            label="Next ledger"
+            icon={ChevronRight}
+            isOff={latest !== undefined && seq >= latest}
+          />
+        </nav>
+      }
+      summary={
+        ledger.isSuccess ? <Closing ledger={ledger.data} prev={prev} /> : null
+      }
+    >
+      {body}
+    </EntityShell>
+  );
+}
 
-      <Card className="flat">
-        <CardContent className="flex flex-col gap-6 py-6">
-          <div className="grid grid-cols-2 gap-6 lg:grid-cols-4 lg:divide-x lg:divide-border/60">
-            <Stat
-              index={0}
-              label="Transactions"
-              hint="Everything this ledger applied. A failed transaction changes nothing but still pays its fee, so it stays on the record."
-              value={
-                <>
-                  {ledger.successful_transaction_count.toLocaleString("en-US")}
-                  {ledger.failed_transaction_count > 0 ? (
-                    <span className="text-red-600 dark:text-red-400">
-                      {" "}
-                      +{ledger.failed_transaction_count.toLocaleString("en-US")}
-                    </span>
-                  ) : null}
-                </>
-              }
-              sub={
-                ledger.failed_transaction_count > 0
-                  ? "succeeded + failed"
-                  : "all succeeded"
-              }
-            />
-            <Stat
-              index={1}
-              label="Operations"
-              hint="Operations the ledger applied, against how many its transaction set carried in. The gap is work that failed or was surged out."
-              value={ledger.operation_count.toLocaleString("en-US")}
-              sub={
-                submitted !== undefined && submitted !== ledger.operation_count
-                  ? `of ${submitted.toLocaleString("en-US")} submitted`
-                  : "applied"
-              }
-            />
-            <Stat
-              index={2}
-              label="Contract calls"
-              hint="Transactions that invoked a smart contract directly in this ledger, counted by the soroscan indexer."
-              value={
-                stats?.indexed === true
-                  ? stats.invocations.toLocaleString("en-US")
-                  : "-"
-              }
-              sub={
-                !indexerAvailable(ACTIVE_NETWORK)
-                  ? "Mainnet only"
-                  : stats?.indexed === true
-                    ? `${stats.contracts.toLocaleString("en-US")} ${
-                        stats.contracts === 1 ? "contract" : "contracts"
-                      }`
-                    : "not indexed yet"
-              }
-            />
-            <Stat
-              index={3}
-              label="Fees"
-              hint="XLM the ledger collected into the network fee pool, from every transaction it applied."
-              value={fees === undefined ? "-" : formatDecimalDisplay(fees)}
-              sub="XLM collected"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <section ref={top} className="flex scroll-mt-14 flex-col gap-3">
-        <h2 className="text-lg font-semibold">Transactions</h2>
-        <TypeChips
-          counts={typeCounts}
-          selected={typeFilter}
-          onSelect={selectType}
-          failedCount={failedCount}
-        />
-        <LedgerMap
-          rows={presented}
-          filter={typeFilter}
-          truncated={activity.data?.truncated === true}
-        />
-        {activity.isPending ? (
-          <ValueBar className="w-full max-w-[28rem]" />
-        ) : activity.isError ? (
-          <p className="text-muted-foreground">
-            Could not load this ledger's transactions; the data providers are
-            unreachable.
-          </p>
-        ) : activity.data.entries.length === 0 ? (
-          <p className="text-muted-foreground">
-            This ledger closed without applying any transactions.
-          </p>
-        ) : (
-          <div style={PAGED_TABLE}>
-            <Pager
-              pages={pages}
-              records={shownEntries.length}
-              pageSize={TX_PAGE_SIZE}
-              lastToken={currentPage + 1 < pageCount ? "next" : undefined}
-              more={currentPage + 1 < pageCount}
-              onMove={() => top.current?.scrollIntoView({ block: "start" })}
-            />
-            <div className="rows-in">
-              {shownEntries.length === 0 ? (
-                <p className="py-4 text-muted-foreground">
-                  No {typeFilter === FAILED_FILTER ? "failed" : typeFilter}{" "}
-                  transactions in this ledger.
-                </p>
-              ) : (
-                <DataTable
-                  columns={HISTORY_COLUMNS}
-                  minWidth={HISTORY_MIN_WIDTH}
-                >
-                  {shownEntries.map(({ entry }) => (
-                    <HistoryRow key={entry.hash} entry={entry} />
-                  ))}
-                </DataTable>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
-
-      <details className="group">
-        <summary className="cursor-pointer list-none text-muted-foreground transition-colors hover:text-foreground">
-          <span className="group-open:hidden">Show ledger internals</span>
-          <span className="hidden group-open:inline">
-            Hide ledger internals
-          </span>
-        </summary>
-        <dl className="mt-2">
-          <Row label="Hash">
-            <Address value={ledger.hash} />
-          </Row>
-          {ledger.prev_hash === undefined ? null : (
-            <Row label="Previous hash">
-              <Link
-                to={appPath(`/ledger/${sequence - 1}`)}
-                className="font-mono text-link transition-colors hover:text-link-hover"
-              >
-                {ledger.prev_hash.slice(0, 4)}...{ledger.prev_hash.slice(-4)}
-              </Link>
-            </Row>
-          )}
-          {ledger.total_coins === undefined ? null : (
-            <Row label="Total XLM">
-              {formatDecimalDisplay(ledger.total_coins)} XLM
-            </Row>
-          )}
-          {ledger.fee_pool === undefined ? null : (
-            <Row label="Fee pool">
-              {formatDecimalDisplay(ledger.fee_pool)} XLM
-            </Row>
-          )}
-          {ledger.base_fee_in_stroops === undefined ? null : (
-            <Row label="Base fee">{ledger.base_fee_in_stroops} stroops</Row>
-          )}
-          {ledger.base_reserve_in_stroops === undefined ? null : (
-            <Row label="Base reserve">
-              {formatDecimalDisplay(
-                String(ledger.base_reserve_in_stroops / 10_000_000),
-              )}{" "}
-              XLM
-            </Row>
-          )}
-          {ledger.max_tx_set_size === undefined ? null : (
-            <Row label="Max tx set size">{ledger.max_tx_set_size}</Row>
-          )}
-        </dl>
-      </details>
-    </div>
+function NoLedger() {
+  useSeo({ title: "Ledger 0 - Soroscan", noindex: true });
+  return (
+    <EntityShell title="Ledger 0" art={UNKNOWN}>
+      <Explanation
+        title="There is no ledger 0"
+        next={<LedgerLink sequence={1}>Open ledger 1</LedgerLink>}
+      >
+        <p>Ledgers are counted from 1.</p>
+      </Explanation>
+    </EntityShell>
   );
 }
 
 export function LedgerPage() {
   const { sequence = "" } = useParams();
-  useSeo({
-    title: `Ledger ${sequence} - Soroscan`,
-    description: `Stellar ledger ${sequence} on Soroscan: transactions, operations, and close time.`,
-  });
-  const target = classifySearch(sequence);
-  const valid =
-    target.type === "ledger" && Number(target.value) <= MAX_LEDGER_SEQUENCE;
-  const seq = Number(target.value);
-
-  const ledger = useQuery({
-    ...ledgerQuery(ACTIVE_NETWORK, target.value),
-    enabled: valid,
-  });
-  const health = useQuery({
-    ...healthQuery(ACTIVE_NETWORK),
-    enabled: valid,
-  });
-
-  const latest = health.data?.latestLedger;
-  const notFound = ledger.error instanceof NotFoundError;
-  const beforeHistory = ledger.error instanceof BeforeHistoryError;
-  const sawFuture = useRef(false);
-  const refetch = ledger.refetch;
-  useEffect(() => {
-    if (!notFound || latest === undefined) {
-      return;
-    }
-    if (seq > latest) {
-      sawFuture.current = true;
-      return;
-    }
-    if (sawFuture.current) {
-      sawFuture.current = false;
-      void refetch(); // the network reached this sequence; the 404 is stale now
-    }
-  }, [notFound, latest, seq, refetch]);
-
-  if (!valid) {
-    return <InvalidEntity expected="ledger sequence" value={sequence} />;
+  if (readId(sequence)?.type !== "ledger") {
+    return <InvalidEntity expected="ledger" value={sequence} />;
   }
-
-  let body: ReactNode;
-  if (ledger.isPending || (notFound && ledger.isFetching)) {
-    body = <LedgerSkeleton />;
-  } else if (ledger.isSuccess) {
-    body = <LedgerBody key={ledger.data.sequence} ledger={ledger.data} />;
-  } else if (beforeHistory) {
-    body = (
-      <p className="text-muted-foreground">
-        This ledger is older than the data provider's available history.
-      </p>
-    );
-  } else if (notFound) {
-    if (latest === undefined) {
-      body = <LedgerSkeleton />;
-    } else if (seq > latest) {
-      body = (
-        <p className="text-muted-foreground">
-          This ledger has not closed yet; the network is currently at ledger{" "}
-          <span className="font-mono">{latest.toLocaleString("en-US")}</span>.
-        </p>
-      );
-    } else {
-      body = (
-        <p className="text-muted-foreground">
-          This ledger is older than the data provider's available history.
-        </p>
-      );
-    }
-  } else {
-    body = (
-      <p className="text-muted-foreground">
-        Could not load this ledger; the data providers are unreachable.
-      </p>
-    );
-  }
-
-  return (
-    <EntityShell
-      title="Ledger"
-      identifier={<SequenceNav sequence={seq} latest={latest} />}
-    >
-      {body}
-    </EntityShell>
+  return sequence === "0" ? (
+    <NoLedger />
+  ) : (
+    <Ledger sequence={Number(sequence)} />
   );
 }

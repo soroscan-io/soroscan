@@ -119,7 +119,8 @@ export function transfersOf(op: OperationRecord, merged?: bigint): Transfer[] {
       return transfer(
         op.account,
         op.into,
-        merged === undefined ? undefined : { asset: "XLM", stroops: merged },
+        // an account can be closed with nothing on it
+        merged ? { asset: "XLM", stroops: merged } : undefined,
       );
     case "invoke_host_function":
       // new units come from the issuer and destroyed ones go back to it

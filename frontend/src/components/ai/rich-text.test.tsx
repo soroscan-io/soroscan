@@ -1,21 +1,14 @@
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { AiRichText } from "./rich-text";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AiAsset } from "@/lib/ai/client";
+import { renderInApp } from "@/test-app";
 
 const HASH = "0690279734cfaefa3725b1d4cfafcddc2860ed5da4d6b62d90d946e9eead0238";
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
 function show(text: string, assets?: AiAsset[]) {
-  return render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <AiRichText text={text} assets={assets} />
-      </TooltipProvider>
-    </MemoryRouter>,
-  );
+  return renderInApp(<AiRichText text={text} assets={assets} />);
 }
 
 function linkTargets() {

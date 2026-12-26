@@ -1,5 +1,6 @@
 import { BookOpen, Bug, Globe } from "lucide-react";
 import { LogoMark } from "@/components/logo";
+import { REPO_URL } from "@/lib/links";
 
 // lucide dropped brand icons, so the octicon mark ships locally
 function GithubIcon({ className }: { className?: string }) {
@@ -18,12 +19,12 @@ function GithubIcon({ className }: { className?: string }) {
 const LINKS = [
   {
     label: "GitHub",
-    href: "https://github.com/soroscan-io/soroscan",
+    href: REPO_URL,
     icon: GithubIcon,
   },
   {
     label: "Report an issue",
-    href: "https://github.com/soroscan-io/soroscan/issues/new/choose",
+    href: `${REPO_URL}/issues/new/choose`,
     icon: Bug,
   },
   {
@@ -44,10 +45,14 @@ export function SiteFooter() {
             <span className="-translate-y-[1px] font-semibold tracking-tight">
               soroscan
             </span>
+            <span className="text-xs text-muted-foreground">
+              beta v{__APP_VERSION__}
+            </span>
           </span>
           <p className="text-muted-foreground">
-            See what's happening on Stellar. Open source under MIT; data from
-            public Horizon and Stellar RPC providers.
+            See what's happening on Stellar. Open source under MIT, with data
+            from public Horizon and Stellar RPC providers and an index of its
+            own.
           </p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-16 gap-y-4">
@@ -57,7 +62,7 @@ export function SiteFooter() {
               href={link.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+              className="touchable inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
             >
               <link.icon className="size-4" aria-hidden="true" />
               {link.label}

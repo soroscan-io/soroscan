@@ -2,6 +2,10 @@ import { expect, test } from "vitest";
 import {
   Asset,
   DecoratedSignature as XdrDecoratedSignature,
+  FeeBumpTransaction,
+  FeeBumpTransactionEnvelope,
+  FeeBumpTransactionExt,
+  FeeBumpTransactionInnerTx,
   Memo,
   MuxedAccount,
   Operation,
@@ -22,7 +26,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
-function envelopeOf(decorated: XdrDecoratedSignature[]): string {
+function signedBy(decorated: XdrDecoratedSignature[]): TransactionV1Envelope {
   const tx = new Transaction({
     sourceAccount: MuxedAccount.keyTypeEd25519(new Uint8Array(32).fill(7)),
     fee: 100,
@@ -45,8 +49,28 @@ function envelopeOf(decorated: XdrDecoratedSignature[]): string {
     ],
     ext: TransactionExt.v0(),
   });
-  return TransactionEnvelope.envelopeTypeTx(
-    new TransactionV1Envelope({ tx, signatures: decorated }),
+  return new TransactionV1Envelope({ tx, signatures: decorated });
+}
+
+function envelopeOf(decorated: XdrDecoratedSignature[]): string {
+  return TransactionEnvelope.envelopeTypeTx(signedBy(decorated)).toXdr(
+    "base64",
+  );
+}
+
+/** The same transaction with its fee paid and signed for by another account. */
+function feeBumpOf(
+  decorated: XdrDecoratedSignature[],
+  inner: XdrDecoratedSignature[],
+): string {
+  const tx = new FeeBumpTransaction({
+    feeSource: MuxedAccount.keyTypeEd25519(new Uint8Array(32).fill(5)),
+    fee: 400n,
+    innerTx: FeeBumpTransactionInnerTx.envelopeTypeTx(signedBy(inner)),
+    ext: FeeBumpTransactionExt.v0(),
+  });
+  return TransactionEnvelope.envelopeTypeTxFeeBump(
+    new FeeBumpTransactionEnvelope({ tx, signatures: decorated }),
   ).toXdr("base64");
 }
 
@@ -71,6 +95,34 @@ test("recovers hints from the envelope tail and verifies each signature", () => 
     { hint: "deadbeef", signature: toBase64(sigA) },
     { hint: "01020304", signature: toBase64(sigB) },
   ]);
+});
+
+test("a paid fee leaves the signatures of the sender in the envelope", () => {
+  const [fee, first, second] = [1, 2, 3].map((byte) => ({
+    hint: String(byte).padStart(2, "0").repeat(4),
+    decorated: new XdrDecoratedSignature({
+      hint: new Uint8Array(4).fill(byte),
+      signature: new Uint8Array(64).fill(byte),
+    }),
+    signature: toBase64(new Uint8Array(64).fill(byte)),
+  }));
+  const envelope = feeBumpOf(
+    [fee.decorated],
+    [first.decorated, second.decorated],
+  );
+  expect(
+    extractSignatureHints(
+      envelope,
+      [fee.signature],
+      [first.signature, second.signature],
+    ),
+  ).toEqual(
+    [fee, first, second].map(({ hint, signature }) => ({ hint, signature })),
+  );
+  // one that does not match takes the names of all of them away
+  expect(
+    extractSignatureHints(envelope, [fee.signature], [first.signature]),
+  ).toBeUndefined();
 });
 
 test("a signature list that does not match the envelope is discarded", () => {

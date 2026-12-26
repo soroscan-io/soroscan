@@ -3,7 +3,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Address } from "@/components/address";
 import { ScValView } from "@/components/scval-view";
 import { UntrustedText } from "@/components/untrusted-text";
-import { ValueBar } from "@/features/entity-shell";
+import { TabLink, ValueBar } from "@/features/entity-shell";
 import {
   hostErrorCode,
   hostReason,
@@ -69,11 +69,9 @@ function HostMessage({ error }: { error: HostError }) {
 function OtherFailures({
   failure,
   operationCount,
-  onShowOperations,
 }: {
   failure: TxFailure;
   operationCount: number;
-  onShowOperations: () => void;
 }) {
   const [first, ...others] = failure.operations;
   if (first === undefined || operationCount === 1) {
@@ -89,13 +87,7 @@ function OtherFailures({
           refused too.
         </>
       )}{" "}
-      <button
-        type="button"
-        onClick={onShowOperations}
-        className="text-link transition-colors hover:text-link-hover"
-      >
-        See all operations
-      </button>
+      <TabLink tab="operations">See all operations</TabLink>
     </p>
   );
 }
@@ -109,12 +101,10 @@ export function FailureBanner({
   tx,
   failure,
   soroban,
-  onShowOperations,
 }: {
   tx: TxDetailRecord;
   failure: UseQueryResult<TxFailure | null>;
   soroban: UseQueryResult<SorobanDetails>;
-  onShowOperations: () => void;
 }) {
   const refused = failure.data?.operations[0];
   const endedByHost =
@@ -148,7 +138,7 @@ export function FailureBanner({
   } else if (failure.data) {
     reason = transactionReason(failure.data);
   } else {
-    reason = "The data providers did not return the reason.";
+    reason = "The public servers did not send the reason.";
   }
 
   const codes = [
@@ -165,17 +155,14 @@ export function FailureBanner({
     <section
       aria-label="Why it failed"
       // the muted grey is too faint on a tinted background
-      className="mb-4 rounded-lg bg-red-500/10 px-4 py-3 [--muted-foreground:color-mix(in_oklab,var(--foreground)_70%,transparent)]"
+      className="rounded-2xl bg-destructive/10 px-4 py-4 [--muted-foreground:color-mix(in_oklab,var(--foreground)_70%,transparent)] sm:px-6 sm:py-5"
     >
-      <h2 className="font-medium text-red-700 dark:text-red-400">
-        This transaction failed
-      </h2>
-      <div className="mt-1">{reason}</div>
+      <h2 className="text-lg font-medium text-destructive">Why it failed</h2>
+      <div className="mt-2">{reason}</div>
       {failure.data ? (
         <OtherFailures
           failure={failure.data}
           operationCount={tx.operation_count}
-          onShowOperations={onShowOperations}
         />
       ) : null}
       <p className="mt-1">
@@ -213,8 +200,6 @@ export function OperationOutcome({
   return refused === undefined ? (
     <span className="text-muted-foreground">Undone with the rest</span>
   ) : (
-    <span className="text-red-700 dark:text-red-400">
-      {operationReason(refused)}
-    </span>
+    <span className="text-destructive">{operationReason(refused)}</span>
   );
 }

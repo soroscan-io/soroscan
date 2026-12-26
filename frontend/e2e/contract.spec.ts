@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import * as xdr from "@stellar/stellar-sdk/xdr";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import {
@@ -8,6 +8,7 @@ import {
   INDEXER,
   labelWith,
   RPC_PROVIDERS,
+  sideways,
 } from "./hermetic";
 
 const WASM_CONTRACT =
@@ -223,7 +224,13 @@ function rpcHandler(route: Route) {
   });
 }
 
+type CallArgument = { type: string; value: string };
+
 function horizonHandler(route: Route) {
+  return answerHorizon(route, [{ type: "U32", value: U32_SCVAL }]);
+}
+
+function answerHorizon(route: Route, args: CallArgument[]) {
   const url = route.request().url();
   if (
     url.includes(`/transactions/${INVOCATION_HASH}/operations`) ||
@@ -252,7 +259,7 @@ function horizonHandler(route: Route) {
               parameters: [
                 { type: "Address", value: WASM_CONTRACT_SCVAL },
                 { type: "Sym", value: HARVEST_SCVAL },
-                { type: "U32", value: U32_SCVAL },
+                ...args,
               ],
             },
           ],
@@ -274,12 +281,18 @@ test.beforeEach(async ({ page }) => {
   await page.route(INDEXER, indexerHandler);
 });
 
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
+/** The first call in the list, which names its function. */
+const callRow = (page: Page) =>
+  page.getByRole("row").filter({ hasText: /^harvest/ });
+
 test("a wasm contract shows its executable, storage, and interface", async ({
   page,
 }) => {
   await page.goto(`/contract/${WASM_CONTRACT}`);
 
-  await expect(page.getByRole("heading", { name: "Contract" })).toBeVisible();
+  await expect(title(page)).toHaveText("Contract");
   await expect(page.getByText("WebAssembly")).toBeVisible();
   await expect(page.getByText("70fe4469...04ca8560")).toBeVisible();
   await expect(page.getByText("1 entry")).toBeVisible();
@@ -288,8 +301,20 @@ test("a wasm contract shows its executable, storage, and interface", async ({
   // the code entry loads lazily behind the instance, not blocking it
   await expect(page.getByText(/^\d[\d,]* B$/)).toBeVisible();
 
-  await page.getByRole("tab", { name: "Interface" }).click();
-  await expect(page.getByText("harvest(")).toBeVisible();
+  // what it does, in its author's words, and who used it last
+  await expect(
+    page.getByText("Harvest all available KALE for your farmer."),
+  ).toBeVisible();
+  const calls = page.locator('[data-slot="panel"]', {
+    has: page.getByRole("heading", { name: "What people call" }),
+  });
+  await expect(calls.getByRole("button", { name: "harvest 1" })).toBeVisible();
+  await expect(calls.getByRole("row").nth(1)).toContainText(
+    /harvest.*GADQ\.\.\.OZPI.*with.*178289/,
+  );
+
+  await page.getByRole("tab", { name: "Functions" }).click();
+  await expect(page.getByText("fn harvest(")).toBeVisible();
   await expect(
     page.getByText("farmer: Address, pails: Vec<u32>"),
   ).toBeVisible();
@@ -308,8 +333,52 @@ test("a wasm contract shows its executable, storage, and interface", async ({
   await expect(page.getByText("No pails provided in invocation")).toBeVisible();
 
   await page.getByRole("tab", { name: "Storage" }).click();
-  await expect(page.getByText(/own instance storage/)).toBeVisible();
-  await expect(page.getByText("FARM")).toBeVisible();
+  await expect(
+    page.getByRole("tabpanel", { name: "Storage" }).getByText("FARM"),
+  ).toBeVisible();
+});
+
+test("a call too long for its line opens to the keyboard, and cuts no mark", async ({
+  page,
+}) => {
+  const token = xdr.ScVal.scvAddress(
+    xdr.ScAddress.scAddressTypeContract(
+      new xdr.ContractId(StrKey.decodeContract(SAC_CONTRACT)),
+    ),
+  ).toXdr("base64");
+  const args = Array<CallArgument>(9).fill({ type: "Address", value: token });
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => answerHorizon(route, args));
+  }
+  await page.goto(`/contract/${WASM_CONTRACT}`);
+  const addresses = callRow(page).locator("[data-address]");
+  await expect(addresses).toHaveCount(10);
+
+  // the mark on hover is drawn along the edge of each address
+  const shown = await addresses.evaluateAll((marks) =>
+    marks.map((mark) => {
+      const line = mark.closest(".line-clamp-1")!.getBoundingClientRect();
+      const { left, right, top, bottom } = mark.getBoundingClientRect();
+      const { outlineOffset, outlineWidth } = getComputedStyle(mark);
+      const reach = parseFloat(outlineOffset) + parseFloat(outlineWidth) - 0.5;
+      const isWhole =
+        left - reach >= line.left &&
+        right + reach <= line.right &&
+        top - reach >= line.top &&
+        bottom + reach <= line.bottom;
+      return isWhole ? "whole" : top - reach >= line.bottom ? "none" : "a part";
+    }),
+  );
+  expect(new Set(shown)).toEqual(new Set(["whole", "none"]));
+
+  const last = addresses.last().getByRole("link");
+  await expect(last).not.toBeInViewport();
+  await addresses.first().getByRole("link").focus();
+  for (let step = 1; step < 10; step++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
 });
 
 test("a known contract shows its name", async ({ page }) => {
@@ -324,7 +393,8 @@ test("a known contract shows its name", async ({ page }) => {
     ],
   });
   await page.goto(`/contract/${WASM_CONTRACT}`);
-  await expect(page.getByText("Kale tractor Protocol")).toBeVisible();
+  await expect(title(page)).toHaveText("Kale tractor");
+  await expect(page.getByText("Protocol contract")).toBeVisible();
 });
 
 test("a stellar asset contract explains itself instead of showing an empty spec", async ({
@@ -345,14 +415,11 @@ test("a contract with no live entry says so without guessing why", async ({
 }) => {
   await page.goto(`/contract/${MISSING_CONTRACT}`);
 
-  await expect(page.getByText("never have been deployed")).toBeVisible();
-  await expect(page.getByText("expired")).toBeVisible();
-
-  await page.getByRole("tab", { name: "Interface" }).click();
-  await expect(page.getByText("no live instance")).toBeVisible();
-
-  await page.getByRole("tab", { name: "Storage" }).click();
-  await expect(page.getByText("no live instance")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "There is no contract at this address" }),
+  ).toBeVisible();
+  // nothing to show, so no tabs that would all be empty
+  await expect(page.getByRole("tab")).toHaveCount(0);
 });
 
 test("an entry that cannot be read is not called missing", async ({ page }) => {
@@ -373,12 +440,14 @@ test("an entry that cannot be read is not called missing", async ({ page }) => {
   await page.goto(`/contract/${MISSING_CONTRACT}`);
 
   await expect(page.getByText("Could not load this contract")).toBeVisible();
-  await expect(page.getByText("No live entry was found")).toHaveCount(0);
+  await expect(page.getByText("There is no contract")).toHaveCount(0);
 });
 
 test("tabs are shareable through the url", async ({ page }) => {
   await page.goto(`/contract/${WASM_CONTRACT}?tab=storage`);
-  await expect(page.getByText("FARM")).toBeVisible();
+  await expect(
+    page.getByRole("tabpanel", { name: "Storage" }).getByText("FARM"),
+  ).toBeVisible();
   await expect(page.getByRole("tab", { name: "Storage" })).toHaveAttribute(
     "data-state",
     "active",
@@ -394,19 +463,31 @@ for (const width of [320, 390]) {
     for (const tab of await page.getByRole("tab").all()) {
       await expect(tab).toBeInViewport({ ratio: 1 });
     }
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    );
-    expect(overflow).toBe(0);
+    for (const tab of await page.getByRole("tab").all()) {
+      await tab.click();
+      await expect(page.getByRole("tabpanel")).not.toBeEmpty();
+      expect(await sideways(page)).toEqual([]);
+    }
   });
 }
+
+test("a link to another tab stays on the network of the page", async ({
+  page,
+}) => {
+  await page.route("https://soroban-testnet.stellar.org/**", rpcHandler);
+  await page.goto(`/contract/${WASM_CONTRACT}?network=testnet`);
+  await page.getByRole("link", { name: "See all of them" }).click();
+  await expect(page).toHaveURL(
+    `/contract/${WASM_CONTRACT}?tab=interface&network=testnet`,
+  );
+});
 
 test("an invalid address is rejected before any request goes out", async ({
   page,
 }) => {
   const address = "not-a-real-address";
   await expectNoLookup(page, `/contract/${address}`, address);
-  await expect(page.getByText("contract address")).toBeVisible();
+  await expect(title(page)).toHaveText("Not a valid contract address");
 });
 
 test("invocations shows a transaction that called the contract directly", async ({
@@ -414,14 +495,10 @@ test("invocations shows a transaction that called the contract directly", async 
 }) => {
   await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
 
-  await expect(page.getByRole("heading", { name: "Contract" })).toBeVisible();
-  await expect(page.getByText("invoked this contract directly")).toBeVisible();
-  // the row reads the same way an account history row does, because it
-  // is the exact same component
-  await expect(page.getByText("harvest(")).toBeVisible();
-  await expect(page.getByText("178289")).toBeVisible();
-
+  await expect(title(page)).toHaveText("Contract");
   const row = page.getByRole("row").nth(1);
+  // the page says which contract, so the row only says what was called
+  await expect(row).toContainText(/^harvest.*GADQ\.\.\.OZPI.*with.*178289/);
   await row.locator("summary").click({ position: { x: 6, y: 10 } });
   await expect(
     row.getByRole("link", { name: /Open transaction/ }),
@@ -433,9 +510,13 @@ test("invocations explains an empty result instead of implying nothing happened"
 }) => {
   await page.goto(`/contract/${SAC_CONTRACT}?tab=invocations`);
 
-  await expect(page.getByText("No direct invocations")).toBeVisible();
+  await expect(
+    page.getByText("No transaction has ever called this contract directly."),
+  ).toBeVisible();
   // an empty page still points at the one way activity can hide from it
-  await expect(page.getByText("through cross-contract calls")).toBeVisible();
+  await expect(
+    page.getByText("Other contracts may still use it."),
+  ).toBeVisible();
 });
 
 test("invocations that cannot be loaded are not called absent", async ({
@@ -447,9 +528,9 @@ test("invocations that cannot be loaded are not called absent", async ({
   await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
 
   await expect(
-    page.getByText("Could not load this contract's invocations"),
+    page.getByText("Could not load the calls of this contract"),
   ).toBeVisible();
-  await expect(page.getByText("No direct invocations")).toHaveCount(0);
+  await expect(page.getByText("No transaction has ever")).toHaveCount(0);
 });
 
 test("invocations says how many of a page are missing", async ({ page }) => {
@@ -469,26 +550,106 @@ test("invocations says how many of a page are missing", async ({ page }) => {
   );
   await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
 
-  await expect(page.getByText("harvest(")).toBeVisible();
+  await expect(callRow(page)).toBeVisible();
   await expect(
-    page.getByText("1 of 2 transactions on this page could not be loaded."),
+    page.getByText("1 of 2 transactions could not be loaded."),
   ).toBeVisible();
+});
+
+test("a contract counts the calls that the index has, however late it is", async ({
+  page,
+}) => {
+  let behindSeconds = 4 * 60 * 60;
+  const calls = [
+    // nothing answers for the details of the newest one
+    { hash: "ccdd".repeat(16), closed_at: "2026-08-24T11:00:00Z", fn: "plant" },
+    { hash: INVOCATION_HASH, closed_at: "2026-08-24T10:00:00Z", fn: "harvest" },
+  ];
+  let isEmpty = false;
+  await page.route(INDEXER, (route) =>
+    route.fulfill({
+      json:
+        new URL(route.request().url()).pathname === "/status"
+          ? {
+              last_ledger: 99_500,
+              last_closed_at: "2026-08-24T11:00:00Z",
+              behind_seconds: behindSeconds,
+            }
+          : {
+              transactions: (isEmpty ? [] : calls).map(
+                ({ hash, fn, ...call }) => ({
+                  ...call,
+                  tx_hash: hash,
+                  ledger: 99_000,
+                  function: fn,
+                  args: [],
+                  fee_charged: "189",
+                }),
+              ),
+            },
+    }),
+  );
+  const stat = (name: string) =>
+    page.getByRole("term").filter({ hasText: name }).locator("..");
+  const late = page.getByText("the newest calls are missing");
+
+  await page.goto(`/contract/${WASM_CONTRACT}`);
+  await expect(stat("Last called")).toContainText("plant");
+  await expect(stat("Latest calls")).toContainText("2 calls");
+  await expect(stat("Latest calls")).toContainText("known so far");
+  await expect(late).toBeVisible();
+  await expect(
+    page.getByText("1 of 2 transactions could not be loaded."),
+  ).toBeVisible();
+
+  isEmpty = true;
+  await page.reload();
+  await expect(stat("Last called")).toContainText("none known so far");
+  await expect(page.getByText("So far no transaction is known")).toBeVisible();
+
+  behindSeconds = 12;
+  await page.reload();
+  await expect(stat("Last called")).toContainText("never directly");
+  await expect(late).toBeHidden();
 });
 
 test("invocations filter narrows the list by function", async ({ page }) => {
   await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
-  await expect(page.getByText("harvest(")).toBeVisible();
+  await expect(callRow(page)).toBeVisible();
 
   // the dropdown offers the contract's own interface; a function with no
   // matching activity yields the filtered empty state, not a broken page
   await page.getByLabel("Filters").click();
   await page.getByLabel("Filter by function").selectOption("__constructor");
-  await expect(
-    page.getByText("No invocations match these filters."),
-  ).toBeVisible();
+  await expect(page.getByText("No calls match these filters.")).toBeVisible();
 
   await page.getByLabel("Filter by function").selectOption("harvest");
-  await expect(page.getByText("harvest(")).toBeVisible();
+  await expect(callRow(page)).toBeVisible();
+});
+
+test("the calls of picked days are asked for, once the calendar is there", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-08-26T12:00:00Z"));
+  const calendarCode = "**/assets/calendar-*.js";
+  await page.route(calendarCode, (route) => route.abort());
+  await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
+  await expect(callRow(page)).toBeVisible();
+
+  await page.getByLabel("Filters").click();
+  await expect(page.getByText("Could not load the calendar.")).toBeVisible();
+  await page.unroute(calendarCode);
+  await page.getByRole("button", { name: "Try again now" }).click();
+
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().includes(`/contracts/${WASM_CONTRACT}/transactions`) &&
+      new URL(request.url()).searchParams.has("from"),
+  );
+  await page.getByRole("button", { name: /August 20/ }).click();
+  const { searchParams } = new URL((await asked).url());
+  expect(searchParams.get("from")).toContain("2026-08-");
+  await expect(page.getByRole("button", { name: "Clear" })).toBeEnabled();
 });
 
 test("invocations reaches history far older than any rpc retention window", async ({
@@ -496,15 +657,14 @@ test("invocations reaches history far older than any rpc retention window", asyn
 }) => {
   await page.goto(`/contract/${LATE_EVENT_CONTRACT}?tab=invocations`);
 
-  await expect(page.getByRole("heading", { name: "Contract" })).toBeVisible();
   // ledger 50,000 sits half the chain behind the mocked tip; only the
   // full-history index can surface it
-  await expect(page.getByText("No direct invocations")).not.toBeVisible();
   const row = page.getByRole("row").nth(1);
   await expect(row).toBeVisible();
   // this fixture transaction failed on-chain, and the row must say so
   // instead of letting it pass for a success
   await expect(row.getByText("failed")).toBeVisible();
+  await expect(page.getByText("No transaction has ever")).toHaveCount(0);
 });
 
 test("a failed call is explained by the error its contract declares", async ({
@@ -591,8 +751,10 @@ test("invocations says up to which ledger the list is complete", async ({
   );
   await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
 
-  const intro = page.getByText("Every transaction that invoked this contract");
-  await expect(intro).toContainText(/up to ledger 99,500, 1\ds ago/);
+  const intro = page.locator("p", { hasText: "All direct calls" });
+  await expect(intro).toHaveText(
+    /^All direct calls up to ledger 99,500, 1\ds ago$/,
+  );
   await expect(intro.getByRole("link", { name: "99,500" })).toHaveAttribute(
     "href",
     "/ledger/99500",
@@ -611,8 +773,18 @@ test("invocations stays readable when nothing says how fresh it is", async ({
 }) => {
   await page.goto(`/contract/${WASM_CONTRACT}?tab=invocations`);
 
-  await expect(page.getByText("harvest(")).toBeVisible();
-  await expect(
-    page.getByText("across its entire history. Cross-contract"),
-  ).toBeVisible();
+  await expect(callRow(page)).toBeVisible();
+  await expect(page.getByText("All direct calls")).toHaveText(
+    "All direct calls",
+  );
+  // what is not in the list is one tap away, once nothing above it is still
+  // on its way
+  await expect(page.getByText("Its author says")).toBeVisible();
+  await page
+    .getByText("All direct calls")
+    .getByRole("button", { name: "What is this?" })
+    .hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "Calls that came from other contracts are not listed",
+  );
 });

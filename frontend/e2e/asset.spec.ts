@@ -1,10 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   blockLiveHosts,
   expectNoLookup,
+  fulfillPrices,
   HORIZON_PROVIDERS,
   INDEXER,
   labelWith,
+  RPC_PROVIDERS,
+  sideways,
 } from "./hermetic";
 
 const ISSUER = "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S";
@@ -44,11 +47,59 @@ function meta() {
   };
 }
 
+const PRICES = {
+  "XLM/USDC": [...Array(40).fill(0.1), 0.11],
+  "USDC/USDC": [...Array(40).fill(0.99), 0.98],
+};
+
+/** Trades of a hundred that somebody bought and somebody else sold. */
+const TRADES = [true, false].map((isPurchase, index) => ({
+  id: `284321251537764353-${index}`,
+  ledger_close_time: "2026-08-30T12:00:00Z",
+  base_account: LONELY,
+  base_amount: "100.0000000",
+  counter_account: ISSUER,
+  counter_amount: "99.0000000",
+  base_is_seller: isPurchase,
+}));
+
+/** What Horizon would pay for an amount, in USDC, one for one. */
+const sale = (amount: string | null) => ({
+  _embedded: {
+    records: [{ source_amount: amount, destination_amount: amount, path: [] }],
+  },
+});
+
 test.beforeEach(async ({ page }) => {
   await blockLiveHosts(page);
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, (route) => {
       const url = route.request().url();
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === "/trade_aggregations") {
+        return fulfillPrices(route, PRICES);
+      }
+      if (pathname === "/trades") {
+        return route.fulfill({ json: { _embedded: { records: TRADES } } });
+      }
+      if (pathname === "/paths/strict-send") {
+        return route.fulfill({ json: sale(searchParams.get("source_amount")) });
+      }
+      // the account whose coins nobody can move anymore
+      if (pathname.startsWith("/accounts/GALAXYVOID")) {
+        return route.fulfill({
+          json: {
+            account_id: pathname.split("/")[2],
+            sequence: "1",
+            subentry_count: 0,
+            signers: [],
+            thresholds: {},
+            balances: [
+              { asset_type: "native", balance: "55443902087.3472865" },
+            ],
+          },
+        });
+      }
       if (url.includes("/assets?") && url.includes(ISSUER)) {
         return route.fulfill({ json: assetStat() });
       }
@@ -87,13 +138,39 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+const panel = (page: Page, title: string) =>
+  page.locator('[data-slot="panel"]', {
+    has: page.getByRole("heading", { name: title }),
+  });
+
+/** A number at the top of the page, with what stands below it. */
+const stat = (page: Page, name: string) =>
+  page
+    .getByRole("term")
+    .filter({ hasText: new RegExp(`^${name}$`) })
+    .locator("..");
+
+test("a name that only repeats the code is not said twice", async ({
+  page,
+}) => {
+  await page.route(
+    INDEXER.replace("**", `assets/USDC/${ISSUER}/meta`),
+    (route) => route.fulfill({ json: { ...meta(), name: "Usdc" } }),
+  );
+
+  await page.goto(`/asset/USDC-${ISSUER}`);
+
+  await expect(page.getByRole("link", { name: "centre.io" })).toBeVisible();
+  await expect(page.getByText("Usdc", { exact: true })).toHaveCount(0);
+});
+
 test("an issued asset shows its identity and ledger standing", async ({
   page,
 }) => {
   await page.goto(`/asset/USDC-${ISSUER}`);
 
   await expect(
-    page.getByRole("heading", { name: "USDC", exact: true }),
+    page.getByRole("heading", { level: 1, name: "USDC" }),
   ).toBeVisible();
   await expect(page.getByText("USD Coin")).toBeVisible();
   await expect(page.getByRole("link", { name: "centre.io" })).toHaveAttribute(
@@ -101,14 +178,216 @@ test("an issued asset shows its identity and ledger standing", async ({
     "https://centre.io",
   );
   await expect(page.getByText("A fully collateralized")).toBeVisible();
-  await expect(page.getByText("2,368,269")).toBeVisible();
-  await expect(page.getByText("286,497,628.6977")).toBeVisible();
-  await expect(page.getByText("across 880 pools")).toBeVisible();
-  await expect(page.getByRole("link", { name: CONTRACT })).toHaveAttribute(
+  await expect(stat(page, "Holders")).toContainText("2,368,269");
+  await expect(stat(page, "Supply")).toContainText("326.9 million");
+  await expect(stat(page, "Supply")).toContainText("326,936,946.22925");
+
+  const places = panel(page, "Where it is").getByRole("listitem");
+  await expect(places.first()).toHaveText(
+    /^In accounts 2,368,269 accounts286,497,628\.6977\d* 88%$/,
+  );
+  await expect(places.filter({ hasText: "880 pools" })).toBeVisible();
+
+  const about = panel(page, "About this token");
+  await expect(about.getByRole("link", { name: CONTRACT })).toHaveAttribute(
     "href",
     `/contract/${CONTRACT}`,
   );
-  await expect(page.getByText("revocable", { exact: true })).toBeVisible();
+  await expect(about).toContainText("It can freeze");
+});
+
+test("a token has its price, how it moved, and what was traded", async ({
+  page,
+}) => {
+  await page.goto(`/asset/USDC-${ISSUER}`);
+
+  await expect(stat(page, "Price")).toContainText("0.98 USDC");
+  await expect(stat(page, "Price")).toContainText("-1.01% in 24 hours");
+  // 40 hours at 0.99 and one at 0.98
+  await expect(stat(page, "Traded in 7 days")).toContainText("40,580 USDC");
+
+  const price = panel(page, "Price");
+  await expect(price).toContainText("Highest 0.99");
+  await expect(price).toContainText("Lowest 0.98");
+  const line = price.getByRole("slider", {
+    name: "Price over the last 7 days",
+  });
+  await line.hover();
+  await expect(line).toContainText("0.99 USDC");
+
+  const trades = panel(page, "Latest trades").getByRole("row");
+  await expect(trades.nth(1)).toContainText(/GAEQ.*bought\s*100/);
+  await expect(trades.nth(2)).toContainText(/GADQ.*sold\s*100.*for\s*99/);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("the line keeps the price of the hour that was tapped", async ({
+    page,
+  }) => {
+    await page.goto(`/asset/USDC-${ISSUER}`);
+    const line = page.getByRole("slider");
+    const newest = await line.getAttribute("aria-valuetext");
+    await line.tap({ position: { x: 2, y: 20 } });
+    // the finger covers it, so it has to stay once that is lifted
+    await page.waitForTimeout(400);
+    await expect(line).toHaveAttribute("aria-valuenow", "0");
+    await expect(line).not.toHaveAttribute("aria-valuetext", newest!);
+
+    await page.getByRole("button", { name: "What is this?" }).first().tap();
+    await expect(line).toHaveAttribute("aria-valuetext", newest!);
+  });
+});
+
+test("a period picked later is asked for in the time of the servers", async ({
+  page,
+}) => {
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  const price = panel(page, "Price");
+  await expect(price.getByRole("slider")).toBeVisible();
+
+  // by now their clock is known, and it is off from the one of the browser
+  for (const [period, words] of [
+    ["24h", "24 hours"],
+    ["30d", "30 days"],
+    ["1y", "year"],
+  ]) {
+    await price.getByRole("button", { name: period }).click();
+    await expect(
+      price.getByRole("slider", { name: `Price over the last ${words}` }),
+    ).toBeVisible();
+  }
+});
+
+test("a price that cannot be read is told apart from one that is not there", async ({
+  page,
+}) => {
+  let isDown = true;
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      isDown && route.request().url().includes("/trade_aggregations")
+        ? route.abort()
+        : route.fallback(),
+    );
+  }
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  const price = panel(page, "Price");
+  await expect(price).toContainText("Could not load the price.");
+  await expect(stat(page, "Price")).toContainText("could not be loaded");
+
+  isDown = false;
+  await price.getByRole("button", { name: "Try again now" }).click();
+  await expect(price.getByRole("slider")).toBeVisible();
+});
+
+test("a word without an end does not widen the page", async ({ page }) => {
+  await page.route(INDEXER, (route) =>
+    route.request().url().endsWith("/meta")
+      ? route.fulfill({
+          json: {
+            name: "W".repeat(80),
+            description: "W".repeat(500),
+            domain: `${"w".repeat(60)}.com`,
+            icon: false,
+          },
+        })
+      : route.fallback(),
+  );
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  await expect(page.getByText("W".repeat(400))).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+});
+
+test("trades that cannot be read are not waited for", async ({ page }) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      new URL(route.request().url()).pathname === "/trades"
+        ? route.abort()
+        : route.fallback(),
+    );
+  }
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  await expect(panel(page, "Latest trades")).toContainText(
+    "Could not load the latest trades.",
+  );
+});
+
+test("the check says in words what speaks against a token", async ({
+  page,
+}) => {
+  await labelWith(page, {});
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  const check = panel(page, "Token check");
+  // its issuer has no account anymore
+  await expect(check).toContainText("nobody answers for this token");
+  await expect(check).toContainText("If you buy for 100 USDC and sell at once");
+  await expect(check).toContainText("You get back100 USDC");
+  const rest = check.getByText("Nobody has reported the issuer so far.");
+  await expect(rest).toBeHidden();
+  await check.getByRole("group").click();
+  await expect(rest).toBeVisible();
+});
+
+// what the network holds for the contract of BLND: the right to make more
+// belongs to another contract, and nobody can sign for the issuer anymore
+const BLND = "GDJEHTBE6ZHUXSWFI642DCGLUOECLHPF3KSXHPXTSTJ7E3JF6MQ5EZYY";
+const BLND_CONTRACT =
+  "AAAABgAAAAAAAAAB9dY2s8jXzG7hE8SbmuCde2oc7rMwUvMBIanSieZmJ1MAAAAUAAAAAQAAABMAAAABAAAAAQAAAAMAAAAPAAAACE1FVEFEQVRBAAAAEQAAAAEAAAADAAAADwAAAAdkZWNpbWFsAAAAAAMAAAAHAAAADwAAAARuYW1lAAAADgAAAD1CTE5EOkdESkVIVEJFNlpIVVhTV0ZJNjQyRENHTFVPRUNMSFBGM0tTWEhQWFRTVEo3RTNKRjZNUTVFWllZAAAAAAAADwAAAAZzeW1ib2wAAAAAAA4AAAAEQkxORAAAABAAAAABAAAAAQAAAA8AAAAFQWRtaW4AAAAAAAASAAAAAZ0Gel9AkUsDWuu6+SbUCRlzFlK2nwK7xX8HAimS6MEoAAAAEAAAAAEAAAABAAAADwAAAAlBc3NldEluZm8AAAAAAAAQAAAAAQAAAAIAAAAPAAAACUFscGhhTnVtNAAAAAAAABEAAAABAAAAAgAAAA8AAAAKYXNzZXRfY29kZQAAAAAADgAAAARCTE5EAAAADwAAAAZpc3N1ZXIAAAAAAA0AAAAg0kPMJPZPS8rFR7mhiMujiCWd5dqlc77zlNPybSXzIdI=";
+
+test("a locked issuer does not hide who can still make more", async ({
+  page,
+}) => {
+  await labelWith(page, {});
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const url = route.request().url();
+      if (url.includes("/assets?")) {
+        const [stat] = assetStat()._embedded.records;
+        const blnd = { ...stat, asset_code: "BLND", asset_issuer: BLND };
+        return route.fulfill({ json: { _embedded: { records: [blnd] } } });
+      }
+      return url.endsWith(`/accounts/${BLND}`)
+        ? route.fulfill({
+            json: {
+              account_id: BLND,
+              sequence: "284301468918349824",
+              subentry_count: 0,
+              flags: {},
+              signers: [{ key: BLND, weight: 0, type: "ed25519_public_key" }],
+              thresholds: {
+                low_threshold: 88,
+                med_threshold: 88,
+                high_threshold: 88,
+              },
+              balances: [],
+            },
+          })
+        : route.fallback();
+    });
+  }
+  for (const pattern of RPC_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const { id } = route.request().postDataJSON() as { id: number };
+      return route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            entries: [{ xdr: BLND_CONTRACT, lastModifiedLedgerSeq: 65707997 }],
+            latestLedger: 66202370,
+          },
+        },
+      });
+    });
+  }
+  await page.goto(`/asset/BLND-${BLND}`);
+  const supply = panel(page, "Token check")
+    .getByRole("listitem")
+    .filter({ hasText: "Supply" });
+  await expect(supply).toContainText("one contract can still make more");
+  await expect(supply.getByRole("link")).toHaveText("CCOQ...RGRR");
 });
 
 test("an issued asset says who issues it", async ({ page }) => {
@@ -124,10 +403,16 @@ test("an issued asset says who issues it", async ({ page }) => {
   });
   await page.goto(`/asset/USDC-${ISSUER}`);
 
-  await expect(page.getByText("Big Bank Issuer")).toBeVisible();
+  // before the address at the top, and with its kind in the facts
+  await expect(
+    page.getByText("issued by").getByText("Big Bank", { exact: true }),
+  ).toBeVisible();
+  await expect(panel(page, "About this token")).toContainText("Big Bank");
 });
 
-test("an asset of a reported issuer warns", async ({ page }) => {
+test("an asset of a reported issuer warns, and shows no price", async ({
+  page,
+}) => {
   await labelWith(page, {
     reports: [
       {
@@ -140,8 +425,18 @@ test("an asset of a reported issuer warns", async ({ page }) => {
   await page.goto(`/asset/USDC-${ISSUER}`);
 
   await expect(
-    page.getByText("Sells a dollar that nobody pays back."),
+    page.getByText("Sells a dollar that nobody pays back.").first(),
   ).toBeVisible();
+  await expect(stat(page, "Price")).toContainText(
+    "Not shownbecause its issuer was reported",
+  );
+  await expect(panel(page, "Token check")).toContainText(
+    "The issuer is on the public list of reported addresses",
+  );
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Latest trades" }),
+  ).toHaveCount(0);
 });
 
 test("an asset nobody holds says so instead of showing numbers", async ({
@@ -150,8 +445,11 @@ test("an asset nobody holds says so instead of showing numbers", async ({
   await page.goto(`/asset/NOPE-${LONELY}`);
 
   await expect(
-    page.getByText("No account holds a trustline to this asset"),
+    page.getByRole("heading", { name: "No account holds this token" }),
   ).toBeVisible();
+  await expect(page.getByRole("term")).toHaveCount(0);
+  await page.getByRole("link", { name: "Show all tokens named NOPE" }).click();
+  await expect(page).toHaveURL("/asset/NOPE");
 });
 
 test("the native asset page knows itself without any issuer", async ({
@@ -160,10 +458,26 @@ test("the native asset page knows itself without any issuer", async ({
   await page.goto("/asset/XLM");
 
   await expect(page.getByText("Stellar Lumens")).toBeVisible();
-  await expect(page.getByText("105,443,902,087.34728 XLM")).toBeVisible();
+  await expect(stat(page, "Price")).toContainText("0.11 USDC");
+  await expect(stat(page, "Price")).toContainText("+10% in 24 hours");
+  // without the 55 billion that were destroyed
+  await expect(stat(page, "Supply")).toContainText("50 billion");
+  await expect(stat(page, "Supply")).toContainText("50,000,000,000 XLM");
   await expect(
     page.getByRole("main").getByRole("link", { name: "stellar.org" }),
   ).toHaveAttribute("href", "https://stellar.org");
+});
+
+test("on a test network a token has no price", async ({ page }) => {
+  await page.route("https://horizon-testnet.stellar.org/**", (route) =>
+    route.fulfill({ json: assetStat() }),
+  );
+  await page.goto(`/asset/USDC-${ISSUER}?network=testnet`);
+  await expect(stat(page, "Holders")).toContainText("2,368,269");
+  await expect(panel(page, "Where it is")).toBeVisible();
+  for (const missing of ["Price", "Token check", "Latest trades"]) {
+    await expect(page.getByRole("heading", { name: missing })).toHaveCount(0);
+  }
 });
 
 test("a malformed asset reference is called out, not looked up", async ({
@@ -171,5 +485,7 @@ test("a malformed asset reference is called out, not looked up", async ({
 }) => {
   await expectNoLookup(page, "/asset/not-an-asset", "not-an-asset");
 
-  await expect(page.getByText("Not a valid asset")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Not a valid token" }),
+  ).toBeVisible();
 });

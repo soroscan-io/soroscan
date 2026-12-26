@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fetchHealth, fetchRpcTransaction, rpcCall } from "./client";
+import {
+  callsPerLedger,
+  fetchHealth,
+  fetchRpcTransaction,
+  rpcCall,
+} from "./client";
 import { resetFailoverState, UpstreamError } from "@/lib/failover";
 
 beforeEach(() => {
@@ -153,4 +158,17 @@ test("a call every provider would refuse is sent once", async () => {
     /invalid params/,
   );
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("counts contract calls per ledger only where both numbers are there", () => {
+  const stats = (sorobanInclusionFee?: object) => ({
+    inclusionFee: { p50: "100", max: "", min: "", p90: "", p99: "" },
+    latestLedger: 1,
+    sorobanInclusionFee,
+  });
+  const counts = { transactionCount: "4476", ledgerCount: 50 };
+  expect(callsPerLedger(stats(counts))).toBe(89.52);
+  expect(callsPerLedger(stats({ ...counts, ledgerCount: 0 }))).toBeUndefined();
+  expect(callsPerLedger(stats({ ledgerCount: 50 }))).toBeUndefined();
+  expect(callsPerLedger(stats())).toBeUndefined();
 });

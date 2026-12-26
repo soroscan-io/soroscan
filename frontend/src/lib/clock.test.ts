@@ -28,6 +28,13 @@ test("later samples move the offset gradually, not jumpily", () => {
   expect(after - before).toBeLessThan(4000);
 });
 
+test("the time stays a whole number of milliseconds", () => {
+  for (const latency of [51, 113, 87]) {
+    recordClockSample(headerAt(0), latency);
+    expect(Number.isInteger(chainNow())).toBe(true);
+  }
+});
+
 test("implausible skew and garbage headers are ignored", () => {
   recordClockSample(headerAt(10 * 60 * 1000), 0);
   recordClockSample("not a date", 0);

@@ -1,0 +1,98 @@
+/** A picture made of squares, like the faces of addresses. */
+export interface Art {
+  rows: boolean[][];
+  /** any css color, for the one a class cannot name */
+  color?: string;
+  className?: string;
+}
+
+function drawn(rows: string[]): boolean[][] {
+  return rows.map((row) => [...row].map((cell) => cell === "#"));
+}
+
+export const CHECK = drawn([
+  ".......",
+  "......#",
+  ".....##",
+  "#...##.",
+  "##.##..",
+  ".###...",
+  "..#....",
+]);
+
+export const CROSS = drawn([
+  "##...##",
+  "###.###",
+  ".#####.",
+  "..###..",
+  ".#####.",
+  "###.###",
+  "##...##",
+]);
+
+const QUESTION = drawn([
+  "..###..",
+  ".#...#.",
+  ".....#.",
+  "...##..",
+  "...#...",
+  ".......",
+  "...#...",
+]);
+
+export const ATTENTION = drawn([
+  "..###..",
+  "..###..",
+  "..###..",
+  "...#...",
+  ".......",
+  "..###..",
+  "..###..",
+]);
+
+export const KEY = drawn([
+  "..###..",
+  ".##.##.",
+  "..###..",
+  "...#...",
+  "...###.",
+  "...#...",
+  "...##..",
+]);
+
+export const COIN = drawn([
+  "..###..",
+  ".#####.",
+  "###.###",
+  "##...##",
+  "###.###",
+  ".#####.",
+  "..###..",
+]);
+
+/** Entries below each other, as in a book that keeps accounts. */
+export const ENTRIES = drawn([
+  "##.####",
+  ".......",
+  "##.###.",
+  ".......",
+  "##.####",
+  ".......",
+  "##.##..",
+]);
+
+export const WAITING = drawn([
+  ".......",
+  ".......",
+  ".......",
+  "#..#..#",
+  ".......",
+  ".......",
+  ".......",
+]);
+
+/** For what does not exist, or cannot be told. */
+export const UNKNOWN: Art = {
+  rows: QUESTION,
+  className: "text-muted-foreground",
+};

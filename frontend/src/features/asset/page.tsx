@@ -2,265 +2,214 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Address } from "@/components/address";
-import { AddressLabel } from "@/components/address-label";
-import { AssetIcon } from "@/components/asset-icon";
+import { ReportNotice } from "@/components/address-label";
+import { AssetLogo } from "@/components/asset-icon";
+import { NotLoaded } from "@/components/explanation";
+import { Columns } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
-import { useAssetMeta } from "@/lib/asset-meta";
-import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
+import { AboutToken, AboutXlm } from "@/features/asset/about";
+import { Price } from "@/features/asset/price";
+import { TokensNamed } from "@/features/asset/same-name";
+import { Spread } from "@/features/asset/spread";
+import { TokenStats, XlmStats } from "@/features/asset/stats";
+import { TokenCheck } from "@/features/asset/token-check";
+import { Trades } from "@/features/asset/trades";
+import { EntityShell } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
-import { formatDecimalDisplay } from "@/lib/format";
-import { useSeo } from "@/lib/seo";
-import {
-  fetchAssetStat,
-  fetchLatestLedgers,
-  NotFoundError,
-  type AssetStatRecord,
-} from "@/lib/horizon/client";
+import { Missing } from "@/features/missing";
+import { useAssetMeta } from "@/lib/asset-meta";
+import { NotFoundError, type AssetRef } from "@/lib/horizon/client";
+import { useLabels } from "@/lib/labels";
+import { XLM } from "@/lib/market";
+import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { assetStatQuery } from "@/lib/queries";
+import { classifySearch, readId } from "@/lib/search";
+import { useSeo } from "@/lib/seo";
+import { cn } from "@/lib/utils";
 
-const CODE_SHAPE = /^[A-Za-z0-9]{1,12}$/;
-const ISSUER_SHAPE = /^G[A-Z2-7]{55}$/;
-
-interface AssetRef {
-  code: string;
-  issuer?: string;
-}
-
-// the url form is XLM for the native asset, CODE-GISSUER for everything
-// else; the code alphabet has no dash, so the first dash is the split
-function parseAssetParam(raw: string): AssetRef | undefined {
-  if (raw === "XLM") {
-    return { code: "XLM" };
-  }
-  const dash = raw.indexOf("-");
-  if (dash === -1) {
-    return undefined;
-  }
-  const code = raw.slice(0, dash);
-  const issuer = raw.slice(dash + 1);
-  if (!CODE_SHAPE.test(code) || !ISSUER_SHAPE.test(issuer)) {
-    return undefined;
-  }
-  return { code, issuer };
-}
-
-const FLAG_LABELS: Array<
-  [keyof NonNullable<AssetStatRecord["flags"]>, string]
-> = [
-  ["auth_required", "authorization required"],
-  ["auth_revocable", "revocable"],
-  ["auth_immutable", "immutable"],
-  ["auth_clawback_enabled", "clawback enabled"],
-];
-
-function AmountValue({ value }: { value?: string }) {
-  if (value === undefined) {
-    return <span className="text-muted-foreground">unknown</span>;
-  }
-  return <span className="font-mono">{formatDecimalDisplay(value)}</span>;
-}
-
-function NativeDetails() {
-  const ledgers = useQuery({
-    queryKey: ["latest-ledger-supply", ACTIVE_NETWORK],
-    queryFn: ({ signal }) => fetchLatestLedgers(ACTIVE_NETWORK, 1, signal),
-    staleTime: 60 * 1000,
-  });
-  const totalCoins = ledgers.data?._embedded.records[0]?.total_coins;
+/** The frame for both kinds: what it is called, and what its maker says. */
+function AssetShell({
+  asset: { code, issuer },
+  isReported = false,
+  notice,
+  stats,
+  children,
+}: {
+  asset: AssetRef;
+  isReported?: boolean;
+  notice?: ReactNode;
+  stats?: ReactNode;
+  children?: ReactNode;
+}) {
+  const meta = useAssetMeta(code, issuer);
+  const name =
+    meta?.name?.toUpperCase() === code.toUpperCase() ? undefined : meta?.name;
   return (
-    <dl className="divide-y divide-border">
-      <Row
-        label="Total supply"
-        hint="Every lumen in existence, as the latest closed ledger counts it. New lumens are no longer created; the supply only shrinks when fees are burned."
-      >
-        {ledgers.isPending ? (
-          <ValueBar className="w-40" />
-        ) : totalCoins === undefined ? (
-          <span className="text-muted-foreground">unknown</span>
-        ) : (
-          <span className="font-mono">
-            {formatDecimalDisplay(totalCoins)} XLM
-          </span>
-        )}
-      </Row>
-      <Row
-        label="Asset type"
-        hint="The lumen is the network's native asset: it pays fees and reserves, and no account issues it."
-      >
-        native
-      </Row>
-    </dl>
-  );
-}
-
-function IssuedDetails({ code, issuer }: { code: string; issuer: string }) {
-  const stat = useQuery({
-    queryKey: ["asset-stat", ACTIVE_NETWORK, code, issuer],
-    queryFn: ({ signal }) =>
-      fetchAssetStat(ACTIVE_NETWORK, code, issuer, signal),
-    staleTime: 60 * 1000,
-  });
-
-  if (stat.isPending) {
-    return (
-      <dl className="divide-y divide-border">
-        {["Issuer", "Holders", "Amount held", "Flags"].map((label) => (
-          <Row key={label} label={label}>
-            <ValueBar className="w-48" />
-          </Row>
-        ))}
-      </dl>
-    );
-  }
-  if (stat.error instanceof NotFoundError) {
-    return (
-      <p className="text-muted-foreground">
-        No account holds a trustline to this asset, so the ledger keeps no
-        statistics for it.
-      </p>
-    );
-  }
-  if (!stat.isSuccess) {
-    return (
-      <p className="text-muted-foreground">
-        Could not load this asset; the data providers are unreachable.
-      </p>
-    );
-  }
-
-  const record = stat.data;
-  const flags = FLAG_LABELS.filter(([key]) => record.flags?.[key] === true).map(
-    ([, label]) => label,
-  );
-  return (
-    <dl className="divide-y divide-border">
-      <Row
-        label="Issuer"
-        hint="The account that created this asset and can issue more of it. The issuer plus the code is what makes an asset unique; anyone can issue an asset with the same code."
-      >
-        <Address value={issuer} />
-        <AddressLabel address={issuer} />
-      </Row>
-      {record.contract_id === undefined ? null : (
-        <Row
-          label="Contract"
-          hint="The Stellar Asset Contract for this asset, which lets smart contracts hold and move it."
+    <EntityShell
+      title={code}
+      picture={(size) => (
+        <span
+          className={cn(
+            "flex rounded-full",
+            isReported && "outline-2 outline-offset-2 outline-destructive",
+          )}
         >
-          <Link
-            to={appPath(`/contract/${record.contract_id}`)}
-            className="break-all font-mono text-link transition-colors hover:text-link-hover"
-          >
-            {record.contract_id}
-          </Link>
-        </Row>
-      )}
-      <Row
-        label="Holders"
-        hint="Accounts holding an authorized trustline to this asset. Balances inside contracts are counted separately below."
-      >
-        <span className="font-mono">
-          {record.accounts?.authorized?.toLocaleString("en-US") ?? "unknown"}
+          <AssetLogo code={code} issuer={issuer} size={size} />
         </span>
-      </Row>
-      <Row
-        label="Amount held"
-        hint="The total sitting in authorized trustlines. The issuer can always issue more, so this is circulation, not a cap."
-      >
-        <AmountValue value={record.balances?.authorized} />
-      </Row>
-      {record.num_contracts === undefined ||
-      record.num_contracts === 0 ? null : (
-        <Row
-          label="In contracts"
-          hint="The amount held by smart contracts, and how many contracts hold it."
-        >
-          <span className="flex flex-wrap items-center gap-x-2">
-            <AmountValue value={record.contracts_amount} />
-            <span className="text-muted-foreground">
-              across {record.num_contracts.toLocaleString("en-US")} contracts
-            </span>
-          </span>
-        </Row>
       )}
-      {record.num_liquidity_pools === undefined ||
-      record.num_liquidity_pools === 0 ? null : (
-        <Row
-          label="In liquidity pools"
-          hint="The amount deposited into on-chain liquidity pools."
-        >
-          <span className="flex flex-wrap items-center gap-x-2">
-            <AmountValue value={record.liquidity_pools_amount} />
-            <span className="text-muted-foreground">
-              across {record.num_liquidity_pools.toLocaleString("en-US")} pools
+      identifier={
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          {name === undefined ? null : (
+            <UntrustedText value={name} maxLength={64} />
+          )}
+          {meta === undefined ? null : (
+            <a
+              href={`https://${meta.domain}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-link transition-colors hover:text-link-hover"
+            >
+              <UntrustedText value={meta.domain} maxLength={40} />
+            </a>
+          )}
+          {issuer === undefined ? null : (
+            <span className="inline-flex items-baseline gap-1.5 text-muted-foreground">
+              issued by <Address value={issuer} />
             </span>
-          </span>
-        </Row>
-      )}
-      <Row
-        label="Flags"
-        hint="Controls the issuer set on the asset: whether holders need approval, whether access can be revoked, and whether the issuer can claw back balances."
-      >
-        {flags.length === 0 ? (
-          <span className="text-muted-foreground">none</span>
-        ) : (
-          flags.join(", ")
-        )}
-      </Row>
-    </dl>
+          )}
+        </p>
+      }
+      summary={
+        meta?.description === undefined ? null : (
+          <UntrustedText
+            value={meta.description}
+            maxLength={400}
+            className="max-w-prose text-pretty text-muted-foreground"
+          />
+        )
+      }
+      notice={notice}
+      stats={stats}
+    >
+      {children}
+    </EntityShell>
   );
 }
 
-export function AssetPage() {
-  const { asset: raw = "" } = useParams();
-  const ref = parseAssetParam(raw);
-  const meta = useAssetMeta(ref?.code ?? "", ref?.issuer);
+function useAssetSeo(code: string, noindex = false) {
   useSeo({
-    title: `${ref?.code ?? "Asset"} - Soroscan`,
-    description: `The ${ref?.code ?? "asset"} asset on Stellar: holders, supply, and transfers, on Soroscan.`,
+    title: `${code} - Soroscan`,
+    description: `${code} on Stellar: price, holders, supply, and who issues it, on Soroscan.`,
+    noindex,
   });
+}
 
-  if (ref === undefined) {
-    return <InvalidEntity expected="asset" value={raw} />;
-  }
-
-  let identity: ReactNode = (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <AssetIcon code={ref.code} issuer={ref.issuer} size={28} />
-      {meta?.name === undefined ? null : (
-        <UntrustedText value={meta.name} maxLength={64} className="text-lg" />
+function XlmPage() {
+  useAssetSeo(XLM.code);
+  return (
+    <AssetShell asset={XLM} stats={<XlmStats asset={XLM} />}>
+      {hasMarket(ACTIVE_NETWORK) ? (
+        <Columns aside={<AboutXlm />}>
+          <Price asset={XLM} />
+          <Trades asset={XLM} />
+        </Columns>
+      ) : (
+        <AboutXlm />
       )}
-      {meta === undefined ? null : (
-        <a
-          href={`https://${meta.domain}`}
-          target="_blank"
-          rel="noopener noreferrer"
+    </AssetShell>
+  );
+}
+
+function NoHolders({ code, issuer }: Required<AssetRef>) {
+  return (
+    <Missing
+      found={{ type: "asset", value: `${code}-${issuer}` }}
+      title="No account holds this token"
+      next={
+        <Link
+          to={appPath(`/asset/${code}`)}
           className="text-link transition-colors hover:text-link-hover"
         >
-          <UntrustedText value={meta.domain} maxLength={40} />
-        </a>
-      )}
-    </span>
+          Show all tokens named {code}
+        </Link>
+      }
+    >
+      <p>
+        This issuer has no {code} that anybody agreed to hold, so there are no
+        holders, no supply and no trades to show. Compare the first and the last
+        characters of the issuer with where you found it.
+      </p>
+    </Missing>
   );
-  if (meta?.description !== undefined) {
-    identity = (
-      <span className="flex flex-col gap-2">
-        {identity}
-        <UntrustedText
-          value={meta.description}
-          maxLength={400}
-          className="max-w-prose text-pretty text-muted-foreground"
-        />
-      </span>
+}
+
+function TokenPage({ asset }: { asset: Required<AssetRef> }) {
+  const stat = useQuery(assetStatQuery(ACTIVE_NETWORK, asset));
+  const report = useLabels().reports.get(asset.issuer);
+  const isReported = report !== undefined;
+  const isTraded = hasMarket(ACTIVE_NETWORK);
+  const shell = {
+    asset,
+    isReported,
+    notice: report ? (
+      <ReportNotice report={report} subject="The issuer of this token" />
+    ) : null,
+  };
+  const isUnheld = stat.error instanceof NotFoundError;
+  useAssetSeo(asset.code, isUnheld);
+  if (stat.isError) {
+    return (
+      <AssetShell {...shell}>
+        {isUnheld ? (
+          <NoHolders {...asset} />
+        ) : (
+          <NotLoaded what="this token" query={stat} />
+        )}
+      </AssetShell>
     );
   }
-
+  const check =
+    isTraded && stat.isSuccess ? (
+      <TokenCheck asset={asset} stat={stat.data} />
+    ) : null;
   return (
-    <EntityShell title={ref.code} identifier={identity}>
-      {ref.issuer === undefined ? (
-        <NativeDetails />
-      ) : (
-        <IssuedDetails code={ref.code} issuer={ref.issuer} />
+    <AssetShell
+      {...shell}
+      stats={
+        <TokenStats asset={asset} stat={stat.data} isReported={isReported} />
+      }
+    >
+      {stat.isPending ? null : (
+        <Columns
+          lead={isReported ? null : check}
+          aside={<AboutToken asset={asset} stat={stat.data} />}
+        >
+          {isReported ? check : isTraded ? <Price asset={asset} /> : null}
+          <Spread stat={stat.data} />
+          {isTraded && !isReported ? <Trades asset={asset} /> : null}
+        </Columns>
       )}
-    </EntityShell>
+    </AssetShell>
+  );
+}
+
+const NAME = /^[A-Za-z0-9]{1,12}$/;
+
+/** `/asset/XLM`, `/asset/USDC-GA5Z...KZVN`, or only the name of a token. */
+export function AssetPage() {
+  const { asset: raw = "" } = useParams();
+  if (raw === XLM.code) {
+    return <XlmPage />;
+  }
+  if (readId(raw)?.type === "asset") {
+    const [code, issuer] = raw.split("-");
+    return <TokenPage key={raw} asset={{ code, issuer }} />;
+  }
+  const isXlm = classifySearch(raw).value === XLM.code;
+  return NAME.test(raw) && !isXlm ? (
+    <TokensNamed key={raw} code={raw} />
+  ) : (
+    <InvalidEntity expected="asset" value={raw} />
   );
 }

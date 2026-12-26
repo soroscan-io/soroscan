@@ -42,7 +42,7 @@ export function AiAnalysisView({ analysis }: { analysis: AiAnalysis }) {
           {analysis.highlights.map((item) => (
             <li key={item} className="flex gap-2 text-sm text-foreground">
               <span
-                className="mt-[0.5em] size-1 shrink-0 rounded-full bg-primary"
+                className="mt-[0.5em] size-1 shrink-0 rounded-full bg-chart"
                 aria-hidden="true"
               />
               <AiRichText text={item} assets={assets} />

@@ -1,5 +1,9 @@
-import { decimalToStroops, formatAmount } from "@/lib/format";
-import type { AccountRecord, BalanceRecord } from "@/lib/horizon/client";
+import { decimalToStroops } from "@/lib/format";
+import type {
+  AccountRecord,
+  BalanceRecord,
+  SignerRecord,
+} from "@/lib/horizon/client";
 
 // the network's base reserve, unchanged since launch and movable only by a
 // validator vote on a protocol upgrade. Reading it per account would cost a
@@ -9,22 +13,22 @@ const BASE_RESERVE_STROOPS = 5_000_000n;
 // every account pays for its own entry plus one more, before any subentry
 const BASE_ENTRIES = 2n;
 
-/** How an account's XLM splits between what it must keep and what it can move. */
+/**
+ * How an account's XLM splits between what it must keep and what it can
+ * move, in stroops.
+ */
 export interface XlmBreakdown {
-  /** decimal strings, so no balance passes through a JS number */
-  total: string;
-  reserved: string;
-  liabilities: string;
-  spendable: string;
+  total: bigint;
+  reserved: bigint;
+  liabilities: bigint;
+  spendable: bigint;
 }
 
 function stroopsOf(value: string | undefined): bigint {
   return value === undefined ? 0n : (decimalToStroops(value) ?? 0n);
 }
 
-export function nativeBalance(
-  account: AccountRecord,
-): BalanceRecord | undefined {
+function nativeBalance(account: AccountRecord): BalanceRecord | undefined {
   return account.balances.find((balance) => balance.asset_type === "native");
 }
 
@@ -51,37 +55,96 @@ export function xlmBreakdown(account: AccountRecord): XlmBreakdown | undefined {
   const liabilities = stroopsOf(native.selling_liabilities);
   const spendable = total - reserved - liabilities;
   return {
-    total: formatAmount(total.toString()),
-    reserved: formatAmount(reserved.toString()),
-    liabilities: formatAmount(liabilities.toString()),
-    spendable: formatAmount((spendable > 0n ? spendable : 0n).toString()),
+    total,
+    reserved,
+    liabilities,
+    spendable: spendable > 0n ? spendable : 0n,
   };
+}
+
+/** How a balance ranks in a list, before its name decides. */
+function rankOf({ asset_type, balance }: BalanceRecord): number {
+  if (asset_type === "native") {
+    return 0;
+  }
+  if (stroopsOf(balance) === 0n) {
+    return 3;
+  }
+  return asset_type === "liquidity_pool_shares" ? 2 : 1;
 }
 
 /**
  * Balances in reading order: XLM first because it is the one every account
- * has, then the rest by asset code so the list is stable between refreshes.
- * Liquidity pool shares sort last; they have no code of their own.
+ * has, then what else it holds by asset code, pool shares, and the trustlines
+ * with nothing on them.
  */
 export function sortedBalances(account: AccountRecord): BalanceRecord[] {
-  return [...account.balances].sort((left, right) => {
-    if (left.asset_type !== right.asset_type) {
-      if (left.asset_type === "native") return -1;
-      if (right.asset_type === "native") return 1;
-      if (left.asset_type === "liquidity_pool_shares") return 1;
-      if (right.asset_type === "liquidity_pool_shares") return -1;
-    }
-    return (left.asset_code ?? "").localeCompare(right.asset_code ?? "");
-  });
+  return account.balances.toSorted(
+    (left, right) =>
+      rankOf(left) - rankOf(right) ||
+      (left.asset_code ?? "").localeCompare(right.asset_code ?? ""),
+  );
 }
 
-/** The flags an account has turned on, in the order the protocol lists them. */
-export function enabledFlags(account: AccountRecord): string[] {
-  const flags = account.flags;
-  const enabled: string[] = [];
-  if (flags?.auth_required) enabled.push("auth required");
-  if (flags?.auth_revocable) enabled.push("auth revocable");
-  if (flags?.auth_immutable) enabled.push("auth immutable");
-  if (flags?.auth_clawback_enabled) enabled.push("clawback enabled");
-  return enabled;
+/** Who has to sign for a payment. */
+export type PaymentRule =
+  /** any of its signers will do, as long as they are this many */
+  | { kind: "count"; needed: number }
+  /** some signers count for more, so it takes this much weight */
+  | { kind: "weight"; needed: number }
+  /** not even all of them together are enough */
+  | { kind: "nobody" };
+
+/** How many it takes when they sign in this order. */
+function signaturesFor(needed: number, signers: SignerRecord[]) {
+  let weight = 0;
+  const last = signers.findIndex((signer) => {
+    weight += signer.weight;
+    return weight >= needed;
+  });
+  return last === -1 ? undefined : last + 1;
+}
+
+export function paymentRule({
+  signers,
+  thresholds,
+}: AccountRecord): PaymentRule {
+  const needed = Math.max(1, thresholds.med_threshold);
+  const lightestFirst = signers
+    .filter(({ weight }) => weight > 0)
+    .toSorted((left, right) => left.weight - right.weight);
+  const most = signaturesFor(needed, lightestFirst);
+  if (most === undefined) {
+    return { kind: "nobody" };
+  }
+  return most === signaturesFor(needed, lightestFirst.toReversed())
+    ? { kind: "count", needed: most }
+    : { kind: "weight", needed };
+}
+
+function totalWeight({ signers }: AccountRecord): number {
+  return signers.reduce((sum, { weight }) => sum + weight, 0);
+}
+
+/**
+ * Whether nobody can ever pay from an account again. Whoever has the weight
+ * to change its rules could give himself the weight for a payment.
+ */
+export function isLocked(account: AccountRecord): boolean {
+  const { med_threshold: pay, high_threshold: change } = account.thresholds;
+  return totalWeight(account) < Math.max(1, Math.min(pay, change));
+}
+
+/** Whether nobody can change who signs for an account, or close it. */
+export function isFixed(account: AccountRecord): boolean {
+  return totalWeight(account) < Math.max(1, account.thresholds.high_threshold);
+}
+
+/** What an issuer can do to everyone who holds its tokens. */
+export function issuerPowers(flags: Partial<AccountRecord["flags"]>): string[] {
+  return [
+    flags.auth_required && "choose its holders",
+    flags.auth_revocable && "freeze balances",
+    flags.auth_clawback_enabled && "take tokens back",
+  ].filter((power) => typeof power === "string");
 }

@@ -1,5 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useParams } from "react-router";
 import { fetchJsonWithFailover, UpstreamError } from "@/lib/failover";
+import { resolveMuxed } from "@/lib/muxed";
 import { ACTIVE_NETWORK, NETWORKS, type NetworkId } from "@/lib/network";
 
 /** Where everybody can suggest a name or report an address. */
@@ -85,4 +87,49 @@ export function labelsQuery(network: NetworkId) {
 /** The list for the active network; empty until it has loaded. */
 export function useLabels(): Labels {
   return useQuery(labelsQuery(ACTIVE_NETWORK)).data ?? NO_LABELS;
+}
+
+/** What the list says about one address. */
+export interface Mark {
+  known?: KnownName;
+  report?: Report;
+}
+
+export function markOf({ names, reports }: Labels, address: string): Mark {
+  // an M address is one of many for the same account
+  const account = resolveMuxed(address)?.base ?? address;
+  return { known: names.get(account), report: reports.get(account) };
+}
+
+/**
+ * What to say about an address wherever it appears. Nothing on the page
+ * about that address, which says it once at its top.
+ */
+export function useMark(address: string): Mark {
+  const labels = useLabels();
+  const isSubject = Object.values(useParams()).includes(address);
+  return isSubject ? {} : markOf(labels, address);
+}
+
+export interface NamedAddress extends KnownName {
+  address: string;
+}
+
+const SHORTEST_NAME = 2;
+
+/** The known names that hold a text, those that begin with it first. */
+export function findNames({ names }: Labels, text: string): NamedAddress[] {
+  const wanted = text.trim().toLowerCase();
+  if (wanted.length < SHORTEST_NAME) {
+    return [];
+  }
+  const placeOf = ({ name }: KnownName) => name.toLowerCase().indexOf(wanted);
+  return [...names]
+    .map(([address, known]) => ({ address, ...known }))
+    .filter((known) => placeOf(known) !== -1)
+    .toSorted(
+      (a, b) =>
+        Number(placeOf(a) > 0) - Number(placeOf(b) > 0) ||
+        a.name.localeCompare(b.name),
+    );
 }

@@ -1,6 +1,8 @@
 import { ArrowRight } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, use } from "react";
 import { Address } from "@/components/address";
+import { QuotedText } from "@/components/quoted-text";
+import { Brief } from "@/lib/brief";
 import { sanitizeChainText } from "@/lib/format";
 import type { ScDisplay } from "@/lib/scval";
 import { cn } from "@/lib/utils";
@@ -34,11 +36,45 @@ function Punctuation({ children }: { children: string }) {
   return <span className="text-muted-foreground">{children}</span>;
 }
 
+/** Values one after the other. No line starts with what belongs behind one. */
+function Values({
+  items,
+  end = "",
+}: {
+  items: Array<ScDisplay | undefined>;
+  /** what closes the row */
+  end?: string;
+}) {
+  if (items.length === 0) {
+    return <Punctuation>{end}</Punctuation>;
+  }
+  return items.map((item, index) => {
+    const isLast = index === items.length - 1;
+    return (
+      <Fragment key={index}>
+        {/* a line can break behind an address, which is not text to it */}
+        <span
+          className={item?.kind === "address" ? "whitespace-nowrap" : undefined}
+        >
+          {item === undefined ? (
+            <span className="text-muted-foreground">?</span>
+          ) : (
+            <ScValView value={item} />
+          )}
+          <Punctuation>{isLast ? end : ","}</Punctuation>
+        </span>
+        {isLast ? null : " "}
+      </Fragment>
+    );
+  });
+}
+
 /**
  * A contract call or event as one code expression: the name, its
  * arguments, then an arrow to the value it returned. Calls get the
  * contract accent, events the transfer accent; an undecodable argument
- * renders as a muted question mark.
+ * renders as a muted question mark. Without a name only the arguments
+ * are left, which need no brackets.
  */
 export function CallSignature({
   name,
@@ -48,7 +84,8 @@ export function CallSignature({
   variant = "call",
   standalone = false,
 }: {
-  name: string;
+  /** left out where something else already names it */
+  name?: string;
   args: Array<ScDisplay | undefined>;
   result?: ScDisplay;
   /** stands in for the result of a call that failed */
@@ -63,7 +100,7 @@ export function CallSignature({
     // padding; on its own it is one box, so wrapped lines share a left edge
     <code
       className={cn(
-        "rounded-sm bg-muted px-1.5 py-0.5 font-mono wrap-break-word",
+        "rounded-sm bg-muted px-1.5 py-0.5 font-mono wrap-anywhere [word-spacing:normal]",
         standalone
           ? "inline-block max-w-full align-top"
           : "box-decoration-clone",
@@ -72,27 +109,21 @@ export function CallSignature({
       {/* a call name is not a destination, so it stays in the plain text
           colour; only an event keeps an accent, and green cannot be read
           as a link */}
-      <span
-        className={
-          variant === "event"
-            ? "font-medium text-emerald-700 dark:text-emerald-400"
-            : "font-medium"
-        }
-      >
-        {name}
-      </span>
-      <Punctuation>{"("}</Punctuation>
-      {args.map((arg, index) => (
-        <Fragment key={index}>
-          {index > 0 ? <Punctuation>{", "}</Punctuation> : null}
-          {arg ? (
-            <ScValView value={arg} />
-          ) : (
-            <span className="text-muted-foreground">?</span>
-          )}
-        </Fragment>
-      ))}
-      <Punctuation>{")"}</Punctuation>
+      {name === undefined ? null : (
+        <>
+          <span
+            className={
+              variant === "event"
+                ? "font-medium text-emerald-800 dark:text-emerald-400"
+                : "font-medium"
+            }
+          >
+            {name}
+          </span>
+          <Punctuation>{"("}</Punctuation>
+        </>
+      )}
+      <Values items={args} end={name === undefined ? "" : ")"} />
       {result ? (
         <>
           {/* an icon rather than a glyph: the codebase is ASCII only, and
@@ -106,7 +137,7 @@ export function CallSignature({
         </>
       ) : null}
       {error === undefined ? null : (
-        <span className="text-red-700 dark:text-red-400"> failed: {error}</span>
+        <span className="text-destructive"> failed: {error}</span>
       )}
     </code>
   );
@@ -114,6 +145,7 @@ export function CallSignature({
 
 /** One decoded ScVal, rendered inline so containers wrap naturally. */
 export function ScValView({ value }: { value: ScDisplay }) {
+  const isBrief = use(Brief);
   switch (value.kind) {
     case "address":
       return <Address value={value.address} />;
@@ -121,13 +153,7 @@ export function ScValView({ value }: { value: ScDisplay }) {
       return (
         <span>
           <Punctuation>{"["}</Punctuation>
-          {value.items.map((item, index) => (
-            <Fragment key={index}>
-              {index > 0 ? <Punctuation>{", "}</Punctuation> : null}
-              <ScValView value={item} />
-            </Fragment>
-          ))}
-          <Punctuation>{"]"}</Punctuation>
+          <Values items={value.items} end="]" />
         </span>
       );
     case "map":
@@ -137,7 +163,14 @@ export function ScValView({ value }: { value: ScDisplay }) {
           {value.entries.map((entry, index) => (
             <Fragment key={index}>
               {index > 0 ? <Punctuation>{", "}</Punctuation> : null}
-              <ScValView value={entry.key} />
+              {/* nearly every key is a symbol, so its type says nothing */}
+              {entry.key.kind === "text" && entry.key.type === "sym" ? (
+                <span className="text-muted-foreground">
+                  {sanitizeChainText(entry.key.text)}
+                </span>
+              ) : (
+                <ScValView value={entry.key} />
+              )}
               <Punctuation>{": "}</Punctuation>
               <ScValView value={entry.value} />
             </Fragment>
@@ -149,13 +182,17 @@ export function ScValView({ value }: { value: ScDisplay }) {
       return <span className="text-muted-foreground">{value.type}</span>;
     default: {
       if (value.type === "str") {
-        return <span>{`"${sanitizeChainText(value.text)}"`}</span>;
+        return (
+          <span className="wrap-anywhere">
+            <QuotedText value={value.text} />
+          </span>
+        );
       }
       return (
-        <span>
+        <span className="wrap-anywhere">
           {sanitizeChainText(value.text)}
-          {TAGGED_TYPES.has(value.type) ? (
-            <span className="ms-0.5 align-sub text-xs text-muted-foreground">
+          {TAGGED_TYPES.has(value.type) && !isBrief ? (
+            <span className="ms-0.5 align-sub text-xs whitespace-nowrap text-muted-foreground">
               {value.type}
             </span>
           ) : null}

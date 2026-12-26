@@ -89,7 +89,7 @@ export function LedgerPulse({
           cy={SIZE / 2}
           r={radius}
           fill="none"
-          stroke="var(--primary)"
+          stroke="var(--chart)"
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circumference}

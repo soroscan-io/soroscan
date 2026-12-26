@@ -58,7 +58,7 @@ function Connectors({ groups, layout }: FlowMapProps) {
             d={path}
             strokeWidth={thickness}
             className={
-              isOpen ? "stroke-primary/70" : "stroke-muted-foreground/25"
+              isOpen ? "stroke-chart/70" : "stroke-muted-foreground/25"
             }
           />
         ))}

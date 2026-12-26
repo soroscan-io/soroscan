@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { fetchLabels, kindOf } from "./labels";
+import { fetchLabels, findNames, kindOf } from "./labels";
 
 const KRAKEN = "GA5XIGA5C7QTPTWXQHY6MCJRMTRZDOSHR6EFIBNDQTCQHG262N4GGKTM";
 const OTHER = "GAUARSA42RVRSJFA5LXOV5CH73IAANJEQ3NJA2HQADEWNTGSOUZSPNJU";
@@ -79,4 +79,21 @@ test("a known kind says more than that something is a contract", () => {
   expect(kindOf(KRAKEN)).toBeUndefined();
   expect(kindOf(router)).toBe("Contract");
   expect(kindOf(router, { ...known, kind: "protocol" })).toBe("Protocol");
+});
+
+test("names are found by any part of them, the beginning first", () => {
+  const list = {
+    names: new Map([
+      [OTHER, { ...known, name: "Friends of Kraken" }],
+      [KRAKEN, known],
+    ]),
+    reports: new Map(),
+  };
+  const namesOf = (text: string) =>
+    findNames(list, text).map(({ name }) => name);
+  expect(namesOf(" kraK ")).toEqual(["Kraken", "Friends of Kraken"]);
+  expect(namesOf("friends")).toEqual(["Friends of Kraken"]);
+  expect(namesOf("binance")).toEqual([]);
+  expect(namesOf("k")).toEqual([]);
+  expect(namesOf("  ")).toEqual([]);
 });

@@ -12,7 +12,7 @@ import {
   truncateMiddle,
 } from "@/lib/format";
 import { appPath } from "@/lib/network";
-import { classifySearch } from "@/lib/search";
+import { readId } from "@/lib/search";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -25,11 +25,11 @@ const ID_PART = "[GCM][A-Z2-7]{55,68}|[0-9a-fA-F]{64}";
 const TIME_PART = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z";
 
 function IdToken({ value }: { value: string }) {
-  const target = classifySearch(value);
-  if (target.type === "account" || target.type === "contract") {
+  const target = readId(value.length === 64 ? value.toLowerCase() : value);
+  if (target?.type === "account" || target?.type === "contract") {
     return <Address value={value} />;
   }
-  if (target.type === "tx") {
+  if (target?.type === "tx") {
     return (
       <Link
         to={appPath(`/tx/${target.value}`)}

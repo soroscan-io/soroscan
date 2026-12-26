@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
 import { UntrustedText } from "@/components/untrusted-text";
 import { truncateMiddle } from "@/lib/format";
 import { kindOf, LABELS_REPO, labelsQuery, type Report } from "@/lib/labels";
@@ -37,14 +38,26 @@ function issueForm(template: "name" | "report", address: string): string {
 /** Warns about an address that others reported, and says why. */
 export function ReportNotice({
   report,
+  subject = "This address",
   className,
 }: {
   report: Report;
+  subject?: string;
   className?: string;
 }) {
   return (
-    <p className={cn("text-destructive", className)}>
-      This address was reported:{" "}
+    <p
+      className={cn(
+        // solid, because the picture of the page may lie behind it
+        "rounded-xl bg-[color-mix(in_oklab,var(--destructive)_10%,var(--background))] px-4 py-3",
+        className,
+      )}
+    >
+      <TriangleAlert
+        className="me-2 inline size-4 -translate-y-px text-destructive"
+        aria-hidden="true"
+      />
+      {subject} was reported:{" "}
       <UntrustedText value={report.note} maxLength={200} />{" "}
       <a
         href={report.source}
@@ -58,47 +71,48 @@ export function ReportNotice({
   );
 }
 
-/** Who is behind an address when that is known, and where to say so. */
+const LINE = "flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground";
+
+/**
+ * How it is known who is behind an address, or where to say who it is. The
+ * name itself stands in the title of the page.
+ */
 export function AddressLabel({ address }: { address: string }) {
-  const { data: labels } = useQuery(labelsQuery(ACTIVE_NETWORK));
-  if (NETWORKS[ACTIVE_NETWORK].labelUrls.length === 0) {
+  const { data: labels, isError } = useQuery(labelsQuery(ACTIVE_NETWORK));
+  const known = labels?.names.get(address);
+  const isReported = labels?.reports.has(address) ?? false;
+  if (
+    NETWORKS[ACTIVE_NETWORK].labelUrls.length === 0 ||
+    (isReported && known === undefined) // the notice says all there is
+  ) {
     return null;
   }
-  const known = labels?.names.get(address);
-  const report = labels?.reports.get(address);
   return (
-    <div className="flex flex-col gap-3 text-muted-foreground">
-      <p className="flex flex-wrap gap-x-4 gap-y-1">
-        {known !== undefined ? (
-          <>
-            <span>
-              <UntrustedText
-                value={known.name}
-                maxLength={60}
-                className="font-medium text-foreground"
-              />{" "}
-              {kindOf(address, known)}
-            </span>
-            <OutsideLink href={known.source}>Proof</OutsideLink>
-          </>
-        ) : labels !== undefined ? (
-          <>
-            <span>Name not known</span>
-            <OutsideLink href={issueForm("name", address)}>
-              Suggest one
-            </OutsideLink>
-          </>
-        ) : null}
-        {report === undefined ? (
-          <OutsideLink href={issueForm("report", address)}>Report</OutsideLink>
-        ) : null}
-      </p>
-      {report === undefined ? null : (
-        <ReportNotice
-          report={report}
-          className="rounded-lg bg-destructive/10 px-4 py-3 text-foreground"
-        />
+    <p className={LINE}>
+      {known !== undefined ? (
+        <>
+          {/* the title is its name, which does not tell what it is */}
+          <span>
+            {kindOf(address, known)}{" "}
+            {address.startsWith("C") ? "contract" : "account"}
+          </span>
+          <OutsideLink href={known.source}>Proof</OutsideLink>
+        </>
+      ) : labels !== undefined ? (
+        <>
+          <span>Name not known</span>
+          <OutsideLink href={issueForm("name", address)}>
+            Suggest one
+          </OutsideLink>
+        </>
+      ) : isError ? (
+        <span>
+          Names and reports could not be loaded, so a warning may be missing.
+        </span>
+      ) : null}
+      {isReported ? null : (
+        <OutsideLink href={issueForm("report", address)}>Report</OutsideLink>
       )}
-    </div>
+    </p>
   );
 }

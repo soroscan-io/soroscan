@@ -1,5 +1,5 @@
 import type { AiEntityKind, AiRef } from "@/lib/ai/client";
-import { classifySearch } from "@/lib/search";
+import { readId } from "@/lib/search";
 
 const KIND_BY_SEGMENT: Record<string, AiEntityKind> = {
   tx: "tx",
@@ -54,11 +54,8 @@ export function routeEntityFromPath(pathname: string): AiRef | null {
   if (kind === "asset") {
     return ASSET_ID.test(raw) ? { kind, id: raw } : null;
   }
-  const target = classifySearch(raw);
-  if (target.type !== kind) {
-    return null;
-  }
-  return { kind, id: target.value };
+  const target = readId(raw);
+  return target?.type === kind ? { kind, id: target.value } : null;
 }
 
 export function suggestionsFor(kind: AiEntityKind): string[] {

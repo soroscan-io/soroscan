@@ -12,13 +12,9 @@
 
     <meta
       name="theme-color"
-      media="(prefers-color-scheme: light)"
-      content="#ffffff"
-    />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: dark)"
-      content="#0a0a0a"
+      content="#efeeeb"
+      data-light="#efeeeb"
+      data-dark="#131316"
     />
 
     <meta property="og:type" content="website" />
@@ -58,6 +54,8 @@
         ? stored === "dark"
         : matchMedia("(prefers-color-scheme: dark)").matches;
       document.documentElement.classList.toggle("dark", dark);
+      const bar = document.querySelector('meta[name="theme-color"]');
+      bar.content = dark ? bar.dataset.dark : bar.dataset.light;
     </script>
     <script type="application/ld+json">
       {
@@ -83,6 +81,12 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p style="max-width: 40rem; margin: 4rem auto; padding: 0 1rem">
+        Soroscan reads Stellar right from your browser, and that takes
+        JavaScript. Turn it on for this site, then load the page again.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

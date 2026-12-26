@@ -1,5 +1,6 @@
 const STAR_GOLD = "#F5C84C";
 
+/** Always stands beside the name or inside of something that has one. */
 export function LogoMark({
   size = 28,
   className,
@@ -14,8 +15,7 @@ export function LogoMark({
       width={size}
       height={size}
       viewBox="8 8 48 48"
-      role="img"
-      aria-label="Soroscan"
+      aria-hidden="true"
       className={className}
     >
       <polyline

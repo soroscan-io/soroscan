@@ -3,6 +3,8 @@ import { blockLiveHosts } from "./hermetic";
 
 const ASSISTANT = "https://api.soroscan.io/ai/v1/ask";
 const CONTRACT = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
+const PHRASE =
+  "abandon ability able about above absent absorb abstract absurd abuse access accident";
 
 interface Ref {
   kind: string;
@@ -178,6 +180,73 @@ test("a long wait says that the answer is still coming", async ({ page }) => {
   await expect(stillDigging).toBeHidden();
 });
 
+test("a recovery phrase is refused, a long question is not", async ({
+  page,
+}) => {
+  const asked = await answerWith(page, [saying({ summary: "Somebody else." })]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
+  await ask(page, PHRASE);
+  await expect(
+    page.getByText("This looks like a recovery phrase."),
+  ).toBeVisible();
+  await expect(page.getByLabel("Ask a question")).toHaveValue("");
+  expect(asked).toEqual([]);
+
+  const question =
+    "What's the biggest payment this account made in the last month and who got it?";
+  await page.getByLabel("Ask a question").pressSequentially(question);
+  await expect(page.getByLabel("Ask a question")).toHaveValue(question);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Somebody else.")).toBeVisible();
+  expect(asked.map((sent) => sent.question)).toEqual([question]);
+});
+
+test("a question stays in its field until it was checked", async ({ page }) => {
+  let load = () => {};
+  const isLoaded = new Promise<void>((resolve) => {
+    load = resolve;
+  });
+  await page.route("**/phrase-words*", async (route) => {
+    await isLoaded;
+    await route.continue();
+  });
+  await answerWith(page, [saying({ summary: "Somebody else." })]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
+  const question =
+    "What's the biggest payment this account made in the last month and who got it?";
+  await ask(page, question);
+  await expect(page.getByLabel("Ask a question")).toHaveValue(question);
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+
+  load();
+  await expect(page.getByText("Somebody else.")).toBeVisible();
+  await expect(page.getByLabel("Ask a question")).toHaveValue("");
+});
+
+test("a warning goes with the chat it was given in", async ({ page }) => {
+  await answerWith(page, [saying({ summary: "It closed at noon." })]);
+  await page.goto("/ledger/5");
+  const opener = page.getByRole("button", { name: "Ask Soroscan AI" });
+  await opener.click();
+  await ask(page, "When did this close?");
+  await expect(page.getByText("It closed at noon.")).toBeVisible();
+  await ask(page, PHRASE);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await ask(page, PHRASE);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Ask a question")).toBeFocused();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a new chat forgets the conversation", async ({ page }) => {
   const asked = await answerWith(page, [
     saying({ summary: "It closed at noon." }),
@@ -210,7 +279,10 @@ test("a failed answer can be asked again", async ({ page }) => {
   await expect(
     page.getByText("The analysis service could not answer that."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page
+    .getByRole("dialog", { name: "Soroscan AI" })
+    .getByRole("button", { name: "Try again" })
+    .click();
 
   await expect(page.getByText("It closed at noon.")).toBeVisible();
   expect(asked[1]).toEqual(asked[0]);
