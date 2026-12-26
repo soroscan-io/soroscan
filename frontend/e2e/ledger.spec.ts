@@ -271,3 +271,29 @@ test("a future ledger resolves itself once the network catches up", async ({
   await expect(page.getByText(/has not closed yet/)).toBeVisible();
   await expect(page.getByText("+30")).toBeVisible({ timeout: 15000 });
 });
+
+test("a new ledger shows its contract calls once they are counted", async ({
+  page,
+}) => {
+  await page.route(HORIZON, horizonHandler);
+  await page.route(
+    RPC,
+    healthRoute(() => 64000001),
+  );
+  let indexed = false;
+  await page.route(INDEXER, (route) =>
+    route.fulfill({
+      json: indexed
+        ? { invocations: 12, contracts: 3, functions: 4, indexed }
+        : { invocations: 0, contracts: 0, functions: 0, indexed },
+    }),
+  );
+  await page.clock.install();
+
+  await page.goto("/ledger/64000000");
+  await expect(page.getByText("not indexed yet")).toBeVisible();
+
+  indexed = true;
+  await page.clock.fastForward(6000);
+  await expect(page.getByText("3 contracts")).toBeVisible();
+});

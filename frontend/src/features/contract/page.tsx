@@ -28,7 +28,7 @@ import {
 } from "@/features/history-table-layout";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { classifySearch } from "@/lib/search";
-import { formatAmount, truncateMiddle } from "@/lib/format";
+import { formatAgo, formatAmount, truncateMiddle } from "@/lib/format";
 import { useSeo } from "@/lib/seo";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import {
@@ -38,7 +38,11 @@ import {
   type ContractCodeDetails,
   type ContractInstanceDetails,
 } from "@/lib/queries";
-import { INDEXER_PAGE, indexerAvailable } from "@/lib/indexer/client";
+import {
+  INDEXER_PAGE,
+  indexerAvailable,
+  type IndexStatus,
+} from "@/lib/indexer/client";
 import type {
   ContractErrorCase,
   ContractErrorEnum,
@@ -47,6 +51,7 @@ import type {
 } from "@/lib/contract";
 import type { ScDisplay } from "@/lib/scval";
 import { useCursorPages } from "@/lib/use-cursor-pages";
+import { useNow } from "@/lib/use-now";
 
 const TABS = ["details", "interface", "storage", "invocations"];
 
@@ -481,6 +486,35 @@ function InvocationFilters({
   );
 }
 
+const INDEX_LATE_SECONDS = 600; // it normally trails the network by seconds
+
+function InvocationsIntro({ status }: { status?: IndexStatus }) {
+  const now = useNow();
+  return (
+    <div className="flex flex-col gap-4 pb-4 text-muted-foreground">
+      {status !== undefined && status.behindSeconds > INDEX_LATE_SECONDS ? (
+        <p className="rounded-lg bg-amber-500/10 px-4 py-3 text-amber-800 dark:text-amber-400">
+          This list is running late, so the newest calls are missing. They will
+          show up once it has caught up.
+        </p>
+      ) : null}
+      <p>
+        Every transaction that invoked this contract directly, across its entire
+        history
+        {status === undefined ? null : (
+          <>
+            {" "}
+            up to ledger {ledgerLink(status.ledger)},{" "}
+            {formatAgo(status.closedAt, now)}
+          </>
+        )}
+        . Cross-contract calls it received from other contracts are not listed;
+        those transactions appear under the contract they invoked directly.
+      </p>
+    </div>
+  );
+}
+
 function Invocations({
   contractId,
   functionNames,
@@ -549,12 +583,7 @@ function Invocations({
     data.nextCursor !== undefined && data.txCount < INDEXER_PAGE;
   return (
     <div ref={top} style={PAGED_TABLE} className="scroll-mt-14">
-      <p className="pb-4 text-muted-foreground">
-        Every transaction that invoked this contract directly, across its entire
-        history. Cross-contract calls it received from other contracts are not
-        listed; those transactions appear under the contract they invoked
-        directly.
-      </p>
+      <InvocationsIntro status={data.indexStatus} />
       <Pager
         pages={pages}
         records={data.txCount}
