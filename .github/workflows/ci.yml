@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: frontend
@@ -46,7 +49,7 @@ jobs:
         working-directory: indexer
     services:
       timescaledb:
-        image: timescale/timescaledb:latest-pg17
+        image: timescale/timescaledb:2.29.2-pg17
         env:
           POSTGRES_PASSWORD: postgres
         ports:

@@ -14,6 +14,7 @@ import {
   decodeScVal,
   type ScDisplay,
 } from "@/lib/scval";
+import { hexOf } from "@/lib/hex";
 
 /** A contract event, attached to the call that raised it when known. */
 export interface TraceEvent {
@@ -99,14 +100,6 @@ function symbolOf(display: ScDisplay | undefined): string | undefined {
   return display?.kind === "text" && display.type === "sym"
     ? display.text
     : undefined;
-}
-
-function hexOf(bytes: Uint8Array): string {
-  let hex = "";
-  for (const byte of bytes) {
-    hex += byte.toString(16).padStart(2, "0");
-  }
-  return hex;
 }
 
 // fn_call names its callee as a 32-byte bytes topic; some hosts emit a

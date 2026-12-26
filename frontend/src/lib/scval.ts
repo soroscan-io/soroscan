@@ -1,4 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
+import { hexOf } from "@/lib/hex";
 
 /**
  * Display form of a decoded ScVal. Every number is a decimal string so
@@ -100,14 +101,6 @@ class Reader {
 
 function text(type: string, value: string): ScDisplay {
   return { kind: "text", type, text: value };
-}
-
-function hexOf(data: Uint8Array): string {
-  let hex = "";
-  for (const byte of data) {
-    hex += byte.toString(16).padStart(2, "0");
-  }
-  return hex;
 }
 
 function formatBytes(data: Uint8Array): string {

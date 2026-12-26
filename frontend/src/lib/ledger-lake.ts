@@ -1,4 +1,5 @@
 import { withTimeout } from "@/lib/failover";
+import { hexOf } from "@/lib/hex";
 import type { NetworkId } from "@/lib/network";
 
 // the public archive of Stellar ledger metadata, served by the AWS Open
@@ -29,13 +30,6 @@ export function lakeObjectKey(sequence: number): string {
   return (
     `${complement(start)}--${start}-${end}/` +
     `${complement(sequence)}--${sequence}.xdr.zst`
-  );
-}
-
-function toHex(bytes: ArrayBufferView): string {
-  const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return Array.from(view, (byte) => byte.toString(16).padStart(2, "0")).join(
-    "",
   );
 }
 
@@ -82,7 +76,7 @@ export async function fetchArchivedMeta(
             ? close.v1
             : close.v2;
       for (const applied of arm.txProcessing) {
-        if (toHex(applied.result.transactionHash.toXdr()) === hash) {
+        if (hexOf(applied.result.transactionHash.toXdr()) === hash) {
           return applied.txApplyProcessing.toXdr("base64");
         }
       }

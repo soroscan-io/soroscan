@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { ArrowRight, ChevronRight, Clock } from "lucide-react";
 import { Address } from "@/components/address";
 import { AssetLink } from "@/components/asset-link";
@@ -32,6 +32,7 @@ import {
 import { ActionSummary } from "@/components/action-summary";
 import { NetChanges } from "@/components/net-changes";
 import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
+import { TAB_PILL, useTabParam } from "@/features/entity-tabs";
 import { InvalidEntity } from "@/features/invalid-entity";
 import {
   assetCodeOf,
@@ -372,28 +373,14 @@ function FeeValue({ stroops }: { stroops: string }) {
   );
 }
 
-// the labels of a transaction are known before its data is: only the value
-// side is unknown while it loads, so the placeholder renders the real rows
-// and leaves a bar where each value will land. Rows that depend on what the
-// transaction did stay out until there is a transaction to ask
-// the open tab lives in the url so a link carries it; anything unknown, and
-// the trace tab on a transaction that has none, fall back to the overview
-const TAB_PARAM = "tab";
-const DEFAULT_TAB = "details";
-const SHAREABLE_TABS = [
-  DEFAULT_TAB,
+const TABS = [
+  "details",
   "trace",
   "balance-changes",
   "operations",
   "xdr",
   "decoded",
 ];
-
-/** The tab the url asks for, whether or not this transaction has it. */
-function requestedTab(params: URLSearchParams): string {
-  const tab = params.get(TAB_PARAM) ?? DEFAULT_TAB;
-  return SHAREABLE_TABS.includes(tab) ? tab : DEFAULT_TAB;
-}
 
 // label and hint of every row the placeholder also renders, so the two
 // cannot describe a row differently or leave the hint icon out of one
@@ -774,9 +761,6 @@ function OperationsTable({
   );
 }
 
-const TAB_PILL =
-  "flex-none rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none";
-
 function BalanceDelta({ effect }: { effect: EffectRecord }) {
   const credited = effect.type.endsWith("credited");
   const code = assetCodeOf(effect.asset_type, effect.asset_code) ?? "";
@@ -803,9 +787,6 @@ function BalanceDelta({ effect }: { effect: EffectRecord }) {
   );
 }
 
-// the itemised rows say what moved; this says what each account is left
-// with, which is the question a payout split across many effects makes
-// hard to answer by eye
 function SourceOperation({
   record,
   causedBy,
@@ -826,8 +807,6 @@ function SourceOperation({
   );
 }
 
-// a contract effect names the caller in `account` and the contract whose
-// balance moved in `contract`; the row is about the latter
 const BALANCE_COLUMNS: Column[] = [
   { label: "Holder" },
   { label: "Effect" },
@@ -1083,7 +1062,7 @@ export function TxPage() {
     description:
       "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
   });
-  const [params, setParams] = useSearchParams();
+  const [wanted, openTab] = useTabParam(TABS);
   const target = classifySearch(hash);
   const valid = target.type === "tx";
 
@@ -1118,8 +1097,6 @@ export function TxPage() {
       ? countTraceCalls(soroban.data.trace.calls)
       : 0;
 
-  const wanted = requestedTab(params);
-
   let body: ReactNode;
   if (tx.isPending) {
     body = <TxSkeleton tab={wanted} hash={target.value} />;
@@ -1127,20 +1104,7 @@ export function TxPage() {
     const primaryOp =
       firstRecord !== undefined ? presentOperation(firstRecord) : undefined;
     body = (
-      <Tabs
-        value={wanted}
-        onValueChange={(tab) => {
-          const next = new URLSearchParams(params);
-          if (tab === DEFAULT_TAB) {
-            next.delete(TAB_PARAM); // the overview is the bare url
-          } else {
-            next.set(TAB_PARAM, tab);
-          }
-          // switching tabs is not a step in the reader's journey, so back
-          // leaves the transaction rather than walking the tabs they opened
-          setParams(next, { replace: true });
-        }}
-      >
+      <Tabs value={wanted} onValueChange={openTab}>
         <TabsList className="h-auto flex-wrap justify-start gap-2 bg-transparent p-0">
           <TabsTrigger value="details" className={TAB_PILL}>
             Details

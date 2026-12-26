@@ -28,6 +28,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    env: { TZ: "UTC" }, // some tests read formatted local times
     setupFiles: ["./src/test-setup.ts"],
     exclude: [...configDefaults.exclude, "e2e/**"],
   },

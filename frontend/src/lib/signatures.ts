@@ -1,4 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
+import { hexOf } from "@/lib/hex";
 
 export interface DecoratedSignature {
   hint: string; // hex of the last 4 bytes of the signer's public key
@@ -21,14 +22,6 @@ function u32At(bytes: Uint8Array, at: number): number {
       bytes[at + 3]) >>>
     0
   );
-}
-
-function hexOf(bytes: Uint8Array): string {
-  let hex = "";
-  for (const byte of bytes) {
-    hex += byte.toString(16).padStart(2, "0");
-  }
-  return hex;
 }
 
 function padded(length: number): number {

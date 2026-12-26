@@ -5,9 +5,9 @@ interface LedgerPulseProps {
   now: number;
   seconds?: number;
   fromProgress?: number;
-  size?: number;
 }
 
+const SIZE = 44;
 const COMPLETE_MS = 150;
 const DRAIN_MS = 350;
 const POP_MS = 500; // scale beat lands with the intro sweeps, settled as the fill leaves
@@ -25,10 +25,9 @@ export function LedgerPulse({
   now,
   seconds = 5.5,
   fromProgress = 0,
-  size = 44,
 }: LedgerPulseProps) {
   const stroke = 3;
-  const radius = (size - stroke) / 2;
+  const radius = (SIZE - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const elapsed = Math.max(0, (now - startedAtMs) / 1000);
 
@@ -67,27 +66,27 @@ export function LedgerPulse({
           ? "ring-pop relative inline-flex shrink-0"
           : "relative inline-flex shrink-0"
       }
-      style={{ width: size, height: size, animation: mountAnimation.pop }}
+      style={{ width: SIZE, height: SIZE, animation: mountAnimation.pop }}
       role="img"
       aria-label={`${Math.floor(elapsed)} seconds waiting for the next ledger`}
     >
       <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
+        width={SIZE}
+        height={SIZE}
+        viewBox={`0 0 ${SIZE} ${SIZE}`}
         className="-rotate-90"
       >
         <circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={SIZE / 2}
+          cy={SIZE / 2}
           r={radius}
           fill="none"
           stroke="var(--border)"
           strokeWidth={stroke}
         />
         <circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={SIZE / 2}
+          cy={SIZE / 2}
           r={radius}
           fill="none"
           stroke="var(--primary)"

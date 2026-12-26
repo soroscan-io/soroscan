@@ -3,7 +3,6 @@ export type NetworkId = "mainnet" | "testnet" | "futurenet";
 export interface NetworkConfig {
   id: NetworkId;
   label: string;
-  passphrase: string;
   horizonUrls: string[];
   rpcUrls: string[];
   /** soroscan's own index of contract invocations; empty = not indexed */
@@ -15,7 +14,6 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
   mainnet: {
     id: "mainnet",
     label: "Mainnet",
-    passphrase: "Public Global Stellar Network ; September 2015",
     horizonUrls: [
       "https://horizon.stellar.org",
       "https://horizon.stellar.lobstr.co",
@@ -31,7 +29,6 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
   testnet: {
     id: "testnet",
     label: "Testnet",
-    passphrase: "Test SDF Network ; September 2015",
     horizonUrls: ["https://horizon-testnet.stellar.org"],
     rpcUrls: ["https://soroban-testnet.stellar.org"],
     indexerUrls: [],
@@ -39,7 +36,6 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
   futurenet: {
     id: "futurenet",
     label: "Futurenet",
-    passphrase: "Test SDF Future Network ; October 2022",
     horizonUrls: ["https://horizon-futurenet.stellar.org"],
     rpcUrls: ["https://rpc-futurenet.stellar.org"],
     indexerUrls: [],
