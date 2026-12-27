@@ -733,6 +733,59 @@ test("an account that its own project warns about says that first", async ({
   ).toBeVisible();
 });
 
+const BAD_WEBSITE = {
+  domain: "example.com",
+  note: "Asks its visitors for their recovery phrase.",
+  source: "https://github.com/soroscan-io/address-labels/issues/8",
+};
+
+test("an account warns on every tab about the reported website it names", async ({
+  page,
+}) => {
+  await labelWith(page, { domains: [BAD_WEBSITE] });
+  for (const tab of ["history", "flow", "offers", "details"]) {
+    await page.goto(`/account/${G}?tab=${tab}`);
+    await expect(
+      page.getByText(
+        "The website that this account names, example.com, was reported: Asks its visitors for their recovery phrase.",
+      ),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("link", { name: "Read the report" }),
+  ).toHaveAttribute("href", BAD_WEBSITE.source);
+  await expect(panel(page, "About this account")).toContainText(
+    "Reported website: example.com",
+  );
+  await expect(page.locator('a[href*="example.com"]')).toHaveCount(0);
+  // the account itself was not reported
+  await expect(page.getByText("This address was reported")).toBeHidden();
+  await expect(
+    page.getByRole("link", { name: "Report", exact: true }),
+  ).toBeVisible();
+});
+
+test("a reported account does not warn about its website too", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    reports: [
+      {
+        address: G,
+        note: "Sells copies of a token.",
+        source: BAD_WEBSITE.source,
+      },
+    ],
+    domains: [BAD_WEBSITE],
+  });
+  await page.goto(`/account/${G}`);
+  await expect(page.getByText("This address was reported")).toBeVisible();
+  await expect(page.getByText("was reported:")).toHaveCount(1);
+  await expect(panel(page, "About this account")).toContainText(
+    "Reported website: example.com",
+  );
+});
+
 test("a list that cannot be read is not taken for an unknown name", async ({
   page,
 }) => {

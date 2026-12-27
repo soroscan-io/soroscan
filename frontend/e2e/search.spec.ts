@@ -165,6 +165,51 @@ test("a secret key leaves the field at once and goes nowhere", async ({
   );
 });
 
+const BAD_WEBSITE = {
+  domain: "bad.example",
+  note: "Asks its visitors for their recovery phrase.",
+  source: "https://github.com/soroscan-io/address-labels/issues/7",
+};
+
+for (const text of [
+  "bad.example",
+  "https://www.Bad.example/claim?to=1",
+  "alice*bad.example",
+]) {
+  test(`says that this website was reported: ${text}`, async ({ page }) => {
+    await labelWith(page, { domains: [BAD_WEBSITE] });
+    await page.goto("/");
+    await field(page).fill(text);
+
+    const answer = page.getByRole("search").getByRole("status");
+    await expect(answer).toHaveText(
+      "The website bad.example was reported: Asks its visitors for their recovery phrase. Read the report",
+    );
+    await expect(answer.getByRole("link")).toHaveAttribute(
+      "href",
+      BAD_WEBSITE.source,
+    );
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/");
+    await expect(answer).toBeVisible();
+  });
+}
+
+test("an address in a link of a reported website still has its page", async ({
+  page,
+}) => {
+  await labelWith(page, { domains: [BAD_WEBSITE] });
+  await page.goto("/");
+  await field(page).fill(`https://bad.example/account/${G}`);
+
+  await expect(page.getByRole("search").getByRole("status")).toContainText(
+    "The website bad.example was reported",
+  );
+  await expect(page.getByRole("option")).toHaveText([/GADQ\.\.\.OZPI/]);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/account/${G}`);
+});
+
 const LEADS_NOWHERE = [
   ["hello world", "Nothing on Stellar looks like this"],
   ["GADQ...OZPI", "The middle part is missing"],

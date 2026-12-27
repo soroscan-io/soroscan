@@ -16,7 +16,8 @@ import {
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
-function Warning({
+/** Warns about an address or a website, and links to what shows it. */
+export function Warning({
   evidence,
   className,
   children,

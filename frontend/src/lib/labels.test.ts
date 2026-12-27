@@ -7,6 +7,7 @@ import {
   listForm,
   NO_LABELS,
   projectOf,
+  reportOfWebsite,
   warningOf,
   type Project,
   type Tag,
@@ -66,6 +67,98 @@ test("an entry that cannot be shown safely is left out", async () => {
   const { names, reports } = await fetchLabels("mainnet");
   expect(names.size).toBe(0);
   expect(reports.size).toBe(0);
+});
+
+/** The list with these reports about websites. */
+async function listWith(domains: unknown) {
+  answerWith({
+    names: [{ address: KRAKEN, ...known }],
+    reports: [{ address: OTHER, ...report }],
+    domains,
+  });
+  return fetchLabels("mainnet");
+}
+
+test("a report about a website that cannot be shown safely is left out", async () => {
+  const { domains } = await listWith([
+    { domain: "bad.example", ...report },
+    { domain: "no-note.example", source: report.source },
+    { domain: "no-link.example", ...report, source: "javascript:alert(1)" },
+    { domain: 7, ...report },
+    { address: OTHER, ...report },
+    null,
+    "bad.example",
+  ]);
+  expect([...domains!]).toEqual([["bad.example", report]]);
+});
+
+test.each([undefined, null, "none", { domain: "bad.example" }])(
+  "a list with %j for websites still has everything else",
+  async (domains) => {
+    const labels = await listWith(domains);
+    expect(labels.names.size).toBe(1);
+    expect(labels.reports.size).toBe(1);
+    expect(reportOfWebsite(labels, "bad.example")).toBeUndefined();
+  },
+);
+
+test.each([
+  "bad.example",
+  "pay.bad.example",
+  "a.b.c.bad.example",
+  "BAD.Example",
+  "bad.example.",
+  "Pay.BAD.example.",
+  "https://bad.example",
+  "https://www.bad.example:8443/claim?to=1#now",
+  "http://good.example@bad.example/",
+  "bad.example/claim",
+  "bad.example:443",
+])("the report about bad.example covers %s", async (website) => {
+  const labels = await listWith([{ domain: "bad.example", ...report }]);
+  expect(reportOfWebsite(labels, website)).toEqual({
+    domain: "bad.example",
+    ...report,
+  });
+});
+
+test.each([
+  "",
+  ".",
+  "example",
+  "notbad.example",
+  "not-bad.example",
+  "bad.example.com",
+  "bad.examples",
+  "badexample",
+  "bad.example@good.example",
+  "https://good.example/bad.example",
+  "https://good.example?bad.example",
+  "bad.example is bad",
+  "javascript:alert(1)",
+  "https://",
+])("the report about bad.example does not cover %j", async (website) => {
+  const labels = await listWith([{ domain: "bad.example", ...report }]);
+  expect(reportOfWebsite(labels, website)).toBeUndefined();
+});
+
+test("a name with other letters is found in every way to write it", async () => {
+  const domain = "xn--bcher-kva.example";
+  const labels = await listWith([{ domain, ...report }]);
+  for (const website of [
+    domain,
+    "XN--BCHER-KVA.example",
+    "b\u00fccher.example",
+    "B\u00dcCHER.EXAMPLE",
+    "shop.b\u00fccher.example",
+    "b\u00fccher\u3002example",
+  ]) {
+    expect(reportOfWebsite(labels, website)?.domain).toBe(domain);
+  }
+  // letters that only look the same make another name
+  for (const website of ["bucher.example", "b\u03cbcher.example"]) {
+    expect(reportOfWebsite(labels, website)).toBeUndefined();
+  }
 });
 
 test.each([

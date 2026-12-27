@@ -1,5 +1,11 @@
 import type { AssetRef } from "@/lib/horizon/client";
-import { findNames, findProjects, type Labels } from "@/lib/labels";
+import {
+  findNames,
+  findProjects,
+  type Labels,
+  type ReportedWebsite,
+} from "@/lib/labels";
+import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { classifySearch, isExact, type Destination } from "@/lib/search";
 import type { Problem } from "@/lib/search-problem";
 
@@ -8,6 +14,8 @@ export interface SearchOptions {
   options: Destination[];
   /** why it leads nowhere */
   problem?: Problem;
+  /** a website in it that was reported, which is all there is to say then */
+  website?: ReportedWebsite;
 }
 
 /**
@@ -16,7 +24,7 @@ export interface SearchOptions {
  * the well known one goes first. A project goes before its own addresses,
  * because its page leads to all of them.
  */
-export function optionsFor(
+function placesFor(
   text: string,
   labels: Labels,
   wellKnown: AssetRef[],
@@ -58,4 +66,15 @@ export function optionsFor(
       },
     ],
   };
+}
+
+/** Where a typed text can lead, and what to know before going there. */
+export function optionsFor(
+  text: string,
+  labels: Labels,
+  wellKnown: AssetRef[],
+): SearchOptions {
+  const places = placesFor(text, labels, wellKnown);
+  const website = reportedWebsiteIn(labels, text);
+  return website === undefined ? places : { options: places.options, website };
 }

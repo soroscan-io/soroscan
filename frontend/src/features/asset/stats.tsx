@@ -118,12 +118,12 @@ function PriceStats({ asset }: { asset: AssetRef }) {
 export function TokenStats({
   asset,
   stat,
-  isReported,
+  reported,
 }: {
   asset: AssetRef;
   stat?: AssetStatRecord;
   /** no price then: whoever sells a fake can also trade with themselves */
-  isReported: boolean;
+  reported?: "issuer" | "website";
 }) {
   const { total } = supplyParts(stat ?? ({} as AssetStatRecord));
   const [supply, exactly] = [
@@ -132,11 +132,11 @@ export function TokenStats({
   ];
   return (
     <>
-      {!hasMarket(ACTIVE_NETWORK) ? null : isReported ? (
+      {!hasMarket(ACTIVE_NETWORK) ? null : reported ? (
         <Stat
           {...STAT.price}
           value="Not shown"
-          sub="because its issuer was reported"
+          sub={`because its ${reported} was reported`}
         />
       ) : (
         <PriceStats asset={asset} />

@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { blockLiveHosts, expectNoLookup, HORIZON_PROVIDERS } from "./hermetic";
+import {
+  blockLiveHosts,
+  expectNoLookup,
+  HORIZON_PROVIDERS,
+  labelWith,
+} from "./hermetic";
 
 const G = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
 const C = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -82,6 +87,36 @@ for (const [path, reason] of LEADS_NOWHERE) {
     );
     // the next try starts from what is there
     await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
+  });
+}
+
+for (const [path, title] of [
+  ["/bad.example", "Page not found"],
+  ["/https://www.bad.example/claim", "Page not found"],
+  ["/alice*bad.example", "Page not found"],
+  ["/account/bad.example", "Not a valid account address"],
+  ["/account/alice*bad.example", "Not a valid account address"],
+]) {
+  test(`${path} says that this website was reported`, async ({ page }) => {
+    await labelWith(page, {
+      domains: [
+        {
+          domain: "bad.example",
+          note: "Asks its visitors for their recovery phrase.",
+          source: "https://github.com/soroscan-io/address-labels/issues/7",
+        },
+      ],
+    });
+    await expectNoLookup(page, path, "bad.example");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: title }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "The website bad.example was reported: Asks its visitors for their recovery phrase.",
+      ),
+    ).toBeVisible();
   });
 }
 

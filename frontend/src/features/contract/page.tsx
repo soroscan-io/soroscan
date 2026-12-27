@@ -5,6 +5,7 @@ import { Address } from "@/components/address";
 import { AddressLabel, WarningNotice } from "@/components/address-label";
 import { NotLoaded } from "@/components/explanation";
 import { UntrustedText } from "@/components/untrusted-text";
+import { WebsiteNotice } from "@/components/website";
 import { Calls } from "@/features/contract/calls";
 import { ContractDetails } from "@/features/contract/details";
 import { Functions, ListSkeleton } from "@/features/contract/functions";
@@ -18,6 +19,7 @@ import { identiconFace } from "@/lib/identicon";
 import { markOf, useLabels, warningOf } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { contractCodeQuery, contractInstanceQuery } from "@/lib/queries";
+import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { readId } from "@/lib/search";
 import { useSeo } from "@/lib/seo";
 
@@ -37,7 +39,8 @@ function NoContract({ id }: { id: string }) {
 }
 
 function Contract({ id }: { id: string }) {
-  const mark = markOf(useLabels(), id);
+  const labels = useLabels();
+  const mark = markOf(labels, id);
   const { known } = mark;
 
   const instance = useQuery(contractInstanceQuery(ACTIVE_NETWORK, id));
@@ -48,6 +51,8 @@ function Contract({ id }: { id: string }) {
     ...contractCodeQuery(ACTIVE_NETWORK, wasmHash ?? ""),
     enabled: wasmHash !== undefined,
   });
+  const { title, description } = code.data?.notes ?? {};
+  const website = reportedWebsiteIn(labels, [title, description].join(" "));
   useSeo({
     title: `Contract ${truncateMiddle(id, 6)} - Soroscan`,
     description:
@@ -112,7 +117,14 @@ function Contract({ id }: { id: string }) {
       hasWarning={warningOf(mark) !== undefined}
       identifier={<Address value={id} full byKind />}
       summary={<AddressLabel address={id} />}
-      notice={<WarningNotice mark={mark} subject="contract" />}
+      notice={
+        <>
+          <WarningNotice mark={mark} subject="contract" />
+          {mark.report === undefined && website !== undefined ? (
+            <WebsiteNotice website={website} whose="that its author names" />
+          ) : null}
+        </>
+      }
       tabs={tabs}
     >
       {tabs !== undefined ? null : instance.isError ? (

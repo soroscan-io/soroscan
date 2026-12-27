@@ -148,6 +148,29 @@ test("an issuer that its own project warns about speaks against a token", () => 
   expect(levelOf(facts, "reports")).toBe("note");
 });
 
+test("a reported website is a danger, and what it confirms counts for nothing", () => {
+  const listed = { website: "bad.example", reportedWebsite: "bad.example" };
+  const named = {
+    issuer: account([1], 0, "bad.example"),
+    website: null,
+    reportedWebsite: "bad.example",
+  };
+  for (const facts of [listed, named]) {
+    expect(find(facts, "reports")).toMatchObject({
+      level: "bad",
+      text: "Its website, bad.example, is on the public list of reported websites, with evidence.",
+    });
+    expect(find(facts, "issuer")).toMatchObject({
+      level: "warn",
+      text: "Its website was reported, so it is unclear who made this token.",
+    });
+  }
+  // a reported issuer matters more than its website
+  expect(find({ ...listed, mark: { report: REPORT } }, "reports").text).toBe(
+    "The issuer is on the public list of reported addresses, with evidence.",
+  );
+});
+
 test("a token cannot be the real XLM", () => {
   for (const code of ["XLM", "Xlm"]) {
     expect(find({ code }, "same-name")).toMatchObject({
@@ -245,6 +268,9 @@ test("powers only inform when the token is large, old and confirmed", () => {
   expect(levelOf(large, "supply")).toBe("note");
   expect(levelOf({ ...large, website: null }, "supply")).toBe("warn");
   expect(levelOf({ ...large, mark: { report: REPORT } }, "supply")).toBe(
+    "warn",
+  );
+  expect(levelOf({ ...large, reportedWebsite: "a.example" }, "supply")).toBe(
     "warn",
   );
   expect(levelOf({ ...large, openedAt: undefined }, "supply")).toBe("warn");

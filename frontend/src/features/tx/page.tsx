@@ -36,6 +36,7 @@ import { Difference, NetChanges } from "@/components/net-changes";
 import { NotLoaded, PartNotLoaded } from "@/components/explanation";
 import { Columns, Message, Panel } from "@/components/panel";
 import { Stat, StatRow, StatSkeleton } from "@/components/stat";
+import { WebsiteNotice, WithWarning } from "@/components/website";
 import {
   EntityShell,
   Row,
@@ -67,6 +68,7 @@ import {
 } from "@/lib/horizon/client";
 import { followPath } from "@/lib/flow/link";
 import { formatMinute } from "@/lib/flow/text";
+import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { CHECK, CROSS, UNKNOWN, WAITING, type Art } from "@/lib/pixel-drawings";
 import {
@@ -79,6 +81,7 @@ import {
   txSorobanQuery,
   type SorobanDetails,
 } from "@/lib/queries";
+import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { decodeScSymbol, decodeScVal, type ScDisplay } from "@/lib/scval";
 import { addressHint, extractSignatureHints } from "@/lib/signatures";
 import type { TxFailure } from "@/lib/tx-failure";
@@ -535,6 +538,12 @@ function TxStats({
   );
 }
 
+function Memo({ text }: { text: string }) {
+  const website = reportedWebsiteIn(useLabels(), text);
+  const shown = <bdi className="wrap-anywhere">{sanitizeChainText(text)}</bdi>;
+  return website === undefined ? shown : <WithWarning>{shown}</WithWarning>;
+}
+
 const ABOUT = "About this transaction";
 
 /** Who sent and paid for a transaction, and what else it carries. */
@@ -577,9 +586,7 @@ function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
             label="Memo"
             hint="A note from the sender. Exchanges use it to see whose deposit it is. Anyone can write anything here, so do not trust it."
           >
-            <bdi className="wrap-anywhere">
-              {sanitizeChainText(tx.memo ?? "")}
-            </bdi>{" "}
+            <Memo text={tx.memo ?? ""} />{" "}
             <span className="text-muted-foreground">
               ({sanitizeChainText(tx.memo_type)})
             </span>
@@ -1051,6 +1058,7 @@ function NoTransaction({ hash }: { hash: string }) {
 function Transaction({ hash }: { hash: string }) {
   const tx = useQuery(txQuery(ACTIVE_NETWORK, hash));
   const isMissing = tx.error instanceof NotFoundError;
+  const website = reportedWebsiteIn(useLabels(), tx.data?.memo ?? "");
   useSeo({
     title: `Transaction ${truncateMiddle(hash, 6)} - Soroscan`,
     description:
@@ -1207,6 +1215,9 @@ function Transaction({ hash }: { hash: string }) {
       }
       summary={
         <Address value={hash} full byKind className="text-muted-foreground" />
+      }
+      notice={
+        website && <WebsiteNotice website={website} whose="in the memo" />
       }
       tabs={tabs}
     >

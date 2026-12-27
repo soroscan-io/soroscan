@@ -23,6 +23,7 @@ import { Columns, Message, Panel } from "@/components/panel";
 import { StatRow } from "@/components/stat";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
+import { WebsiteNotice } from "@/components/website";
 import { When, WhenSwitch } from "@/components/when";
 import { About, DataEntries } from "@/features/account/about";
 import { Balances } from "@/features/account/balances";
@@ -54,7 +55,7 @@ import { paymentsQuery } from "@/lib/flow/queries";
 import { formatMinute, formatSpan } from "@/lib/flow/text";
 import { formatDecimalDisplay, truncateMiddle } from "@/lib/format";
 import { identiconFace } from "@/lib/identicon";
-import { markOf, useLabels, warningOf } from "@/lib/labels";
+import { markOf, reportOfWebsite, useLabels, warningOf } from "@/lib/labels";
 import { useSeo } from "@/lib/seo";
 import {
   NotFoundError,
@@ -432,6 +433,7 @@ function Account({ id }: { id: string }) {
   const { known } = mark;
 
   const account = useQuery(accountQuery(ACTIVE_NETWORK, ledgerAddress));
+  const website = reportOfWebsite(labels, account.data?.home_domain ?? "");
   // nothing can pay or be paid by an account that does not exist, so one
   // with payments was closed, and the last of them is when
   const isMissing = account.error instanceof NotFoundError;
@@ -518,6 +520,9 @@ function Account({ id }: { id: string }) {
       notice={
         <>
           <WarningNotice mark={mark} subject="account" />
+          {mark.report === undefined && website !== undefined ? (
+            <WebsiteNotice website={website} whose="that this account names" />
+          ) : null}
           {closed}
         </>
       }

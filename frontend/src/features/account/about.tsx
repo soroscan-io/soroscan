@@ -11,6 +11,7 @@ import {
 import { Address } from "@/components/address";
 import { Panel } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
+import { Website } from "@/components/website";
 import { Row } from "@/features/entity-shell";
 import { IssuerRules } from "@/features/issuer-rules";
 import {
@@ -84,7 +85,7 @@ export function About({
             label="Home domain"
             hint="A domain the account names. Anyone can write any domain here, and a wallet app may add its own for its users. It counts only if the stellar.toml on that domain lists this account."
           >
-            <UntrustedText value={domain} maxLength={64} />
+            <Website name={domain} maxLength={64} />
             <span className="block text-muted-foreground">
               set by the account itself, not proof of who owns it
             </span>

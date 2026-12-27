@@ -76,6 +76,11 @@ function readWord(word: string): Found | undefined {
   return undefined;
 }
 
+/** The words of a text, without what stands around them in a link or a sentence. */
+export function wordsOf(text: string): string[] {
+  return text.split(EDGES).map((word) => word.replace(LOOSE, ""));
+}
+
 function networkOf(text: string): NetworkId | undefined {
   const named = /\b(testnet|futurenet)\b/i.exec(text)?.[1].toLowerCase();
   // a link that names no test network is about real money
@@ -101,8 +106,8 @@ function read(text: string): Found | undefined {
   if (POOL_LINK.test(text)) {
     return undefined;
   }
-  for (const word of bare.split(EDGES)) {
-    const found = readWord(word.replace(LOOSE, ""));
+  for (const word of wordsOf(bare)) {
+    const found = readWord(word);
     if (found !== undefined) {
       return found;
     }

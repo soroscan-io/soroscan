@@ -97,6 +97,28 @@ test("a well known token is found whatever capitals its name is typed in", () =>
   expect(readKnown("YXLM")).toEqual([first, { type: "asset", value: "YXLM" }]);
 });
 
+test("a reported website is said to be one, whatever else is wrong", () => {
+  const report = { note: "Asks for the recovery phrase.", source };
+  const labels = { ...LABELS, domains: new Map([["bad.example", report]]) };
+  const website = { domain: "bad.example", ...report };
+  for (const text of [
+    "bad.example",
+    "https://www.bad.example/claim",
+    "alice*bad.example",
+  ]) {
+    expect(read(text, labels)).toEqual({ options: [], website });
+  }
+  // an address in the same text still has its page
+  expect(read(`https://bad.example/?to=${KRAKEN}`, labels)).toEqual({
+    options: [{ type: "account", value: KRAKEN, network: "mainnet" }],
+    website,
+  });
+  expect(read("good.example", labels)).toEqual({
+    options: [],
+    problem: { kind: "unknown" },
+  });
+});
+
 test("nothing to go to comes with the reason", () => {
   expect(read("hello world")).toEqual({
     options: [],

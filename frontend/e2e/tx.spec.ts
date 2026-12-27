@@ -3,6 +3,7 @@ import {
   blockLiveHosts,
   expectNoLookup,
   HORIZON_PROVIDERS,
+  labelWith,
   LEDGER_ARCHIVE,
   RPC_PROVIDERS,
   sideways,
@@ -546,6 +547,43 @@ async function boxesOf(page: Page, labels: string[]) {
   }
   return boxes;
 }
+
+test("a memo that sends people to a reported website warns", async ({
+  page,
+}) => {
+  const source = "https://github.com/soroscan-io/address-labels/issues/7";
+  await labelWith(page, {
+    domains: [
+      {
+        domain: "bad.example",
+        note: "Asks its visitors for their recovery phrase.",
+        source,
+      },
+    ],
+  });
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().endsWith(`/transactions/${HASH}`)
+        ? route.fulfill({
+            json: { ...detail(HASH, true), memo: "10,000 XLM at bad.example!" },
+          })
+        : route.fallback(),
+    );
+  }
+  await page.goto(`/tx/${HASH}`);
+
+  await expect(
+    page.getByText(
+      "The website in the memo, bad.example, was reported: Asks its visitors for their recovery phrase.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Read the report" }),
+  ).toHaveAttribute("href", source);
+  await expect(panel(page, "About this transaction")).toContainText(
+    "Reported website: 10,000 XLM at bad.example! (text)",
+  );
+});
 
 test("the open tab travels in the url", async ({ page }) => {
   await page.goto(`/tx/${SOROBAN_HASH}?tab=trace`);
