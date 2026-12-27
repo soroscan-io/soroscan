@@ -368,17 +368,37 @@ test("an asset that was never traded has no price, and that is no error", async 
 
 test("the best sale is the largest offer, compared exactly", async () => {
   const asked = answerWith([
-    { destination_amount: "9.9999999" },
-    { destination_amount: "922337203685.4775807" },
-    { destination_amount: "922337203685.4775806" },
+    { destination_amount: "9.9999999", path: [] },
+    { destination_amount: "922337203685.4775807", path: [] },
+    { destination_amount: "922337203685.4775806", path: [] },
   ]);
   const best = await fetchBestSale("mainnet", { code: "XLM" }, "5", {
     code: "USDC",
     issuer: ISSUER,
   });
-  expect(best).toBe("922337203685.4775807");
+  expect(best?.amount).toBe("922337203685.4775807");
   expect(asked().searchParams.get("source_asset_type")).toBe("native");
   expect(asked().searchParams.get("destination_assets")).toBe(`USDC:${ISSUER}`);
+});
+
+test.each([
+  ["at once", [], ISSUER],
+  ["through XLM", [{ asset_type: "native" }], undefined],
+  [
+    "through another token",
+    [{ asset_issuer: "maker of EURC" }, { asset_type: "native" }],
+    "maker of EURC",
+  ],
+])("a sale %s says whose token comes first", async (_, path, maker) => {
+  answerWith([
+    { destination_amount: "1", path: [{ asset_issuer: "of a worse sale" }] },
+    { destination_amount: "2", path },
+  ]);
+  const best = await fetchBestSale("mainnet", { code: "XLM" }, "5", {
+    code: "USDC",
+    issuer: ISSUER,
+  });
+  expect(best).toEqual({ amount: "2", paidWithTokenOf: maker });
 });
 
 test("an asset that nobody buys has no sale", async () => {
