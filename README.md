@@ -59,13 +59,13 @@ cargo test
 
 One program, `target/release/indexer`, holds every service:
 
-| Command                          | Does                                                            |
-| -------------------------------- | --------------------------------------------------------------- |
-| `follow [--start N]`             | indexes each new ledger; the first run needs `--start`          |
-| `backfill --start N --end N`     | indexes a closed range, and can be stopped and run again        |
-| `check [--start N] [--sample N]` | compares stored calls with the public archive, column by column |
-| `api`                            | serves the read API on `LISTEN_ADDR`                            |
-| `watch`                          | raises an alarm when the index falls behind                     |
+| Command                          | Does                                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `follow [--start N]`             | indexes each new ledger; the first run needs `--start`                                             |
+| `backfill --start N --end N`     | indexes a closed range, and can be stopped and run again                                           |
+| `check [--start N] [--sample N]` | compares stored calls with the public archive, column by column, and the counts per hour with them |
+| `api`                            | serves the read API on `LISTEN_ADDR`                                                               |
+| `watch`                          | raises an alarm when the index falls behind                                                        |
 
 All of them read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension, reached without TLS. `watch` also needs `ALERT_URL`, an address that accepts a plain text POST. Storage tests need `TEST_DATABASE_URL`, a server where they may create databases, and skip without it.
 
