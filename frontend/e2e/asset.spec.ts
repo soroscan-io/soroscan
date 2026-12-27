@@ -6,6 +6,7 @@ import {
   HORIZON_PROVIDERS,
   INDEXER,
   labelWith,
+  LOGO,
   RPC_PROVIDERS,
   sideways,
   wait,
@@ -479,6 +480,37 @@ test("an issued asset says who issues it", async ({ page }) => {
     page.getByText("issued by").getByText("Big Bank", { exact: true }),
   ).toBeVisible();
   await expect(panel(page, "About this token")).toContainText("Big Bank");
+});
+
+test("a token without a logo of its own wears that of its project", async ({
+  page,
+}) => {
+  const source = "https://github.com/soroscan-io/address-labels";
+  const project = "example";
+  await labelWith(page, {
+    names: [
+      { address: ISSUER, name: "Example", kind: "defi", source, project },
+    ],
+    projects: [
+      {
+        id: project,
+        name: "Example",
+        kind: "defi",
+        about: "People lend and borrow tokens here.",
+        logo: LOGO,
+        tokens: [`USDC-${ISSUER}`],
+      },
+    ],
+  });
+  await page.route(`**/assets/USDC/${ISSUER}/icon`, (route) =>
+    route.fulfill({ status: 404, json: { error: "no icon for this asset" } }),
+  );
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  const heading = page.getByRole("heading", { level: 1, name: /USDC/ });
+  await expect(heading).toBeVisible();
+  const pictures = page.locator(`img[src="${LOGO}"]`);
+  await expect(pictures.first()).toHaveCSS("opacity", "1");
+  await expect(page.locator('img[src$="/icon"]')).toHaveCount(0);
 });
 
 test("an asset of a reported issuer warns, and shows no price", async ({

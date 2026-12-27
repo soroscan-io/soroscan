@@ -256,6 +256,27 @@ test.each([
   expect(projects!.get("blend")!.logo).toBe(loaded);
 });
 
+test("a token can have a logo of its own, from the same place", async () => {
+  const [lent, other] = [`BLND-${OTHER}`, `USDC-${OTHER}`];
+  const own = `${PLACE}/logos/${lent}.png`;
+  const tokensWith = async (token_logos: unknown) => {
+    const { projects } = await listOf([{ ...lender, token_logos }]);
+    return projects!.get("blend")!.tokens;
+  };
+  expect(
+    await tokensWith({ [lent]: own, [other]: "https://x.com/a.png" }),
+  ).toEqual([
+    { code: "BLND", issuer: OTHER, logo: own },
+    { code: "USDC", issuer: OTHER },
+  ]);
+  for (const nothing of [undefined, null, [], "logo", { [lent]: 7 }]) {
+    expect(await tokensWith(nothing)).toEqual([
+      { code: "BLND", issuer: OTHER },
+      { code: "USDC", issuer: OTHER },
+    ]);
+  }
+});
+
 test("every other link of a project has to be safe as well", async () => {
   const link = "data:text/html,hello";
   const { projects } = await listOf([
