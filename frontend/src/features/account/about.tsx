@@ -13,17 +13,15 @@ import { Panel } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
 import { Row } from "@/features/entity-shell";
 import { IssuerRules } from "@/features/issuer-rules";
-import { isFixed, isLocked, issuerPowers, paymentRule } from "@/lib/account";
+import {
+  isFixed,
+  isLocked,
+  issuerPowers,
+  paymentRule,
+  signersNeeded,
+} from "@/lib/account";
 import type { AccountRecord } from "@/lib/horizon/client";
 import type { MuxedAddress } from "@/lib/muxed";
-
-/** Who makes a payment, where all signers count the same. */
-function whoOf(needed: number, signers: number): string {
-  if (needed === signers) {
-    return signers === 2 ? "both of these" : `all ${signers} of these`;
-  }
-  return `${needed === 1 ? "one" : `any ${needed}`} of these ${signers}`;
-}
 
 function SigningRule({ account }: { account: AccountRecord }) {
   const rule = paymentRule(account);
@@ -41,7 +39,7 @@ function SigningRule({ account }: { account: AccountRecord }) {
   }
   if (signers.length > 1) {
     return rule.kind === "count"
-      ? `A payment needs ${whoOf(rule.needed, signers.length)} signers`
+      ? `A payment needs ${signersNeeded(rule.needed, signers.length, "these")}`
       : `A payment needs a weight of ${rule.needed} from these ${signers.length} signers`;
   }
   if (signers[0].key !== account.account_id) {

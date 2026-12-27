@@ -1,5 +1,7 @@
 import { SegmentedBar, Swatch } from "@/components/segmented-bar";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
+import { ValueBar } from "@/features/entity-shell";
 import type { Kinds } from "@/features/use-kinds";
 import { OP_FILL } from "@/lib/op-colors";
 import { cn } from "@/lib/utils";
@@ -39,6 +41,18 @@ export function KindBar({ kinds, picked, pick }: Kinds) {
             </span>
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Room for the bar and for one line of kinds, until they are known. */
+export function KindBarSkeleton() {
+  return (
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-2 rounded-full" />
+      <div className="py-1">
+        <ValueBar className="h-4 w-48 max-w-full" />
       </div>
     </div>
   );

@@ -27,7 +27,8 @@ interface HeroProps {
   art?: Art;
   /** stands in place of the squares, which it gets along with its size */
   picture?: (size: number, squares: ReactNode) => ReactNode;
-  isReported?: boolean;
+  /** draws a red line around the picture; the notice says why */
+  hasWarning?: boolean;
   identifier?: ReactNode;
   summary?: ReactNode;
   /** a warning that goes before everything else */
@@ -43,7 +44,7 @@ function Hero({
   action,
   art,
   picture,
-  isReported,
+  hasWarning,
   identifier,
   summary,
   notice,
@@ -54,7 +55,7 @@ function Hero({
   stats?: ReactNode;
   children?: ReactNode;
 }) {
-  const tile = art && <PixelTile art={art} isReported={isReported} />;
+  const tile = art && <PixelTile art={art} hasWarning={hasWarning} />;
   const shown = picture ? picture(PICTURE_SIZE, tile) : tile;
   const large = art && (
     <PixelArt

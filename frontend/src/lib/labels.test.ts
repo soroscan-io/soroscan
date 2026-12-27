@@ -7,6 +7,7 @@ import {
   listForm,
   NO_LABELS,
   projectOf,
+  warningOf,
   type Project,
   type Tag,
 } from "./labels";
@@ -115,6 +116,10 @@ test.each([
     ["old", "pool"],
     ["old", "pool"],
   ],
+  [
+    ["old", "do-not-use"],
+    ["old", "do-not-use"],
+  ],
   [["shiny", 7, null, ["pool"], "Pool", " pool", "vault"], ["vault"]],
   [["constructor", "length", "0"], []],
   ["pool", undefined],
@@ -127,6 +132,28 @@ test.each([
   });
   const { names } = await fetchLabels("mainnet");
   expect(names.get(ROUTER)?.tags).toEqual(kept);
+});
+
+test.each<[Tag[] | undefined, boolean, string | undefined]>([
+  [undefined, false, undefined],
+  [["pool", "old", "memo-required"], false, undefined],
+  [["old", "do-not-use"], false, "Do not use"],
+  [["do-not-use"], true, "Reported"],
+  [undefined, true, "Reported"],
+])(
+  "with the tags %j, reported %j, the warning is %j",
+  (tags, isReported, word) => {
+    const mark = {
+      known: { ...known, tags },
+      report: isReported ? report : undefined,
+    };
+    expect(warningOf(mark)).toBe(word);
+  },
+);
+
+test("nobody is warned about an address that nobody knows", () => {
+  expect(warningOf({})).toBeUndefined();
+  expect(warningOf({ report })).toBe("Reported");
 });
 
 test("names are found by any part of them, the beginning first", () => {

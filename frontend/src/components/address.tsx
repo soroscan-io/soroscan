@@ -10,7 +10,7 @@ import { UntrustedText } from "@/components/untrusted-text";
 import { highlightAddress } from "@/lib/address-highlight";
 import { Brief } from "@/lib/brief";
 import { sanitizeChainText, truncateMiddle } from "@/lib/format";
-import { kindOf, useMark, type Mark } from "@/lib/labels";
+import { kindOf, useMark, warningOf, type Mark } from "@/lib/labels";
 import { appPath } from "@/lib/network";
 import { readId, searchTargetPath } from "@/lib/search";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,7 @@ interface AddressProps {
 /** The whole address, and everything known about who is behind it. */
 function Details({ address, mark }: { address: string; mark: Mark }) {
   const { known, report } = mark;
+  const warning = warningOf(mark);
   return (
     <span className="flex flex-col gap-1">
       {known === undefined ? null : (
@@ -44,9 +45,14 @@ function Details({ address, mark }: { address: string; mark: Mark }) {
           {kindOf(address, known)}
         </span>
       )}
-      {report === undefined ? null : (
+      {warning === undefined ? null : (
         <span>
-          Reported: <UntrustedText value={report.note} maxLength={200} />
+          {warning}:{" "}
+          {report === undefined ? (
+            "its own project warns about it."
+          ) : (
+            <UntrustedText value={report.note} maxLength={200} />
+          )}
         </span>
       )}
       <span className="break-all font-mono">{address}</span>
@@ -71,21 +77,28 @@ export function AddressMarks({
   hasName?: boolean;
 }) {
   const name = hasName ? mark.known?.name : undefined;
+  const warning = warningOf(mark);
   return (
     <>
       {/* the square glyphs sit optically centered on the letters rather
           than on the baseline, where their bottom edge would leave them
           riding above the text */}
-      {mark.report === undefined ? null : (
+      {warning === undefined ? null : (
         <>
           <TriangleAlert
             className="size-3.5 shrink-0 self-center text-destructive"
             aria-hidden="true"
           />
-          {/* in a place too narrow for the word and the address, the sign
-              warns alone */}
-          <span className="-ms-0.5 font-sans font-medium text-destructive @max-[13.5rem]:sr-only">
-            Reported
+          {/* the sign warns alone in a place too narrow for the word and the
+              address, and before a name, which says it too where its own
+              project warns about it */}
+          <span
+            className={cn(
+              "-ms-0.5 font-sans font-medium text-destructive",
+              warning === "Reported" ? "@max-[13.5rem]:sr-only" : "sr-only",
+            )}
+          >
+            {warning}
           </span>
         </>
       )}
@@ -121,9 +134,9 @@ export function Address({
   const clean = sanitizeChainText(value);
   const showIdenticon = !byKind && /^[GCM]/.test(clean) && clean.length >= 56;
   const mark = useMark(clean);
-  const isReported = mark.report !== undefined;
+  const warning = warningOf(mark);
   const name = byName ? mark.known?.name : undefined;
-  const known = [isReported ? "Reported" : undefined, mark.known?.name]
+  const known = [warning, mark.known?.name]
     .filter((part) => part !== undefined)
     .join(" ");
 
@@ -158,8 +171,8 @@ export function Address({
     <span
       data-address={clean}
       data-known={known || undefined}
-      data-boxed={isReported || (known && !name) ? "" : undefined}
-      data-reported={isReported ? "" : undefined}
+      data-boxed={warning || (known && !name) ? "" : undefined}
+      data-warned={warning && ""}
       onMouseEnter={() => highlightAddress(clean)}
       onMouseLeave={() => highlightAddress(null)}
       // baseline, not center: an inline-flex box with no baseline-aligned

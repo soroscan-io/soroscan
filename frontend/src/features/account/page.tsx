@@ -6,7 +6,7 @@ import { Address } from "@/components/address";
 import {
   AddressLabel,
   MemoNotice,
-  ReportNotice,
+  WarningNotice,
 } from "@/components/address-label";
 import { AssetLink } from "@/components/asset-link";
 import {
@@ -28,7 +28,7 @@ import { About, DataEntries } from "@/features/account/about";
 import { Balances } from "@/features/account/balances";
 import { Issued } from "@/features/account/issued";
 import { AccountStats, AccountStatsSkeleton } from "@/features/account/stats";
-import { KindBar } from "@/features/kind-bar";
+import { KindBar, KindBarSkeleton } from "@/features/kind-bar";
 import {
   EntityShell,
   TabLink,
@@ -54,7 +54,7 @@ import { paymentsQuery } from "@/lib/flow/queries";
 import { formatMinute, formatSpan } from "@/lib/flow/text";
 import { formatDecimalDisplay, truncateMiddle } from "@/lib/format";
 import { identiconFace } from "@/lib/identicon";
-import { useLabels } from "@/lib/labels";
+import { markOf, useLabels, warningOf } from "@/lib/labels";
 import { useSeo } from "@/lib/seo";
 import {
   NotFoundError,
@@ -229,7 +229,10 @@ function LatestActivity({ address }: { address: string }) {
       }
     >
       {page.isPending ? (
-        <HistoryRowsSkeleton rows={NEWEST} account={address} isBrief />
+        <div className="flex flex-col gap-4">
+          <KindBarSkeleton />
+          <HistoryRowsSkeleton rows={NEWEST} account={address} isBrief />
+        </div>
       ) : page.isError ? (
         <PartNotLoaded what="what it did last" query={page} />
       ) : rows.length === 0 ? (
@@ -425,8 +428,8 @@ function Account({ id }: { id: string }) {
   // so the id is set aside and the lookup uses the account
   const muxed = resolveMuxed(id);
   const ledgerAddress = muxed?.base ?? id;
-  const known = labels.names.get(ledgerAddress);
-  const report = labels.reports.get(ledgerAddress);
+  const mark = markOf(labels, ledgerAddress);
+  const { known } = mark;
 
   const account = useQuery(accountQuery(ACTIVE_NETWORK, ledgerAddress));
   // nothing can pay or be paid by an account that does not exist, so one
@@ -504,7 +507,7 @@ function Account({ id }: { id: string }) {
         )
       }
       art={identiconFace(ledgerAddress) ?? undefined}
-      isReported={report !== undefined}
+      hasWarning={warningOf(mark) !== undefined}
       identifier={
         <>
           {known?.tags?.includes("memo-required") ? <MemoNotice /> : null}
@@ -514,7 +517,7 @@ function Account({ id }: { id: string }) {
       summary={<AddressLabel address={ledgerAddress} />}
       notice={
         <>
-          {report === undefined ? null : <ReportNotice report={report} />}
+          <WarningNotice mark={mark} subject="account" />
           {closed}
         </>
       }

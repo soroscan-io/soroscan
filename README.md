@@ -10,7 +10,7 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 ## Features
 
 - **Human-readable transactions** - decoded contract invocations, typed arguments, and events instead of raw XDR
-- **First-class contract pages** - interface, metadata, storage, and every direct invocation across a contract's entire history, filterable by function and date
+- **First-class contract pages** - whether the code can change, who is behind it, whether its source code is proven, what it holds, its interface and storage, and every direct invocation across its entire history, filterable by function and date
 - **Most used contracts** - which contracts are called the most, which are rising, and which are new, over a day, a week, a month, or a year
 - **Projects** - who builds on Stellar, what they offer, and which contracts, tokens, and accounts are theirs, with how much each of them is used
 - **Money flow** - follow where an account's money came from and where it went, hop by hop, with every trail shareable as a link
@@ -32,7 +32,7 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 ## Tech stack
 
 - Frontend: React, TypeScript, Vite
-- Data: Stellar RPC and Horizon with provider failover, plus Soroscan's own indexer
+- Data: Stellar RPC and Horizon with provider failover, plus Soroscan's own indexer, and GitHub's records of which source code a contract was built from
 - Indexer: Rust and TimescaleDB, reading ledgers from the public Stellar ledger archive, with two RPC servers as a backup
 
 ## Repository layout

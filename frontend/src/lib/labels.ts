@@ -44,10 +44,13 @@ const ROLES = [
   "vault",
 ] as const;
 
+// what to know before using one
+const NOTES = ["old", "do-not-use", "memo-required"] as const;
+
 type Role = (typeof ROLES)[number];
 
 /** What else the list says about an address, as far as this site knows it. */
-export type Tag = Role | "old" | "memo-required";
+export type Tag = Role | (typeof NOTES)[number];
 
 export interface KnownName {
   name: string;
@@ -252,7 +255,7 @@ function isRole(value: unknown): value is Role {
 }
 
 function isTag(value: unknown): value is Tag {
-  return value === "old" || value === "memo-required" || isRole(value);
+  return isRole(value) || NOTES.some((note) => note === value);
 }
 
 function readName(
@@ -348,6 +351,17 @@ export function markOf({ names, reports }: Labels, address: string): Mark {
   // an M address is one of many for the same account
   const account = resolveMuxed(address)?.base ?? address;
   return { known: names.get(account), report: reports.get(account) };
+}
+
+/** Why to stay away from an address: others say so, or its own project does. */
+export function warningOf({
+  known,
+  report,
+}: Mark): "Reported" | "Do not use" | undefined {
+  if (report !== undefined) {
+    return "Reported";
+  }
+  return known?.tags?.includes("do-not-use") ? "Do not use" : undefined;
 }
 
 /** Whose an address is, when that is known. */

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Address } from "@/components/address";
-import { ReportNotice } from "@/components/address-label";
+import { WarningNotice } from "@/components/address-label";
 import { AssetLogo } from "@/components/asset-icon";
 import { NotLoaded } from "@/components/explanation";
 import { Columns } from "@/components/panel";
@@ -19,7 +19,7 @@ import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
 import { assetName, useAssetMeta } from "@/lib/asset-meta";
 import { NotFoundError, type AssetRef } from "@/lib/horizon/client";
-import { useLabels } from "@/lib/labels";
+import { markOf, useLabels, warningOf } from "@/lib/labels";
 import { XLM } from "@/lib/market";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
@@ -31,13 +31,13 @@ import { cn } from "@/lib/utils";
 /** The frame for both kinds: what it is called, and what its maker says. */
 function AssetShell({
   asset: { code, issuer },
-  isReported = false,
+  hasWarning = false,
   notice,
   stats,
   children,
 }: {
   asset: AssetRef;
-  isReported?: boolean;
+  hasWarning?: boolean;
   notice?: ReactNode;
   stats?: ReactNode;
   children?: ReactNode;
@@ -51,7 +51,7 @@ function AssetShell({
         <span
           className={cn(
             "flex rounded-full",
-            isReported && "outline-2 outline-offset-2 outline-destructive",
+            hasWarning && "outline-2 outline-offset-2 outline-destructive",
           )}
         >
           <AssetLogo code={code} issuer={issuer} size={size} />
@@ -145,15 +145,13 @@ function NoHolders({ code, issuer }: Required<AssetRef>) {
 
 function TokenPage({ asset }: { asset: Required<AssetRef> }) {
   const stat = useQuery(assetStatQuery(ACTIVE_NETWORK, asset));
-  const report = useLabels().reports.get(asset.issuer);
-  const isReported = report !== undefined;
+  const mark = markOf(useLabels(), asset.issuer);
+  const isReported = mark.report !== undefined;
   const isTraded = hasMarket(ACTIVE_NETWORK);
   const shell = {
     asset,
-    isReported,
-    notice: report ? (
-      <ReportNotice report={report} subject="The issuer of this token" />
-    ) : null,
+    hasWarning: warningOf(mark) !== undefined,
+    notice: <WarningNotice mark={mark} subject="token" />,
   };
   const isUnheld = stat.error instanceof NotFoundError;
   useAssetSeo(asset.code, isUnheld);

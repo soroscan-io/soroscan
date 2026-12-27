@@ -27,7 +27,14 @@ import {
   type AssetRef,
   type AssetStatRecord,
 } from "@/lib/horizon/client";
-import { labelsQuery, projectOf, type Labels } from "@/lib/labels";
+import {
+  labelsQuery,
+  markOf,
+  NO_LABELS,
+  projectOf,
+  warningOf,
+  type Labels,
+} from "@/lib/labels";
 import { wellKnownAs } from "@/lib/market";
 import {
   ROUND_TRIP,
@@ -56,12 +63,17 @@ import { cn } from "@/lib/utils";
 function otherAdmin(
   issuer: string,
   { instance }: ContractInstanceDetails,
-  names?: Labels["names"],
+  labels: Labels = NO_LABELS,
 ): TokenFacts["admin"] {
   const address = instance && adminOf(instance);
-  return address === undefined || address === issuer
-    ? null
-    : { address, isKnown: names?.has(address) ?? false };
+  if (address === undefined || address === issuer) {
+    return null;
+  }
+  const mark = markOf(labels, address);
+  return {
+    address,
+    isKnown: mark.known !== undefined && warningOf(mark) === undefined,
+  };
 }
 
 /** Everything the check rests on, once each part is read or has failed. */
@@ -107,10 +119,7 @@ function useTokenFacts(
     code,
     holders: holdersOf(stat),
     flags: stat.flags ?? {},
-    mark: list && {
-      known: list.names.get(issuer),
-      report: list.reports.get(issuer),
-    },
+    mark: list && markOf(list, issuer),
     issuer: isGone ? null : account.data,
     openedAt: opening.data?.at,
     website: website.data === null ? null : website.data?.domain,
@@ -122,7 +131,7 @@ function useTokenFacts(
       original?.code === code || original?.issuer === issuer
         ? undefined
         : original,
-    admin: contract.data && otherAdmin(issuer, contract.data, list?.names),
+    admin: contract.data && otherAdmin(issuer, contract.data, list),
     roundTrip:
       roundTrip.data == null
         ? roundTrip.data

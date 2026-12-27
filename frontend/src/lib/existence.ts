@@ -30,8 +30,8 @@ async function read(
     }
     case "contract": {
       const key = await contractInstanceKey(value);
-      const [entry] = await fetchLedgerEntries(network, [key], signal);
-      return entry;
+      const { entries } = await fetchLedgerEntries(network, [key], signal);
+      return entries[0];
     }
   }
 }

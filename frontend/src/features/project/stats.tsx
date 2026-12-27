@@ -1,7 +1,7 @@
 import { Stat, StatSkeleton } from "@/components/stat";
 import { ValueBar } from "@/features/entity-shell";
 import { CallsStat } from "@/features/projects/calls-stat";
-import { formatMonth } from "@/lib/format";
+import { InUseSince } from "@/features/projects/in-use-since";
 import type { Project } from "@/lib/labels";
 import type { TotalUse } from "@/lib/projects";
 
@@ -15,7 +15,6 @@ const STAT = {
   tokens: { index: 2, label: "Tokens" },
   since: {
     index: 3,
-    label: "In use since",
     hint: "When a transaction called one of its contracts directly for the first time.",
   },
 };
@@ -64,18 +63,6 @@ function Tokens({ tokens }: Pick<Project, "tokens">) {
   );
 }
 
-function InUseSince({ use }: { use?: TotalUse }) {
-  if (use === undefined) {
-    return <StatSkeleton {...STAT.since} lines={0} />;
-  }
-  const { inUseSince } = use;
-  return inUseSince === undefined ? (
-    <Stat {...STAT.since} value="-" sub="never called directly" />
-  ) : (
-    <Stat {...STAT.since} value={formatMonth(Date.parse(inUseSince))} />
-  );
-}
-
 /** The numbers to know first about a project, as far as it has any. */
 export function ProjectStats({
   contracts,
@@ -97,7 +84,7 @@ export function ProjectStats({
         <Contracts contracts={contracts} use={use} isFailed={isFailed} />
       ) : null}
       {tokens.length > 0 ? <Tokens tokens={tokens} /> : null}
-      {isCounted ? <InUseSince use={use} /> : null}
+      {isCounted ? <InUseSince {...STAT.since} use={use} /> : null}
     </>
   );
 }
@@ -108,7 +95,7 @@ export function ProjectStatsSkeleton() {
       <CallsStat {...STAT.calls} />
       <StatSkeleton {...STAT.contracts} />
       <StatSkeleton {...STAT.tokens} />
-      <InUseSince />
+      <InUseSince {...STAT.since} />
     </>
   );
 }

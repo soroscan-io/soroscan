@@ -1,9 +1,20 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { BeforeHistoryError, NotFoundError } from "@/lib/horizon/client";
+import { resetFailoverState } from "./failover";
 import {
+  answerFrom,
+  contractAddress,
+  instance,
+  kept,
+  lentBy,
+  tagged,
+} from "./ledger-entry.fixture";
+import {
+  buildProofQuery,
   busiestContractsQuery,
   contractActivityQuery,
+  contractInstanceQuery,
   createQueryClient,
   ERROR_BACKOFF_MS,
   latestOperationsQuery,
@@ -179,4 +190,53 @@ test("the latest transactions come newest first, each named after its first step
     "create_account",
     "set_options",
   ]);
+});
+
+const LENDER = "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
+const BORROWER = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
+
+function serve(...entries: string[]) {
+  const answer = answerFrom(entries);
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { id, params } = JSON.parse(String(init.body));
+    return Response.json({ id, result: answer(params.keys) });
+  });
+}
+
+test("code that another contract keeps is looked up there", async () => {
+  const { ScVal } = await import("@stellar/stellar-sdk/xdr");
+  const borrowing = instance(BORROWER, lentBy(contractAddress(LENDER), "v1"));
+  const hash = ScVal.scvBytes(new Uint8Array(32).fill(171));
+  const ask = () =>
+    createQueryClient().fetchQuery(contractInstanceQuery("mainnet", BORROWER));
+
+  serve(borrowing, kept(LENDER, tagged("v1"), hash));
+  await expect(ask()).resolves.toMatchObject({
+    instance: {
+      executable: { kind: "wasm", wasmHash: "ab".repeat(32), lender: LENDER },
+    },
+    liveUntilLedgerSeq: 2000,
+    latestLedger: 1000,
+  });
+  // which code it runs is not known then, and that is no contract without code
+  serve(borrowing, kept(LENDER, tagged("v2"), hash));
+  await expect(ask()).rejects.toThrow("could not be found");
+});
+
+test("GitHub is left alone once it refused, and asked again after a failure", async () => {
+  const askAgainAfter = async (status: number) => {
+    resetFailoverState();
+    vi.stubGlobal("fetch", async () => new Response("{}", { status }));
+    const client = createQueryClient();
+    const query = buildProofQuery("org/repo", "ab".repeat(32));
+    await client.fetchQuery(query).catch(() => undefined);
+    const { queryKey, refetchInterval } = query;
+    return (refetchInterval as (asked: unknown) => number | false)(
+      client.getQueryCache().find({ queryKey }),
+    );
+  };
+  expect(await askAgainAfter(403)).toBe(false);
+  expect(await askAgainAfter(429)).toBe(false);
+  expect(await askAgainAfter(503)).toBe(ERROR_BACKOFF_MS);
+  expect(await askAgainAfter(404)).toBe(false); // an answer
 });

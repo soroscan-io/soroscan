@@ -2,28 +2,20 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Address } from "@/components/address";
-import { AddressLabel, ReportNotice } from "@/components/address-label";
-import { AssetLink } from "@/components/asset-link";
+import { AddressLabel, WarningNotice } from "@/components/address-label";
 import { NotLoaded } from "@/components/explanation";
-import { Columns } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
-import { AboutContract } from "@/features/contract/about";
 import { Calls } from "@/features/contract/calls";
+import { ContractDetails } from "@/features/contract/details";
 import { Functions, ListSkeleton } from "@/features/contract/functions";
-import { LatestCalls } from "@/features/contract/latest-calls";
-import {
-  ContractStats,
-  ContractStatsSkeleton,
-} from "@/features/contract/stats";
+import { ContractStatsSkeleton } from "@/features/contract/stats";
 import { Storage } from "@/features/contract/storage";
 import { EntityShell, type EntityTab } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
-import { tokenOf } from "@/lib/contract";
 import { truncateMiddle } from "@/lib/format";
 import { identiconFace } from "@/lib/identicon";
-import { indexerAvailable } from "@/lib/indexer/client";
-import { useLabels } from "@/lib/labels";
+import { markOf, useLabels, warningOf } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { contractCodeQuery, contractInstanceQuery } from "@/lib/queries";
 import { readId } from "@/lib/search";
@@ -45,9 +37,8 @@ function NoContract({ id }: { id: string }) {
 }
 
 function Contract({ id }: { id: string }) {
-  const labels = useLabels();
-  const known = labels.names.get(id);
-  const report = labels.reports.get(id);
+  const mark = markOf(useLabels(), id);
+  const { known } = mark;
 
   const instance = useQuery(contractInstanceQuery(ACTIVE_NETWORK, id));
   const live = instance.data?.instance;
@@ -60,12 +51,9 @@ function Contract({ id }: { id: string }) {
   useSeo({
     title: `Contract ${truncateMiddle(id, 6)} - Soroscan`,
     description:
-      "A Soroban smart contract on Soroscan: invocations, storage, and events, decoded.",
+      "A contract on Stellar: whether its code can change, who is behind it, what it holds, and how much it is used, on Soroscan.",
     noindex: instance.isSuccess && live === undefined,
   });
-
-  const token = live && tokenOf(live);
-  const { title, description } = code.data?.notes ?? {};
 
   const tabsWith = (
     details: ReactNode,
@@ -99,20 +87,13 @@ function Contract({ id }: { id: string }) {
   } else if (instance.isSuccess && live !== undefined) {
     const functions = <Functions executable={live.executable} code={code} />;
     tabs = tabsWith(
-      <>
-        <ContractStats contractId={id} data={instance.data} code={code.data} />
-        <Columns
-          aside={
-            <AboutContract instance={live} data={instance.data} code={code} />
-          }
-        >
-          {indexerAvailable(ACTIVE_NETWORK) ? (
-            <LatestCalls contractId={id} />
-          ) : (
-            functions
-          )}
-        </Columns>
-      </>,
+      <ContractDetails
+        id={id}
+        instance={live}
+        data={instance.data}
+        code={code}
+        functions={functions}
+      />,
       functions,
       <Storage instance={live} />,
     );
@@ -128,31 +109,10 @@ function Contract({ id }: { id: string }) {
         )
       }
       art={identiconFace(id) ?? undefined}
-      isReported={report !== undefined}
+      hasWarning={warningOf(mark) !== undefined}
       identifier={<Address value={id} full byKind />}
-      summary={
-        <>
-          <AddressLabel address={id} />
-          {token === undefined ? null : (
-            <p className="flex flex-wrap items-center gap-x-1.5">
-              Lets other contracts hold and move the token{" "}
-              <AssetLink {...token} />
-            </p>
-          )}
-          {title === undefined && description === undefined ? null : (
-            <p className="max-w-prose text-pretty text-muted-foreground">
-              Its author says:{" "}
-              <UntrustedText
-                value={[title, description]
-                  .filter((part) => part !== undefined)
-                  .join(". ")}
-                maxLength={300}
-              />
-            </p>
-          )}
-        </>
-      }
-      notice={report === undefined ? null : <ReportNotice report={report} />}
+      summary={<AddressLabel address={id} />}
+      notice={<WarningNotice mark={mark} subject="contract" />}
       tabs={tabs}
     >
       {tabs !== undefined ? null : instance.isError ? (

@@ -1,8 +1,10 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type {
+  ContractExecutableExternalRef,
   ScSpecFunctionV0,
   ScSpecTypeDef,
   ScSpecUdtErrorEnumV0,
+  ScVal,
 } from "@stellar/stellar-sdk/xdr";
 import { sanitizeChainText } from "@/lib/format";
 import { decodeScVal, type ScDisplay } from "@/lib/scval";
@@ -11,19 +13,31 @@ import { hexOf } from "@/lib/hex";
 
 type Xdr = typeof import("@stellar/stellar-sdk/xdr");
 
-/** The ledger key for a contract's own instance entry: its executable and instance storage. */
-export async function contractInstanceKey(contractId: string): Promise<string> {
-  const xdr: Xdr = await import("@stellar/stellar-sdk/xdr");
-  const idBytes = StrKey.decodeContract(contractId);
+/** The ledger key of something that a contract keeps for as long as it is paid for. */
+export function contractDataKey(
+  xdr: Xdr,
+  contractId: string,
+  key: ScVal,
+): string {
   return xdr.LedgerKey.contractData(
     new xdr.LedgerKeyContractData({
       contract: xdr.ScAddress.scAddressTypeContract(
-        new xdr.ContractId(idBytes),
+        new xdr.ContractId(StrKey.decodeContract(contractId)),
       ),
-      key: xdr.ScVal.scvLedgerKeyContractInstance(),
+      key,
       durability: xdr.ContractDataDurability.persistent,
     }),
   ).toXdr("base64");
+}
+
+/** The ledger key for a contract's own instance entry: its executable and instance storage. */
+export async function contractInstanceKey(contractId: string): Promise<string> {
+  const xdr: Xdr = await import("@stellar/stellar-sdk/xdr");
+  return contractDataKey(
+    xdr,
+    contractId,
+    xdr.ScVal.scvLedgerKeyContractInstance(),
+  );
 }
 
 /** The ledger key for the wasm code stored under a hash, shared by every contract deployed from it. */
@@ -39,7 +53,20 @@ export async function contractCodeKey(wasmHashHex: string): Promise<string> {
 }
 
 export type ContractExecutable =
-  { kind: "wasm"; wasmHash: string } | { kind: "stellarAsset" };
+  | {
+      kind: "wasm";
+      wasmHash: string;
+      /** the contract that keeps the code for others, and can change it */
+      lender?: string;
+    }
+  | { kind: "stellarAsset" };
+
+/** Code that another contract keeps, under a key that leads to its hash. */
+export interface BorrowedCode {
+  kind: "borrowed";
+  lender: string;
+  key: string;
+}
 
 export interface ContractInstance {
   executable: ContractExecutable;
@@ -49,7 +76,27 @@ export interface ContractInstance {
   storage: Array<{ key: ScDisplay; value: ScDisplay }>;
 }
 
+/** An instance as its entry has it, which can leave the code to another one. */
+export type InstanceEntry = Pick<ContractInstance, "storage"> & {
+  executable: ContractExecutable | BorrowedCode;
+};
+
 const MAX_STORAGE_ENTRIES = 200; // a screenful many times over, bounds hostile instances
+
+function borrowedCode(
+  xdr: Xdr,
+  { executableOwner: owner, tag }: ContractExecutableExternalRef,
+): BorrowedCode {
+  if (owner.type !== "scAddressTypeContract") {
+    throw new TypeError("only a contract can keep code for others");
+  }
+  const lender = StrKey.encodeContract(owner.contractId.toBytes());
+  return {
+    kind: "borrowed",
+    lender,
+    key: contractDataKey(xdr, lender, xdr.ScVal.scvExecutableTag(tag)),
+  };
+}
 
 /**
  * Decodes a contract's instance entry from the raw ledger-entry XDR
@@ -58,7 +105,7 @@ const MAX_STORAGE_ENTRIES = 200; // a screenful many times over, bounds hostile 
  */
 export async function decodeContractInstance(
   dataXdr: string,
-): Promise<ContractInstance | undefined> {
+): Promise<InstanceEntry | undefined> {
   try {
     const xdr: Xdr = await import("@stellar/stellar-sdk/xdr");
     const entry = xdr.LedgerEntryData.fromXdr(dataXdr, "base64");
@@ -70,13 +117,21 @@ export async function decodeContractInstance(
       return undefined;
     }
     const instance = val.instance;
-    const executable =
-      instance.executable.type === "contractExecutableWasm"
-        ? {
-            kind: "wasm" as const,
-            wasmHash: hexOf(instance.executable.wasmHash.toBytes()),
-          }
-        : { kind: "stellarAsset" as const };
+    let executable: InstanceEntry["executable"];
+    switch (instance.executable.type) {
+      case "contractExecutableWasm":
+        executable = {
+          kind: "wasm",
+          wasmHash: hexOf(instance.executable.wasmHash.toBytes()),
+        };
+        break;
+      case "contractExecutableStellarAsset":
+        executable = { kind: "stellarAsset" };
+        break;
+      case "contractExecutableExternalRef":
+        executable = borrowedCode(xdr, instance.executable.externalRef);
+        break;
+    }
     const storage = (instance.storage ?? [])
       .slice(0, MAX_STORAGE_ENTRIES)
       .map((mapEntry) => ({
@@ -93,11 +148,54 @@ export async function decodeContractInstance(
   }
 }
 
+/**
+ * The word that something is kept under, in small letters: authors write it
+ * alone, as the only thing in a list, or as the name of a role.
+ */
+export function keyWord(key: ScDisplay): string | undefined {
+  switch (key.kind) {
+    case "text":
+      return key.text.toLowerCase();
+    case "vec":
+      return key.items.length === 1 ? keyWord(key.items[0]) : undefined;
+    case "map": {
+      const [entry, ...others] = key.entries;
+      return entry && others.length === 0 && keyWord(entry.key) === "role"
+        ? keyWord(entry.value)
+        : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+const HASH_BYTES = 32;
+
+/** The hash of the code that a contract keeps for others. */
+export async function decodeLentCode(
+  dataXdr: string,
+): Promise<string | undefined> {
+  try {
+    const xdr: Xdr = await import("@stellar/stellar-sdk/xdr");
+    const entry = xdr.LedgerEntryData.fromXdr(dataXdr, "base64");
+    if (
+      entry.type !== "contractData" ||
+      entry.contractData.val.type !== "scvBytes"
+    ) {
+      return undefined;
+    }
+    const bytes = entry.contractData.val.bytes.toBytes();
+    return bytes.length === HASH_BYTES ? hexOf(bytes) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Who can make more of the asset that a contract of the built-in kind stands for. */
 export function adminOf({
   executable,
   storage,
-}: ContractInstance): string | undefined {
+}: InstanceEntry): string | undefined {
   if (executable.kind !== "stellarAsset") {
     return undefined;
   }
@@ -114,7 +212,7 @@ export function adminOf({
 export function tokenOf({
   executable,
   storage,
-}: ContractInstance): AssetRef | undefined {
+}: InstanceEntry): AssetRef | undefined {
   // anyone can store the same words in a contract with code of its own
   if (executable.kind !== "stellarAsset") {
     return undefined;

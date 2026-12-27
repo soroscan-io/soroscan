@@ -51,9 +51,30 @@ test("a known name and a warning share the box of the address they are about", (
   unmount();
 
   const reported = renderInApp(<Address value={FULL} />, REPORTED);
-  expect(reported.container.querySelector("[data-reported]")?.textContent).toBe(
+  expect(reported.container.querySelector("[data-warned]")?.textContent).toBe(
     "ReportedGAAZ...CWN7",
   );
+});
+
+test("an address its own project warns about has the sign, and the word for who cannot see it", () => {
+  const { container } = renderInApp(<Address value={FULL} />, {
+    names: new Map([
+      [
+        FULL,
+        {
+          name: "Old desk (do not use)",
+          kind: "exchange",
+          source,
+          tags: ["old", "do-not-use"],
+        },
+      ],
+    ]),
+    reports: new Map(),
+  });
+  const box = container.querySelector("[data-warned]");
+  expect(box?.textContent).toBe("Do not useOld desk (do not use)GAAZ...CWN7");
+  expect(box?.firstElementChild?.tagName).toBe("svg");
+  expect(screen.getByText("Do not use").className).toContain("sr-only");
 });
 
 test("one of the many addresses of a reported account warns as well", () => {

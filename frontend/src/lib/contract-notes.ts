@@ -1,4 +1,5 @@
 import { sanitizeChainText } from "@/lib/format";
+import { customSection } from "@/lib/wasm";
 
 /** What the author of a contract wrote into its code about it. */
 export interface ContractNotes {
@@ -11,44 +12,10 @@ export interface ContractNotes {
 }
 
 const SECTION = "contractmetav0";
-const WASM_HEADER = 8;
-const CUSTOM = 0;
 const WORD = 4;
 
-/**
- * What the custom sections with one name hold, all of it in a row: a tool
- * that adds something to a finished wasm file writes a section of its own.
- */
-function sectionsOf(wasm: Uint8Array, wanted: string): Uint8Array {
-  const found: Uint8Array[] = [];
-  let at = WASM_HEADER;
-  // wasm writes a length seven bits at a time, the lowest ones first
-  const readLength = () => {
-    let length = 0;
-    for (let shift = 0; shift < 32; shift += 7) {
-      const byte = wasm[at++];
-      length += (byte & 0x7f) * 2 ** shift;
-      if (byte < 0x80) {
-        return length;
-      }
-    }
-    throw new Error("a length that does not end");
-  };
-  while (at < wasm.length) {
-    const kind = wasm[at++];
-    const length = readLength();
-    const end = at + length;
-    if (kind === CUSTOM) {
-      const nameLength = readLength();
-      const body = at + nameLength;
-      if (new TextDecoder().decode(wasm.subarray(at, body)) === wanted) {
-        found.push(wasm.subarray(body, end));
-      }
-    }
-    at = end;
-  }
-  return Uint8Array.from(found.flatMap((part) => [...part]));
-}
+// the owner has no dot in it, which tells it from the name of a website
+const REPOSITORY = /^(?:github:)?([A-Za-z0-9-]+\/[\w.-]+)$/;
 
 /** The section is a run of pairs, each of them a kind, a name and a value. */
 function pairsOf(section: Uint8Array): Map<string, string> {
@@ -82,17 +49,15 @@ function pairsOf(section: Uint8Array): Map<string, string> {
 export function contractNotes(wasm: Uint8Array): ContractNotes {
   let pairs: Map<string, string>;
   try {
-    pairs = pairsOf(sectionsOf(wasm, SECTION));
+    pairs = pairsOf(customSection(wasm, SECTION));
   } catch {
     return {};
   }
   return {
     title: pairs.get("title"),
-    description: pairs.get("desc"),
+    description: pairs.get("desc") ?? pairs.get("Description"),
     version: pairs.get("binver"),
     sdk: pairs.get("rssdkver")?.split("#")[0],
-    repository: /^github:([\w.-]+\/[\w.-]+)$/.exec(
-      pairs.get("source_repo") ?? "",
-    )?.[1],
+    repository: REPOSITORY.exec(pairs.get("source_repo") ?? "")?.[1],
   };
 }

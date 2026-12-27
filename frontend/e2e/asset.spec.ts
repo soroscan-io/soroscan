@@ -542,6 +542,47 @@ test("an asset of a reported issuer warns, and shows no price", async ({
   ).toHaveCount(0);
 });
 
+test("a token whose issuer is not to be used any more says so", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    names: [
+      {
+        address: ISSUER,
+        name: "Old Dollar",
+        kind: "issuer",
+        source: "https://dollar.example/warning",
+        tags: ["do-not-use"],
+      },
+    ],
+  });
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().endsWith(`/accounts/${ISSUER}`)
+        ? route.fulfill({
+            json: {
+              account_id: ISSUER,
+              sequence: "1",
+              subentry_count: 0,
+              flags: {},
+              signers: [{ key: ISSUER, weight: 1, type: "ed25519_public_key" }],
+              thresholds: {},
+              balances: [],
+            },
+          })
+        : route.fallback(),
+    );
+  }
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  await expect(
+    page.getByText("Do not use this token. Its own project warns about it."),
+  ).toBeVisible();
+  await expect(panel(page, "Token check")).toContainText(
+    "Old Dollar is the issuer, and its own project says not to use it.",
+  );
+  await expect(page.getByText(/was reported/)).toHaveCount(0);
+});
+
 test("an asset nobody holds says so instead of showing numbers", async ({
   page,
 }) => {

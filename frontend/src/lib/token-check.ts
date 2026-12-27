@@ -5,7 +5,7 @@ import type {
   AssetRef,
   AssetStatRecord,
 } from "@/lib/horizon/client";
-import type { Labels, Mark } from "@/lib/labels";
+import { markOf, warningOf, type Labels, type Mark } from "@/lib/labels";
 import { DAY, XLM } from "@/lib/market";
 import { holdersOf } from "@/lib/same-code";
 
@@ -76,22 +76,23 @@ const RANK: Record<Level, number> = {
 
 /**
  * The token most people mean by a code, when that is another one than this.
- * One of a reported issuer never is, no matter how many accounts hold it.
+ * One with a warning about its issuer never is, whoever holds it.
  */
 export function rivalOf(
   { issuer }: AssetRef,
   sameCode: AssetStatRecord[],
-  { names, reports }: Labels,
+  labels: Labels,
 ): NonNullable<TokenFacts["rival"]> | null {
   const best = sameCode.find(
-    ({ asset_issuer: other }) => other === issuer || !reports.has(other),
+    ({ asset_issuer: other }) =>
+      other === issuer || warningOf(markOf(labels, other)) === undefined,
   );
   return best === undefined || best.asset_issuer === issuer
     ? null
     : {
         issuer: best.asset_issuer,
         holders: holdersOf(best),
-        name: names.get(best.asset_issuer)?.name,
+        name: labels.names.get(best.asset_issuer)?.name,
       };
 }
 
@@ -111,7 +112,7 @@ function isEstablished(facts: TokenFacts): boolean {
   const { mark, website, holders, roundTrip } = facts;
   return (
     (mark?.known !== undefined || typeof website === "string") &&
-    mark?.report === undefined &&
+    warningOf(mark ?? {}) === undefined &&
     holders >= MANY_HOLDERS &&
     (daysOpen(facts) ?? 0) >= OLD_DAYS &&
     typeof roundTrip === "bigint" &&
@@ -148,6 +149,13 @@ function issuer({ issuer: account, mark, website }: TokenFacts): Finding {
       ...base,
       level: "bad",
       text: "The issuer account no longer exists, so nobody answers for this token.",
+    };
+  }
+  if (mark?.known?.tags?.includes("do-not-use")) {
+    return {
+      ...base,
+      level: "bad",
+      text: `${mark.known.name} is the issuer, and its own project says not to use it.`,
     };
   }
   if (mark?.known !== undefined) {

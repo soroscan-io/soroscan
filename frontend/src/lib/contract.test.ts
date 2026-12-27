@@ -1,15 +1,27 @@
+import { StrKey } from "@stellar/stellar-sdk/base";
+import type { ScVal } from "@stellar/stellar-sdk/xdr";
 import { expect, test } from "vitest";
 import {
   adminOf,
   contractCodeKey,
+  contractDataKey,
   contractInstanceKey,
   contractInterface,
   decodeContractCode,
   decodeContractInstance,
+  decodeLentCode,
   tokenOf,
   type ContractInstance,
 } from "./contract";
 import { contractNotes } from "./contract-notes";
+import {
+  accountAddress,
+  contractAddress,
+  instance,
+  kept,
+  lentBy,
+  tagged,
+} from "./ledger-entry.fixture";
 import type { ScDisplay } from "./scval";
 
 function hexOf(bytes: Uint8Array): string {
@@ -60,6 +72,39 @@ test("decodes a real contract instance: executable, storage, and non-wasm execut
     text: "FARM",
   });
   expect(instance?.storage[0]?.value.kind).toBe("address");
+});
+
+test("a contract can leave its code to another one, which names it by a tag", async () => {
+  const xdr = await import("@stellar/stellar-sdk/xdr");
+  const borrowing = instance(CONTRACT, lentBy(contractAddress(CONTRACT), "v1"));
+  expect(await decodeContractInstance(borrowing)).toEqual({
+    executable: {
+      kind: "borrowed",
+      lender: CONTRACT,
+      key: contractDataKey(xdr, CONTRACT, tagged("v1")),
+    },
+    storage: [],
+  });
+  // an account has nowhere to keep code
+  const account = accountAddress(
+    StrKey.encodeEd25519PublicKey(new Uint8Array(32)),
+  );
+  expect(
+    await decodeContractInstance(instance(CONTRACT, lentBy(account, "v1"))),
+  ).toBeUndefined();
+});
+
+test("reads which code another contract keeps, and nothing but a hash", async () => {
+  const { ScVal } = await import("@stellar/stellar-sdk/xdr");
+  const lent = (val: ScVal) =>
+    decodeLentCode(kept(CONTRACT, tagged("v1"), val));
+  const bytes = (length: number) =>
+    ScVal.scvBytes(new Uint8Array(length).fill(171));
+  expect(await lent(bytes(32))).toBe("ab".repeat(32));
+  expect(await lent(bytes(31))).toBeUndefined();
+  expect(await lent(ScVal.scvVoid())).toBeUndefined();
+  expect(await decodeLentCode(CODE_XDR)).toBeUndefined();
+  expect(await decodeLentCode("not xdr at all")).toBeUndefined();
 });
 
 test("the code key round-trips a wasm hash into the ledger key that owns it", async () => {

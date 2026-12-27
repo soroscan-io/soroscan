@@ -4,7 +4,9 @@ import {
   isLocked,
   issuerPowers,
   paymentRule,
+  signersNeeded,
   sortedBalances,
+  whoSigns,
   xlmBreakdown,
 } from "./account";
 import type { AccountRecord, BalanceRecord } from "./horizon/client";
@@ -204,6 +206,47 @@ test("a key too light to change the rules can still pay", () => {
   expect(paymentRule({ ...account, thresholds })).toMatchObject({ needed: 1 });
   expect(isLocked({ ...account, thresholds })).toBe(false);
   expect(isFixed({ ...account, thresholds })).toBe(true);
+});
+
+test.each([
+  [1, 3, "one of its 3 signers"],
+  [2, 3, "any 2 of its 3 signers"],
+  [2, 2, "both of its signers"],
+  [5, 5, "all 5 of its signers"],
+])("%d of %d signers in words", (needed, signers, words) => {
+  expect(signersNeeded(needed, signers, "its")).toBe(words);
+  expect(signersNeeded(needed, signers, "these")).toBe(
+    words.replace("its", "these"),
+  );
+});
+
+test.each([
+  { weights: [1], needed: 0, words: "one key is enough to sign for it" },
+  // one without weight signs nothing
+  { weights: [0, 1], needed: 1, words: "one key is enough to sign for it" },
+  { weights: [1, 5], needed: 1, words: "one of its 2 signers is enough" },
+  {
+    weights: [1, 1, 1],
+    needed: 2,
+    words: "any 2 of its 3 signers have to sign",
+  },
+  { weights: [1, 1], needed: 2, words: "both of its signers have to sign" },
+  {
+    weights: [20, 10, 10],
+    needed: 20,
+    words: "its 3 signers need a weight of 20",
+  },
+  { weights: [0], needed: 0, words: "nobody can sign for it any more" },
+])("signers of $weights who need $needed: $words", (rule) => {
+  expect(whoSigns(signedBy(rule.weights, rule.needed))).toBe(rule.words);
+});
+
+test("signers who can only change the rules are no lock", () => {
+  const thresholds = { low_threshold: 0, med_threshold: 255 };
+  const rules = { ...thresholds, high_threshold: 1 };
+  expect(whoSigns({ ...signedBy([1], 0), thresholds: rules })).toBe(
+    "nobody can sign for it now, but its signers can change that",
+  );
 });
 
 test("only the powers an issuer kept are named", () => {

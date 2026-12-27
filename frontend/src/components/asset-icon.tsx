@@ -3,7 +3,13 @@ import { TriangleAlert } from "lucide-react";
 import xlmIcon from "@/assets/xlm.svg";
 import { isNativeAsset } from "@/lib/asset-meta";
 import { assetIconUrl } from "@/lib/indexer/client";
-import { projectOf, useLabels, type Labels } from "@/lib/labels";
+import {
+  markOf,
+  projectOf,
+  useLabels,
+  warningOf,
+  type Labels,
+} from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
@@ -114,24 +120,29 @@ export function AssetLogo({
 }
 
 /**
- * The logo of an asset next to its code, behind a warning when its issuer was
- * reported: the issuer picks the logo, and copying a known one is how a fake
- * token passes for the real one.
+ * The logo of an asset next to its code, behind a warning when there is one
+ * about its issuer: the issuer picks the logo, and copying a known one is how
+ * a fake token passes for the real one.
  */
 export function AssetIcon(props: AssetIconProps) {
-  const { reports } = useLabels();
-  const isReported = props.issuer !== undefined && reports.has(props.issuer);
+  const warning = warningOf(markOf(useLabels(), props.issuer ?? ""));
   return (
     <>
-      {isReported ? (
+      {warning === undefined ? null : (
         <>
           <TriangleAlert
             className="size-3.5 shrink-0 self-center text-destructive"
             aria-hidden="true"
           />
-          <span className="sr-only">From a reported issuer: </span>
+          <span className="sr-only">
+            From{" "}
+            {warning === "Reported"
+              ? "a reported issuer"
+              : "an issuer not to use"}
+            :{" "}
+          </span>
         </>
-      ) : null}
+      )}
       {/* codes are capitals, whose middle sits above that of the line */}
       <AssetLogo
         {...props}

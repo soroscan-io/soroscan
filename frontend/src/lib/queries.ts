@@ -50,17 +50,24 @@ import {
   contractInterface,
   decodeContractCode,
   decodeContractInstance,
+  decodeLentCode,
+  type BorrowedCode,
   type ContractCode,
-  type ContractInterfaceInfo,
+  type ContractExecutable,
   type ContractInstance,
+  type ContractInterfaceInfo,
 } from "@/lib/contract";
+import { canReplaceCode } from "@/lib/code-change";
 import { contractNotes, type ContractNotes } from "@/lib/contract-notes";
 import { fetchAccountOpening, openingLedger } from "@/lib/account-opening";
 import { decodeReturnValue } from "@/lib/tx-meta";
 import { fetchArchivedMeta } from "@/lib/ledger-lake";
 import { builtInError } from "@/lib/failure-text";
 import { UpstreamError } from "@/lib/failover";
+import { fetchBuildProof } from "@/lib/github/client";
 import { hexOf } from "@/lib/hex";
+import { fetchHoldings, tokensToCheck, type Holdings } from "@/lib/holdings";
+import { labelsQuery, NO_LABELS } from "@/lib/labels";
 import {
   decodeHostError,
   decodeTxFailure,
@@ -475,6 +482,22 @@ export interface ContractInstanceDetails {
   instance: ContractInstance | undefined;
   lastModifiedLedgerSeq?: number;
   liveUntilLedgerSeq?: number;
+  /** the newest one when this was read */
+  latestLedger: number;
+}
+
+/** Finds out which code a contract runs that leaves this to another one. */
+async function resolveBorrowed(
+  network: NetworkId,
+  { lender, key }: BorrowedCode,
+  signal: AbortSignal,
+): Promise<ContractExecutable> {
+  const { entries } = await fetchLedgerEntries(network, [key], signal);
+  const wasmHash = entries[0] && (await decodeLentCode(entries[0].dataXdr));
+  if (wasmHash === undefined) {
+    throw new Error("the code that the contract borrows could not be found");
+  }
+  return { kind: "wasm", wasmHash, lender };
 }
 
 // the instance is live ledger state, not a historical lookup: it does not
@@ -485,18 +508,31 @@ export function contractInstanceQuery(network: NetworkId, contractId: string) {
     queryKey: [network, "rpc", "contract", contractId, "instance"],
     queryFn: async ({ signal }): Promise<ContractInstanceDetails> => {
       const key = await contractInstanceKey(contractId);
-      const [entry] = await fetchLedgerEntries(network, [key], signal);
+      const { entries, latestLedger } = await fetchLedgerEntries(
+        network,
+        [key],
+        signal,
+      );
+      const [entry] = entries;
       if (entry === undefined) {
-        return { instance: undefined };
+        return { instance: undefined, latestLedger };
       }
-      const instance = await decodeContractInstance(entry.dataXdr);
-      if (instance === undefined) {
+      const decoded = await decodeContractInstance(entry.dataXdr);
+      if (decoded === undefined) {
         throw new Error("the contract's ledger entry could not be decoded");
       }
+      const { executable, storage } = decoded;
       return {
-        instance,
+        instance: {
+          executable:
+            executable.kind === "borrowed"
+              ? await resolveBorrowed(network, executable, signal)
+              : executable,
+          storage,
+        },
         lastModifiedLedgerSeq: entry.lastModifiedLedgerSeq,
         liveUntilLedgerSeq: entry.liveUntilLedgerSeq,
+        latestLedger,
       };
     },
     staleTime: LEDGER_CLOSE_MS,
@@ -508,6 +544,8 @@ export interface ContractCodeDetails {
   /** undefined when the wasm has no spec section, or is too malformed to parse */
   interface: ContractInterfaceInfo | undefined;
   notes: ContractNotes;
+  /** whether a contract with this code can replace it; missing if unknown */
+  canChange?: boolean;
 }
 
 // keyed by hash alone, not by contract id: every contract deployed from
@@ -518,22 +556,68 @@ export function contractCodeQuery(network: NetworkId, wasmHash: string) {
     queryKey: [network, "rpc", "contract-code", wasmHash],
     queryFn: async ({ signal }): Promise<ContractCodeDetails> => {
       const key = await contractCodeKey(wasmHash);
-      const [entry] = await fetchLedgerEntries(network, [key], signal);
-      const code =
-        entry === undefined
-          ? undefined
-          : await decodeContractCode(entry.dataXdr);
-      const contractInterfaceInfo =
-        code === undefined
-          ? undefined
-          : await contractInterface(code.wasmBytes);
+      const { entries } = await fetchLedgerEntries(network, [key], signal);
+      const code = entries[0] && (await decodeContractCode(entries[0].dataXdr));
+      if (code === undefined) {
+        return { code, interface: undefined, notes: {} };
+      }
       return {
         code,
-        interface: contractInterfaceInfo,
-        notes: code === undefined ? {} : contractNotes(code.wasmBytes),
+        interface: await contractInterface(code.wasmBytes),
+        notes: contractNotes(code.wasmBytes),
+        canChange: canReplaceCode(code.wasmBytes),
       };
     },
     staleTime: Infinity,
+  });
+}
+
+const REFUSED = [403, 429];
+
+function isRefused(error: Error | null): boolean {
+  return error instanceof UpstreamError && REFUSED.includes(error.status ?? 0);
+}
+
+/** Whether GitHub built the code with this hash from a repository. */
+export function buildProofQuery(repository: string, hash: string) {
+  return queryOptions({
+    queryKey: ["github", "build", repository, hash],
+    queryFn: ({ signal }) => fetchBuildProof(repository, hash, signal),
+    staleTime: 60 * 60 * 1000,
+    // whoever asked too often has to wait for up to an hour
+    refetchInterval: (query) =>
+      isRefused(query.state.error) ? false : retryDelay(query),
+  });
+}
+
+export interface ContractHoldings extends Holdings {
+  /** whether the list of known tokens was there to look for them */
+  hasList: boolean;
+}
+
+/** What a contract holds, of the tokens that somebody can think of. */
+export function holdingsQuery(
+  network: NetworkId,
+  contractId: string,
+  instance: ContractInstance,
+) {
+  return queryOptions({
+    queryKey: [network, "rpc", "contract", contractId, "holdings"],
+    queryFn: async ({ client, signal }): Promise<ContractHoldings> => {
+      const labels = await client
+        .fetchQuery(labelsQuery(network))
+        .catch(() => undefined);
+      const tokens = tokensToCheck(network, instance, labels ?? NO_LABELS);
+      return {
+        ...(await fetchHoldings(network, contractId, tokens, signal)),
+        hasList: labels !== undefined,
+      };
+    },
+    staleTime: LEDGER_CLOSE_MS,
+    refetchInterval: (query) =>
+      query.state.data?.hasList === false
+        ? ERROR_BACKOFF_MS
+        : retryDelay(query),
   });
 }
 

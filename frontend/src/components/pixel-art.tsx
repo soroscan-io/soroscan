@@ -49,17 +49,17 @@ const TILE =
 
 /** The square at the top of a page that shows what the page is about. */
 export function Tile({
-  isReported = false,
+  hasWarning = false,
   children,
 }: {
-  isReported?: boolean;
+  hasWarning?: boolean;
   children: ReactNode;
 }) {
   return (
     <span
       className={cn(
         TILE,
-        isReported && "outline-2 outline-offset-2 outline-destructive",
+        hasWarning && "outline-2 outline-offset-2 outline-destructive",
       )}
     >
       {children}
@@ -70,13 +70,13 @@ export function Tile({
 /** A tile in a tint of the picture's own color. */
 export function PixelTile({
   art,
-  isReported,
+  hasWarning,
 }: {
   art: Art;
-  isReported?: boolean;
+  hasWarning?: boolean;
 }) {
   return (
-    <Tile isReported={isReported}>
+    <Tile hasWarning={hasWarning}>
       <span
         className={cn(
           "grid size-full place-items-center bg-current/15",

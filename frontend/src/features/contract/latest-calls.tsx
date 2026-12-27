@@ -12,7 +12,7 @@ import {
   NoCalls,
 } from "@/features/contract/call-index";
 import { useLatestCalls } from "@/features/contract/use-latest-calls";
-import { KindBar } from "@/features/kind-bar";
+import { KindBar, KindBarSkeleton } from "@/features/kind-bar";
 import { useKinds } from "@/features/use-kinds";
 import type { PresentedEntry } from "@/lib/history";
 import { indexerAvailable } from "@/lib/indexer/client";
@@ -39,7 +39,10 @@ export function LatestCalls({ contractId }: { contractId: string }) {
       }
     >
       {query.isPending ? (
-        <HistoryRowsSkeleton rows={NEWEST} isBrief isOneContract />
+        <div className="flex flex-col gap-4">
+          <KindBarSkeleton />
+          <HistoryRowsSkeleton rows={NEWEST} isBrief isOneContract />
+        </div>
       ) : query.isError ? (
         <PartNotLoaded what="the calls of this contract" query={query} />
       ) : (

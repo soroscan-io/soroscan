@@ -9,7 +9,7 @@ import type { Party } from "@/lib/flow/parties";
 import { codeOf, formatShare } from "@/lib/flow/text";
 import { issuerOf } from "@/lib/flow/transfers";
 import { formatAgo, truncateMiddle } from "@/lib/format";
-import { kindOf } from "@/lib/labels";
+import { kindOf, markOf, warningOf } from "@/lib/labels";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -45,14 +45,12 @@ function Age({ party }: { party: Party }) {
 
 function Kind({ address }: { address: string }) {
   const { flow } = useFlowScene();
-  const { names, reports } = flow.labels;
-  const warning = reports.has(address)
-    ? "Reported"
-    : flow.lookAlikes.has(address)
-      ? "Look-alike"
-      : undefined;
+  const mark = markOf(flow.labels, address);
+  const warning =
+    warningOf(mark) ??
+    (flow.lookAlikes.has(address) ? "Look-alike" : undefined);
   return warning === undefined ? (
-    <span className="ms-auto">{kindOf(address, names.get(address))}</span>
+    <span className="ms-auto">{kindOf(address, mark.known)}</span>
   ) : (
     <span className="ms-auto font-medium text-destructive">{warning}</span>
   );
