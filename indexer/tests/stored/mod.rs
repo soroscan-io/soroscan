@@ -68,6 +68,13 @@ pub fn row(ledger: u32, hash: u8, function: &str, args: Value) -> Row {
   }
 }
 
+pub async fn compress(pool: &Pool) {
+  let sql = "SELECT compress_chunk(chunk, if_not_compressed => true)
+    FROM show_chunks('contract_transactions') AS chunk";
+  let client = pool.get().await.unwrap();
+  client.batch_execute(sql).await.unwrap();
+}
+
 pub fn piece(start: u32, end: u32, upto: u32) -> Progress {
   Progress::Backfill {
     range: Range { start, end },

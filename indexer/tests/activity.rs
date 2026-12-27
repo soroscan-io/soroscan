@@ -27,7 +27,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use stellar_strkey::Contract;
-use stored::{piece, row, with_database, with_store};
+use stored::{compress, piece, row, with_database, with_store};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
@@ -69,13 +69,6 @@ fn counts_by_hand(calls: &[Row]) -> Counts {
     }
   }
   out
-}
-
-async fn compress(pool: &Pool) {
-  let sql = "SELECT compress_chunk(chunk, if_not_compressed => true)
-    FROM show_chunks('contract_transactions') AS chunk";
-  let client = pool.get().await.unwrap();
-  client.batch_execute(sql).await.unwrap();
 }
 
 fn call(ledger: u32, hash: u8, contract: u8, function: u8) -> Row {

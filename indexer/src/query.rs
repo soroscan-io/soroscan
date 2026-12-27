@@ -23,6 +23,9 @@ pub(crate) const REQUEST_LIMIT: Duration = Duration::from_secs(25);
 const WINDOW_LEDGERS: i64 = 30_000;
 const WINDOWS_PER_PAGE: usize = 4;
 
+// how far from a moment a call may be to tell which ledger closed at it
+const NEARBY: SignedDuration = SignedDuration::from_mins(10);
+
 const COLUMNS: &str =
   "ct.ledger, ct.tx_hash, ct.ledger_closed_at, f.name, ct.args::text, ct.fee_charged";
 
@@ -101,6 +104,14 @@ impl<'a> Query<'a> {
   }
 }
 
+// the calls of a contract are stored in the order of their ledgers, so a filter
+// by time alone reads every newer call first, which can be millions
+#[derive(Debug, Clone, Copy, Default)]
+struct Ledgers {
+  first: Option<i64>,
+  last: Option<i64>,
+}
+
 // one request: its connection, its deadline and the rows it looks for
 struct Scan<'a> {
   transaction: Transaction<'a>,
@@ -108,6 +119,7 @@ struct Scan<'a> {
   contract: i32,
   function: Option<i32>,
   filter: &'a Filter,
+  ledgers: Ledgers,
 }
 
 impl Scan<'_> {
@@ -120,11 +132,21 @@ impl Scan<'_> {
     if let Some(function) = &self.function {
       query.bind(" AND ct.function = ", function, "::int");
     }
+    self.within_time(query);
+  }
+
+  fn within_time<'q>(&'q self, query: &mut Query<'q>) {
     if let Some(from) = &self.filter.from {
       query.bind(" AND ct.ledger_closed_at >= ", from, "");
     }
     if let Some(to) = &self.filter.to {
       query.bind(" AND ct.ledger_closed_at <= ", to, "");
+    }
+    if let Some(first) = &self.ledgers.first {
+      query.bind(" AND ct.ledger >= ", first, "::bigint");
+    }
+    if let Some(last) = &self.ledgers.last {
+      query.bind(" AND ct.ledger <= ", last, "::bigint");
     }
   }
 
@@ -197,7 +219,7 @@ impl Scan<'_> {
     cursor: Option<Cursor>,
     limit: usize,
   ) -> Result<(Vec<DbRow>, Option<u32>)> {
-    let Some(floor) = self.edge(self.filter.from, ">=", "ASC").await? else {
+    let Some(floor) = self.edge("ASC").await? else {
       return Ok((Vec::new(), None));
     };
     let mut boundary = None;
@@ -208,7 +230,7 @@ impl Scan<'_> {
         i64::from(ledger).saturating_add(1) // this ledger still owes rows below the hash
       }
       // windows above the real history would use up the budget on nothing
-      None => match self.edge(self.filter.to, "<=", "DESC").await? {
+      None => match self.edge("DESC").await? {
         Some(ceiling) => ceiling.saturating_add(1),
         None => return Ok((Vec::new(), None)),
       },
@@ -243,21 +265,14 @@ impl Scan<'_> {
     Ok((out, continue_below))
   }
 
-  // the oldest or newest ledger of the contract inside its time bound
-  async fn edge(
-    &self,
-    bound: Option<Timestamp>,
-    comparison: &str,
-    order: &str,
-  ) -> Result<Option<i64>> {
-    let mut query = Query::new("SELECT ledger FROM contract_transactions");
-    query.bind(" WHERE contract_id = ", &self.contract, "::int");
-    if let Some(bound) = &bound {
-      query.bind(&format!(" AND ledger_closed_at {comparison} "), bound, "");
-    }
+  // the oldest or newest ledger of the contract inside the time that is asked for
+  async fn edge(&self, order: &str) -> Result<Option<i64>> {
+    let mut query = Query::new("SELECT ct.ledger FROM contract_transactions ct");
+    query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
+    self.within_time(&mut query);
     query
       .sql
-      .push_str(&format!(" ORDER BY ledger {order} LIMIT 1"));
+      .push_str(&format!(" ORDER BY ct.ledger {order} LIMIT 1"));
     let rows = self.rows(&query).await?;
     rows
       .first()
@@ -325,6 +340,7 @@ async fn read_page(
     };
     function = Some(row.try_get(0)?);
   }
+  let ledgers = ledgers_within(client, end, filter).await?;
 
   let before = match cursor {
     Some(Cursor::After { ledger, tx_hash }) => Some((ledger, tx_hash)),
@@ -343,6 +359,7 @@ async fn read_page(
       contract,
       function,
       filter,
+      ledgers,
     };
     match scan.by_ledgers(before, limit).await {
       Ok(rows) => return page(&scan.transaction, end, &rows, None).await,
@@ -356,9 +373,54 @@ async fn read_page(
     contract,
     function,
     filter,
+    ledgers,
   };
   let (rows, continue_below) = scan.by_windows(cursor, limit).await?;
   page(&scan.transaction, end, &rows, continue_below).await
+}
+
+// no ledger in the time that is asked for lies outside. A side stays open when
+// nobody called a contract near its moment
+async fn ledgers_within(client: &mut Object, end: Instant, filter: &Filter) -> Result<Ledgers> {
+  let mut ledgers = Ledgers::default();
+  if filter.from.is_none() && filter.to.is_none() {
+    return Ok(ledgers);
+  }
+  let transaction = client.transaction().await?;
+  limit_time(&transaction, end).await?;
+  // calls lie in the order of time, so to read them in sequence until one fits
+  // can take the whole table
+  transaction
+    .batch_execute("SET LOCAL enable_seqscan = off")
+    .await?;
+  // ledgers close at least a second apart, so between two moments there are
+  // never more of them than seconds
+  if let Some(from) = filter.from {
+    let until = from.saturating_add(NEARBY).unwrap_or(Timestamp::MAX);
+    ledgers.first = call_between(&transaction, from, until)
+      .await?
+      .map(|(ledger, at)| ledger.saturating_sub(at.duration_since(from).as_secs()));
+  }
+  if let Some(to) = filter.to {
+    let since = to.saturating_sub(NEARBY).unwrap_or(Timestamp::MIN);
+    ledgers.last = call_between(&transaction, since, to)
+      .await?
+      .map(|(ledger, at)| ledger.saturating_add(to.duration_since(at).as_secs()));
+  }
+  Ok(ledgers)
+}
+
+async fn call_between(
+  transaction: &Transaction<'_>,
+  from: Timestamp,
+  to: Timestamp,
+) -> Result<Option<(i64, Timestamp)>> {
+  let sql = "SELECT ledger, ledger_closed_at FROM contract_transactions
+    WHERE ledger_closed_at BETWEEN $1 AND $2 LIMIT 1";
+  let row = transaction.query_opt(sql, &[&from, &to]).await?;
+  row
+    .map(|row| Ok((i64::from(row.try_get::<_, i32>(0)?), row.try_get(1)?)))
+    .transpose()
 }
 
 pub(crate) fn deadline(start: Instant, limit: Duration) -> Instant {

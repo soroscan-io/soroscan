@@ -10,7 +10,7 @@ mod stored;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use deadpool_postgres::{Object, Pool};
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use soroscan_indexer::api::routes;
@@ -29,7 +29,7 @@ use std::task::Poll;
 use std::time::Duration;
 use stellar_strkey::Contract;
 use stellar_xdr::{LedgerCloseMeta, ScMap, ScMapEntry, ScSymbol, ScVal};
-use stored::{CONTRACT, piece, row, with_store};
+use stored::{CONTRACT, base, compress, piece, row, with_store};
 use tower::ServiceExt;
 
 const ADDRESS: &str = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -490,6 +490,22 @@ fn key(call: &StoredCall) -> (u32, [u8; 32]) {
   (call.ledger, call.tx_hash)
 }
 
+// the calls that a filter lets through, newest first
+fn inside(rows: &[Row], filter: &Filter) -> Vec<(u32, [u8; 32])> {
+  let Filter { function, from, to } = filter;
+  let mut inside: Vec<_> = rows
+    .iter()
+    .filter(|row| {
+      function.as_ref().is_none_or(|name| *name == row.function)
+        && from.is_none_or(|from| row.closed_at >= from)
+        && to.is_none_or(|to| row.closed_at <= to)
+    })
+    .map(|row| (row.ledger, row.tx_hash))
+    .collect();
+  inside.sort_unstable_by(|left, right| right.cmp(left));
+  inside
+}
+
 const FAST: Duration = Duration::from_secs(20);
 
 // follows the cursors the way the API hands them out
@@ -560,19 +576,7 @@ fn walking_all_pages_gives_every_row_once_in_order() {
             ..Filter::default()
           },
         ] {
-          let mut expected: Vec<_> = rows
-            .iter()
-            .filter(|row| {
-              filter
-                .function
-                .as_ref()
-                .is_none_or(|name| *name == row.function)
-                && filter.from.is_none_or(|from| row.closed_at >= from)
-                && filter.to.is_none_or(|to| row.closed_at <= to)
-            })
-            .map(|row| (row.ledger, row.tx_hash))
-            .collect();
-          expected.sort_unstable_by(|left, right| right.cmp(left));
+          let expected = inside(&rows, &filter);
           assert_eq!(walk(&store, &filter, limit, FAST, false).await, expected);
 
           // the slow path, which normally starts after two seconds
@@ -591,6 +595,158 @@ fn walking_all_pages_gives_every_row_once_in_order() {
       Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn a_filter_by_time_gives_exactly_the_calls_inside() {
+  let runtime = tokio::runtime::Runtime::new().unwrap();
+  // ledgers without a call, and the seconds that each ledger takes: at least one
+  let steps = prop::collection::vec((1..40_u32, 1..20_u32, 1..4_u8), 1..60);
+  let moments = prop::collection::vec((0..1000_i64, 0..1000_i64), 8);
+  let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::with_cases(12));
+  runner
+    .run(&(steps, moments, 1..9_usize), |(steps, moments, limit)| {
+      runtime.block_on(with_store(|store| async move {
+        let mut rows = Vec::new();
+        let (mut ledger, mut second) = (50_000_000, 0);
+        for (ledgers, seconds, calls) in steps {
+          ledger += ledgers;
+          second += ledgers * seconds;
+          rows.extend((0..calls).map(|hash| Row {
+            closed_at: base() + SignedDuration::from_secs(second.into()),
+            ..row(ledger, hash, &format!("f{}", hash % 2), json!([]))
+          }));
+        }
+        store.save(&rows, Progress::Follow(1)).await.unwrap();
+        // from a minute before the first call until a minute after the last one
+        let moment = |thousandths: i64| {
+          let millis = (i64::from(second) + 120) * thousandths;
+          base() + SignedDuration::from_millis(millis - 60_000)
+        };
+        let (first, last) = (rows[0].closed_at, rows[rows.len() - 1].closed_at);
+        let edges = [
+          (Some(first), Some(last)),
+          (Some(last), None),
+          (None, Some(first)),
+        ];
+        let moments = moments
+          .iter()
+          .map(|(from, to)| (Some(moment(*from)), Some(moment(*to))));
+        for (number, (from, to)) in edges.into_iter().chain(moments).enumerate() {
+          let filter = Filter {
+            function: (number % 2 == 1).then(|| "f1".to_owned()),
+            from: from.filter(|_| number % 3 != 2),
+            to: to.filter(|_| number % 5 != 4),
+          };
+          let expected = inside(&rows, &filter);
+          for fast in [FAST, Duration::ZERO] {
+            assert_eq!(
+              walk(&store, &filter, limit, fast, false).await,
+              expected,
+              "{filter:?}"
+            );
+          }
+        }
+      }));
+      Ok(())
+    })
+    .unwrap();
+}
+
+// what has been read of the calls so far, rows as well as entries of an index
+async fn read_so_far(pool: &Pool) -> i64 {
+  // a connection tells this only now and then, unless it is told to
+  let mut all = Vec::new();
+  for _ in 0..pool.status().size {
+    all.push(pool.get().await.unwrap());
+  }
+  for client in &all {
+    let now = "SELECT pg_stat_force_next_flush()";
+    client.batch_execute(now).await.unwrap();
+  }
+  let sql = "SELECT (
+      SELECT coalesce(sum(idx_tup_read), 0) FROM pg_stat_all_indexes
+      WHERE relname LIKE '\\_hyper\\_%'
+    )::bigint + (
+      SELECT coalesce(sum(seq_tup_read), 0) FROM pg_stat_all_tables
+      WHERE relname LIKE '\\_hyper\\_%'
+    )::bigint";
+  all[0].query_one(sql, &[]).await.unwrap().get(0)
+}
+
+#[tokio::test]
+async fn a_filter_by_time_reads_no_calls_outside() {
+  with_store(|store| async move {
+    let rows: Vec<Row> = (1..=20_000)
+      .map(|ledger| row(ledger, 1, "a", json!([])))
+      .collect();
+    store.save(&rows, Progress::Follow(1)).await.unwrap();
+    let client = store.pool().get().await.unwrap();
+    let count = "ANALYZE contract_transactions";
+    client.batch_execute(count).await.unwrap();
+    drop(client);
+
+    let middle = &rows[10_000];
+    let until = Filter {
+      to: Some(middle.closed_at),
+      ..Filter::default()
+    };
+    let since = Filter {
+      from: Some(middle.closed_at),
+      ..Filter::default()
+    };
+    let near_the_end = Cursor::After {
+      ledger: middle.ledger + 50,
+      tx_hash: [0; 32],
+    };
+    for (filter, cursor, calls) in [(until, None, 100), (since, Some(near_the_end), 50)] {
+      let by_function = Filter {
+        function: Some("a".to_owned()),
+        ..filter.clone()
+      };
+      for (filter, fast) in [(filter, FAST), (by_function, Duration::ZERO)] {
+        let before = read_so_far(store.pool()).await;
+        let page = transactions_within(store.pool(), CONTRACT, cursor, 100, &filter, fast).await;
+        assert_eq!(page.unwrap().transactions.len(), calls);
+        let read = read_so_far(store.pool()).await - before;
+        assert!(read < 2_000, "{read} read for {calls} calls of {filter:?}");
+      }
+    }
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_call_of_another_contract_tells_the_ledger_of_a_moment() {
+  with_store(|store| async move {
+    // a second apart, which is the least there can be between two ledgers
+    let at = |ledger: u32| base() + SignedDuration::from_secs(ledger.into());
+    let other = Row {
+      contract: [0; 32],
+      closed_at: at(1000),
+      ..row(1000, 1, "a", json!([]))
+    };
+    store.save(&[other], Progress::Follow(1)).await.unwrap();
+    let rows: Vec<Row> = (1..=2000)
+      .map(|ledger| Row {
+        closed_at: at(ledger),
+        ..row(ledger, 2, "a", json!([]))
+      })
+      .collect();
+    store.save(&rows, Progress::Follow(1)).await.unwrap();
+    // the calls are then found in the order of their contracts, not of their time
+    compress(store.pool()).await;
+    for (from, to) in [(Some(at(600)), None), (None, Some(at(1400)))] {
+      let filter = Filter {
+        from,
+        to,
+        ..Filter::default()
+      };
+      let walked = walk(&store, &filter, 300, FAST, false).await;
+      assert_eq!(walked, inside(&rows, &filter));
+    }
+  })
+  .await;
 }
 
 #[tokio::test]
