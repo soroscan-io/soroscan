@@ -145,3 +145,23 @@ for (const network of ["testnet", "futurenet"]) {
     );
   });
 }
+
+test("the API is linked at the top where there is room, and at the bottom", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = { name: "API", exact: true };
+  const top = page.getByRole("banner").getByRole("link", link);
+  const bottom = page.getByRole("contentinfo").getByRole("link", link);
+  await expect(top).toHaveAttribute("href", "https://api.soroscan.io");
+  await expect(bottom).toHaveAttribute("href", "https://api.soroscan.io");
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(top).toBeHidden();
+  await expect(bottom).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?network=testnet");
+  await expect(bottom).toBeVisible();
+  await expect(top).toHaveCount(0);
+});

@@ -24,6 +24,13 @@ Stellar operations.
 - Contract: https://soroscan.io/contract/{contract_id}
 - Ledger: https://soroscan.io/ledger/{sequence}
 
+## API for programs and AI agents
+
+Free, read-only JSON for Stellar mainnet. It works without a key.
+
+- [Documentation](https://api.soroscan.io/docs.md): which contracts are used, who called them and when, who is behind an address, and which addresses were reported for fraud
+- [OpenAPI description](https://api.soroscan.io/openapi.json)
+
 ## About
 
 - Open source, community project (not affiliated with the Stellar Development Foundation)
