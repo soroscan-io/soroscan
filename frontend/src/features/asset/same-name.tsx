@@ -143,16 +143,18 @@ export function TokensNamed({ code }: { code: string }) {
     <EntityShell
       title={`Tokens named ${code}`}
       art={ART}
-      identifier={
-        tokens.isPending ? (
-          <ValueBar className="w-full max-w-96" />
-        ) : (
-          <p className="max-w-prose text-pretty text-muted-foreground">
-            {introOf(tokens.data.length)}
-          </p>
-        )
+      about={
+        <>
+          {tokens.isPending ? (
+            <ValueBar className="w-full max-w-96" />
+          ) : (
+            <p className="max-w-prose text-pretty text-muted-foreground">
+              {introOf(tokens.data.length)}
+            </p>
+          )}
+          <OtherSpelling code={code} />
+        </>
       }
-      summary={<OtherSpelling code={code} />}
     >
       {tokens.isPending ? (
         <Panel>

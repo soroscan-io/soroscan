@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { Address } from "@/components/address";
-import { WarningNotice } from "@/components/address-label";
+import { Owner, WarningNotice } from "@/components/address-label";
 import { AssetLogo } from "@/components/asset-icon";
 import { NotLoaded } from "@/components/explanation";
 import { Columns } from "@/components/panel";
@@ -16,7 +16,7 @@ import { TokenStats, XlmStats } from "@/features/asset/stats";
 import { TokenCheck } from "@/features/asset/token-check";
 import { Trades } from "@/features/asset/trades";
 import { useReportedWebsite } from "@/features/asset/use-reported-website";
-import { EntityShell } from "@/features/entity-shell";
+import { EntityShell, Facts } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
 import { assetName, useAssetMeta } from "@/lib/asset-meta";
@@ -28,9 +28,10 @@ import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { assetStatQuery } from "@/lib/queries";
 import { classifySearch, readId } from "@/lib/search";
 import { useSeo } from "@/lib/seo";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
-/** The frame for both kinds: what it is called, and what its maker says. */
+/** The frame for both kinds: what it is called, whose it is, and its issuer. */
 function AssetShell({
   asset: { code, issuer },
   hasWarning = false,
@@ -46,6 +47,8 @@ function AssetShell({
 }) {
   const meta = useAssetMeta(code, issuer);
   const name = assetName(code, meta);
+  // for the whole address on one line
+  const hasRoom = useMediaQuery("print, (min-width: 48rem)");
   return (
     <EntityShell
       title={code}
@@ -59,28 +62,26 @@ function AssetShell({
           <AssetLogo code={code} issuer={issuer} size={size} />
         </span>
       )}
-      identifier={
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      about={
+        <Facts>
           {name === undefined ? null : (
             <UntrustedText value={name} maxLength={64} />
           )}
           {meta === undefined ? null : (
             <Website name={meta.domain} maxLength={40} isLink />
           )}
-          {issuer === undefined ? null : (
-            <span className="inline-flex items-baseline gap-1.5 text-muted-foreground">
-              issued by <Address value={issuer} />
-            </span>
-          )}
-        </p>
+          {issuer === undefined ? null : <Owner address={issuer} />}
+        </Facts>
       }
-      summary={
-        meta?.description === undefined ? null : (
-          <UntrustedText
-            value={meta.description}
-            maxLength={400}
-            className="max-w-prose text-pretty text-muted-foreground"
-          />
+      identifier={
+        issuer === undefined ? (
+          <p className="text-pretty text-muted-foreground">
+            {meta?.description}
+          </p>
+        ) : (
+          <p className="flex items-baseline gap-1.5 text-muted-foreground">
+            Issued by <Address value={issuer} full={hasRoom} />
+          </p>
         )
       }
       notice={notice}

@@ -32,10 +32,9 @@ function show(known: Partial<KnownName>) {
     <AddressShell address={POOL} sort="contract" />,
     labelsWith(known),
   );
-  const title = screen.getByRole("heading", { level: 1 });
   return {
-    title: title.textContent,
-    kind: title.nextElementSibling?.textContent,
+    title: screen.getByRole("heading", { level: 1 }).textContent,
+    kind: screen.getByText(/^\w+ contract/).textContent,
     links: screen
       .getAllByRole("link")
       .map((link) => [link.textContent, link.getAttribute("href")]),
@@ -47,32 +46,31 @@ test("an address leads to the project it belongs to, and to what proves that", (
     title: "Blend pool",
     kind: "Protocol contract",
     links: [
-      [POOL, `/contract/${POOL}`],
       // what somebody calls their project cannot turn the line around
       ["Blend\uFFFD", "/project/blend"],
       ["Proof", PROOF],
       ["Report", expect.stringContaining("template=report.yml")],
+      [POOL, `/contract/${POOL}`],
     ],
   });
 });
 
-test("the name of the project itself is said once, and leads there", () => {
+test("an address with the name of its project looks like every other", () => {
   const { title, links } = show({ project: "blend", name: "Blend\u202E" });
   expect(title).toBe("Blend\uFFFD");
   expect(links.map(([words]) => words)).toEqual([
     "Blend\uFFFD",
-    POOL,
     "Proof",
     "Report",
+    POOL,
   ]);
-  expect(links[0][1]).toBe("/project/blend");
 });
 
 test("a name without a project leads to its proof alone", () => {
   expect(show({}).links.map(([words]) => words)).toEqual([
-    POOL,
     "Proof",
     "Report",
+    POOL,
   ]);
 });
 

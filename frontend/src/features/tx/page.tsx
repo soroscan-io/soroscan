@@ -1204,7 +1204,7 @@ function Transaction({ hash }: { hash: string }) {
     <EntityShell
       title={title}
       art={art}
-      identifier={
+      about={
         <div className="md:text-lg">
           {primaryOp !== undefined ? (
             <ActionSummary op={primaryOp} opCount={tx.data?.operation_count} />
@@ -1213,7 +1213,7 @@ function Transaction({ hash }: { hash: string }) {
           ) : null}
         </div>
       }
-      summary={
+      identifier={
         <Address value={hash} full byKind className="text-muted-foreground" />
       }
       notice={

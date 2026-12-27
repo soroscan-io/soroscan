@@ -635,7 +635,7 @@ test("an account leads to the project that it is part of", async ({ page }) => {
   await expect(title(page)).toHaveText("Big Exchange Group");
 });
 
-test("an account with the name of its project says it once, and the title leads there", async ({
+test("an account with the name of its project leads there like every other", async ({
   page,
 }) => {
   await labelWith(page, {
@@ -651,11 +651,10 @@ test("an account with the name of its project says it once, and the title leads 
   });
   await page.goto(`/account/${G}?tab=history`);
   await expect(title(page)).toHaveText("Big Exchange");
-  const link = page
+  await page
     .getByRole("main")
-    .getByRole("link", { name: "Big Exchange", exact: true });
-  await expect(link).toHaveCount(1);
-  await title(page).getByRole("link").click();
+    .getByRole("link", { name: "Big Exchange", exact: true })
+    .click();
   await expect(page).toHaveURL("/project/big-exchange");
 });
 

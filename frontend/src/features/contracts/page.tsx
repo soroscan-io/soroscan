@@ -207,7 +207,7 @@ function Counted() {
     placeholderData: keepPreviousData,
   });
   return (
-    <EntityShell title={TITLE} art={ART} summary={<Summary />} tabs={TABS}>
+    <EntityShell title={TITLE} art={ART} about={<Summary />} tabs={TABS}>
       {query.isError ? (
         <NotLoaded
           what="the calls of contracts"
@@ -236,7 +236,7 @@ function Counted() {
 function NotCounted() {
   const { label } = NETWORKS[DEFAULT_NETWORK];
   return (
-    <EntityShell title={TITLE} art={ART} summary={<Summary />}>
+    <EntityShell title={TITLE} art={ART} about={<Summary />}>
       <Explanation
         title={`Calls are counted on ${label} only`}
         next={

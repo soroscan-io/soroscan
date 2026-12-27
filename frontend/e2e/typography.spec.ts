@@ -340,3 +340,55 @@ for (const [name, path, loadedText] of ROUTES) {
     ).toEqual([]);
   });
 }
+
+for (const [device, width, left] of [
+  ["computer", 1280, 132],
+  ["phone", 390, 88],
+] as const) {
+  test(`on a ${device} the title of every page starts at the same place`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const places: Record<string, number> = {};
+    for (const [name, path, loadedText] of ROUTES) {
+      if (name !== "home") {
+        await page.goto(path);
+        await expect(page.getByText(loadedText).first()).toBeVisible();
+        const title = page.getByRole("heading", { level: 1 });
+        places[name] = (await title.boundingBox())!.x;
+      }
+    }
+    expect(places).toEqual(
+      Object.fromEntries(Object.keys(places).map((name) => [name, left])),
+    );
+  });
+}
+
+test("the facts below a title stand on one level", async ({ page }) => {
+  for (const [path, fact] of [
+    [`/account/${G1}`, "Proof"],
+    [`/contract/${C1}`, "Proof"],
+    [`/contract/${C2}`, "Suggest one"],
+    [`/asset/ABC-${G1}`, "Proof"],
+    ["/project/farm", "Docs"],
+  ]) {
+    await page.goto(path);
+    const facts = page
+      .getByRole("main")
+      .getByRole("link", { name: fact })
+      .locator("xpath=..");
+    await expect(facts).toBeVisible();
+    const levels = await facts.evaluate((row) => {
+      const found: number[] = [];
+      const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const words = document.createRange();
+        words.selectNode(texts.currentNode);
+        found.push(Math.round(words.getBoundingClientRect().bottom));
+      }
+      return found;
+    });
+    expect(levels.length, path).toBeGreaterThan(1);
+    expect(new Set(levels).size, `${path}: ${levels}`).toBe(1);
+  }
+});

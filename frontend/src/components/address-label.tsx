@@ -2,10 +2,19 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { OutsideLink } from "@/components/outside-link";
+import { ProjectLink } from "@/components/project-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
 import { truncateMiddle } from "@/lib/format";
-import { labelsQuery, listForm, warningOf, type Mark } from "@/lib/labels";
-import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
+import {
+  hasLabels,
+  labelsQuery,
+  listForm,
+  projectOf,
+  warningOf,
+  type Mark,
+} from "@/lib/labels";
+import { ACTIVE_NETWORK } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
 /** Warns about an address or a website, and links to what shows it. */
@@ -89,37 +98,61 @@ export function MemoNotice() {
   );
 }
 
-const LINE = "flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground";
-
-/** How it is known who is behind an address, or where to say who it is. */
-export function AddressProof({ address }: { address: string }) {
-  const { data: labels, isError } = useQuery(labelsQuery(ACTIVE_NETWORK));
-  const known = labels?.names.get(address);
-  const isReported = labels?.reports.has(address) ?? false;
-  const form = { subject: truncateMiddle(address, 6), address };
-  if (
-    NETWORKS[ACTIVE_NETWORK].labelUrls.length === 0 ||
-    (isReported && known === undefined) // the notice says all there is
-  ) {
+/**
+ * Whose an address is, what proves that, and where to report it. Each of them
+ * stands on its own in a line of facts.
+ */
+export function Owner({
+  address,
+  isTitle = false,
+  children,
+}: {
+  address: string;
+  /** whether its name is the title of the page */
+  isTitle?: boolean;
+  /** what to say where nobody knows it, and nobody reported it */
+  children?: ReactNode;
+}) {
+  const { data: labels, isPending } = useQuery(labelsQuery(ACTIVE_NETWORK));
+  if (!hasLabels(ACTIVE_NETWORK)) {
     return null;
   }
+  if (isPending) {
+    return (
+      <span className="flex h-[1lh] items-center">
+        <Skeleton className="h-4 w-44" />
+      </span>
+    );
+  }
+  const known = labels?.names.get(address);
+  const project = labels && projectOf(labels, address);
+  const isReported = labels?.reports.has(address) ?? false;
   return (
-    <p className={LINE}>
+    <>
+      {project !== undefined ? (
+        <ProjectLink project={project} />
+      ) : known === undefined || isTitle ? null : (
+        <UntrustedText value={known.name} maxLength={60} />
+      )}
       {known !== undefined ? (
         <OutsideLink href={known.source}>Proof</OutsideLink>
-      ) : labels !== undefined ? (
-        <>
-          <span>Name not known</span>
-          <OutsideLink href={listForm("name", form)}>Suggest one</OutsideLink>
-        </>
-      ) : isError ? (
+      ) : labels === undefined ? (
         <span>
           Names and reports could not be loaded, so a warning may be missing.
         </span>
-      ) : null}
-      {isReported ? null : (
-        <OutsideLink href={listForm("report", form)}>Report</OutsideLink>
+      ) : isReported ? null : (
+        children
       )}
-    </p>
+      {isReported ? null : (
+        <OutsideLink
+          href={listForm("report", {
+            subject: truncateMiddle(address, 6),
+            address,
+          })}
+        >
+          Report
+        </OutsideLink>
+      )}
+    </>
   );
 }

@@ -344,6 +344,11 @@ export function labelsQuery(network: NetworkId) {
   });
 }
 
+/** Whether there is a list for a network at all. */
+export function hasLabels(network: NetworkId): boolean {
+  return NETWORKS[network].labelUrls.length > 0;
+}
+
 /** The list for the active network; empty until it has loaded. */
 export function useLabels(): Labels {
   return useQuery(labelsQuery(ACTIVE_NETWORK)).data ?? NO_LABELS;
@@ -355,8 +360,10 @@ export function useLabels(): Labels {
  */
 export function useHasProjects(): boolean {
   const { data } = useQuery(labelsQuery(ACTIVE_NETWORK));
-  const hasList = NETWORKS[ACTIVE_NETWORK].labelUrls.length > 0;
-  return hasList && (data === undefined || data.projects !== undefined);
+  return (
+    hasLabels(ACTIVE_NETWORK) &&
+    (data === undefined || data.projects !== undefined)
+  );
 }
 
 /** What the list says about one address. */
@@ -421,7 +428,10 @@ export function projectOf(
  */
 export function useMark(address: string): Mark {
   const labels = useLabels();
-  const isSubject = Object.values(useParams()).includes(address);
+  // the page of a token has its issuer behind the name
+  const isSubject = Object.values(useParams()).some((param) =>
+    param?.split("-").includes(address),
+  );
   return isSubject ? {} : markOf(labels, address);
 }
 

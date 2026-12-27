@@ -13,7 +13,7 @@ export function SecretPage({ secret, of }: { secret: string; of: string }) {
     <EntityShell
       title={title}
       art={ART}
-      identifier={
+      about={
         <p className="text-muted-foreground">
           Soroscan did not look it up, does not keep it, and took it out of the
           address bar.
