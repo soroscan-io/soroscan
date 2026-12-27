@@ -1,20 +1,14 @@
-import {
-  Coins,
-  FileCodeCorner,
-  Hash,
-  Layers,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { FileCodeCorner, Hash, Layers, Wallet } from "lucide-react";
+import { TokenIcon, type Icon } from "@/components/icons";
 import type { Place } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
-const ICONS: Record<Place, LucideIcon> = {
+const ICONS: Record<Place, Icon> = {
   account: Wallet,
   contract: FileCodeCorner,
   tx: Hash,
   ledger: Layers,
-  asset: Coins,
+  asset: TokenIcon,
 };
 
 /** Whether it is an account, a contract, or something else, at a glance. */

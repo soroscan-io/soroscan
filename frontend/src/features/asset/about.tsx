@@ -1,4 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+  Blend,
+  Clock,
+  FileCodeCorner,
+  LayoutGrid,
+  SlidersHorizontal,
+  Wallet,
+} from "lucide-react";
 import { Address } from "@/components/address";
 import { AddressLabel } from "@/components/address-label";
 import { Panel } from "@/components/panel";
@@ -35,6 +43,7 @@ export function AboutToken({
     <Panel title="About this token">
       <dl>
         <Row
+          icon={Wallet}
           label="Issuer"
           hint="The account that made this token. The issuer and the name together are what makes a token unique, because anyone can use any name."
         >
@@ -42,6 +51,7 @@ export function AboutToken({
           <AddressLabel address={issuer} />
         </Row>
         <Row
+          icon={SlidersHorizontal}
           label="Issuer control"
           hint="Rules the issuer set for everybody who holds the token."
         >
@@ -49,6 +59,7 @@ export function AboutToken({
         </Row>
         {opening ? (
           <Row
+            icon={Clock}
             label="Issuer opened"
             hint="When the account of the issuer began. A token cannot be older than that."
           >
@@ -56,7 +67,7 @@ export function AboutToken({
           </Row>
         ) : null}
         {stat.contract_id === undefined ? null : (
-          <Row label="Contract" hint={CONTRACT_HINT}>
+          <Row icon={FileCodeCorner} label="Contract" hint={CONTRACT_HINT}>
             <Address value={stat.contract_id} />
           </Row>
         )}
@@ -71,20 +82,22 @@ export function AboutXlm() {
   return (
     <Panel title="About XLM">
       <dl>
-        <Row label="Issuer">
+        <Row icon={Wallet} label="Issuer">
           Nobody. It is built into the network, and no more of it is made.
         </Row>
         <Row
+          icon={LayoutGrid}
           label="What it is for"
           hint="The network asks for a small fee in XLM for every transaction, and for a deposit in XLM for everything an account keeps."
         >
           Fees and deposits, and as money
         </Row>
-        <Row label="Contract" hint={CONTRACT_HINT}>
+        <Row icon={FileCodeCorner} label="Contract" hint={CONTRACT_HINT}>
           <Address value={NETWORKS[ACTIVE_NETWORK].xlmContract} />
         </Row>
         {others === undefined || others.length === 0 ? null : (
           <Row
+            icon={Blend}
             label="Same name"
             hint="Any account can make a token and call it XLM. Only the one without an issuer is real."
           >

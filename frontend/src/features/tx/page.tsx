@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import {
+  FileCodeCorner,
+  KeyRound,
+  ListOrdered,
+  ReceiptText,
+  StickyNote,
+  Wallet,
+} from "lucide-react";
 import { Link, useParams } from "react-router";
 import { Address } from "@/components/address";
 import { useSeo } from "@/lib/seo";
@@ -311,6 +319,7 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
   }
   return (
     <Row
+      icon={KeyRound}
       label="Signatures"
       hint="Each one carries the last 4 bytes of the key it was made with. When they match an account of this transaction, its address is shown."
     >
@@ -537,11 +546,16 @@ function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
   return (
     <Panel title={ABOUT}>
       <dl>
-        <Row label="From" hint="The account that made this transaction.">
+        <Row
+          icon={Wallet}
+          label="From"
+          hint="The account that made this transaction."
+        >
           <Address value={tx.source_account} />
         </Row>
         {contract === undefined ? null : (
           <Row
+            icon={FileCodeCorner}
             label="Interacted with"
             hint="The contract that the first operation called."
           >
@@ -550,6 +564,7 @@ function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
         )}
         {isFeeBump ? (
           <Row
+            icon={ReceiptText}
             label="Fee paid by"
             hint="Another account paid the fee of this transaction. That is called a fee bump."
           >
@@ -558,6 +573,7 @@ function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
         ) : null}
         {tx.memo_type === "none" ? null : (
           <Row
+            icon={StickyNote}
             label="Memo"
             hint="A note from the sender. Exchanges use it to see whose deposit it is. Anyone can write anything here, so do not trust it."
           >
@@ -570,12 +586,14 @@ function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
           </Row>
         )}
         <Row
+          icon={ReceiptText}
           label="Highest fee"
           hint="The most the sender was willing to pay. The fee is lower when the network is not busy."
         >
           <span className="font-mono">{formatXlmDisplay(tx.max_fee)} XLM</span>
         </Row>
         <Row
+          icon={ListOrdered}
           label="Sequence"
           hint="The number of this transaction in the account that made it. Every number is used once, in order."
         >

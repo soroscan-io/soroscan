@@ -1,8 +1,18 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import {
+  Clock,
+  CodeXml,
+  History,
+  Maximize,
+  Package,
+  Rows3,
+  Tag,
+} from "lucide-react";
 import { Link } from "react-router";
 import { AssetLink } from "@/components/asset-link";
 import { NoValue } from "@/components/data-table";
 import { PartNotLoaded } from "@/components/explanation";
+import { GithubIcon, TokenIcon } from "@/components/icons";
 import { Panel } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
 import { Row, ValueBar } from "@/features/entity-shell";
@@ -29,7 +39,7 @@ function CodeRows({ code }: { code: UseQueryResult<ContractCodeDetails> }) {
   const { notes } = code.data ?? {};
   return (
     <>
-      <Row label="Code size">
+      <Row icon={Maximize} label="Code size">
         {code.isPending ? (
           <ValueBar className="w-20" />
         ) : code.isError ? (
@@ -42,6 +52,7 @@ function CodeRows({ code }: { code: UseQueryResult<ContractCodeDetails> }) {
       </Row>
       {notes?.repository === undefined ? null : (
         <Row
+          icon={GithubIcon}
           label="Source code"
           hint="Where its author says the source is. Nothing here checks that this contract was built from it."
         >
@@ -56,12 +67,12 @@ function CodeRows({ code }: { code: UseQueryResult<ContractCodeDetails> }) {
         </Row>
       )}
       {notes?.version === undefined ? null : (
-        <Row label="Version" hint="The one its author gave it.">
+        <Row icon={Tag} label="Version" hint="The one its author gave it.">
           <UntrustedText value={notes.version} maxLength={32} />
         </Row>
       )}
       {notes?.sdk === undefined ? null : (
-        <Row label="Built with">
+        <Row icon={Package} label="Built with">
           Soroban SDK <UntrustedText value={notes.sdk} maxLength={32} />
         </Row>
       )}
@@ -85,6 +96,7 @@ export function AboutContract({
     <Panel title="About this contract">
       <dl>
         <Row
+          icon={CodeXml}
           label="Runs"
           hint="A contract either brings its own code, or it is the one the network gives every token."
         >
@@ -100,12 +112,13 @@ export function AboutContract({
           )}
         </Row>
         {token === undefined ? null : (
-          <Row label="Token">
+          <Row icon={TokenIcon} label="Token">
             <AssetLink {...token} />
           </Row>
         )}
         {executable.kind === "wasm" ? <CodeRows code={code} /> : null}
         <Row
+          icon={Rows3}
           label="Instance storage"
           hint="What the contract keeps right next to itself. It can keep more under other keys, which are not counted here."
         >
@@ -113,6 +126,7 @@ export function AboutContract({
         </Row>
         {liveUntilLedgerSeq ? (
           <Row
+            icon={Clock}
             label="Live until ledger"
             hint="It is archived after this ledger, unless somebody pays to keep it for longer."
           >
@@ -121,6 +135,7 @@ export function AboutContract({
         ) : null}
         {lastModifiedLedgerSeq === undefined ? null : (
           <Row
+            icon={History}
             label="Last updated ledger"
             hint="When the contract itself was last written: when it was made, upgraded, or changed what it keeps next to itself."
           >
