@@ -3,19 +3,19 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use axum::body::Bytes;
 use jiff::{SignedDuration, Timestamp};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderValue};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, Request, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::picture::{Picture, shrink};
 use crate::remote::{USER_AGENT, read_limited};
 
 const MAX_TOML_BYTES: usize = 100 * 1024; // the size SEP-1 itself allows
-const MAX_IMAGE_BYTES: usize = 512 * 1024;
+const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 // issuer-written text flows into responses, so it is kept label-sized
 const MAX_NAME_CHARS: usize = 64;
 const MAX_DESCRIPTION_CHARS: usize = 400;
@@ -31,8 +31,6 @@ const TOTAL_TIMEOUT: Duration = Duration::from_secs(8);
 // client timeout for each step
 const STEP_TIMEOUT: Duration = Duration::from_secs(4);
 
-const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-
 // assets whose on-chain home domain serves no stellar.toml while the issuer
 // keeps one elsewhere. Every entry names an issuer-operated domain, verified
 // by hand: Circle moved its home domain without moving the toml off centre.io
@@ -43,17 +41,11 @@ const DOMAIN_OVERRIDES: [(&str, &str); 1] = [(
 
 #[derive(Debug, Clone, Default)]
 struct Entry {
-  image: Option<Image>,
+  image: Option<Picture>,
   domain: String,
   name: String,
   description: String,
   fetched_at: Timestamp,
-}
-
-#[derive(Debug, Clone)]
-pub struct Image {
-  pub body: Bytes,
-  pub content_type: &'static str,
 }
 
 impl Entry {
@@ -149,6 +141,7 @@ pub struct Icons<W = Client> {
   horizon_url: String,
   cache: Mutex<Cache>,
   in_flight: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+  drawing: tokio::sync::Mutex<()>,
 }
 
 // "says nothing about the asset": a rate limit, a timeout or a dropped
@@ -177,10 +170,11 @@ impl<W: Web> Icons<W> {
       horizon_url: horizon_url.trim_end_matches('/').to_owned(),
       cache: Mutex::default(),
       in_flight: Mutex::default(),
+      drawing: tokio::sync::Mutex::default(),
     }
   }
 
-  pub async fn image(&self, code: &str, issuer: &str) -> Result<Option<Image>> {
+  pub async fn image(&self, code: &str, issuer: &str) -> Result<Option<Picture>> {
     Ok(self.resolved(code, issuer).await?.image)
   }
 
@@ -261,11 +255,11 @@ impl<W: Web> Icons<W> {
       return Ok(entry);
     }
     let url = format!("https://{domain}/.well-known/stellar.toml");
-    let Step::Known(text) = self.fetch(&url, MAX_TOML_BYTES, |_| true).await? else {
+    let Step::Known(text) = self.fetch(&url, MAX_TOML_BYTES).await? else {
       return Ok(entry);
     };
     // an issuer can name any domain, so only a domain that names it back counts
-    let Some(currency) = currency_of(&String::from_utf8_lossy(&text.0), code, issuer) else {
+    let Some(currency) = currency_of(&String::from_utf8_lossy(&text), code, issuer) else {
       return Ok(entry);
     };
     entry.domain = domain;
@@ -274,16 +268,12 @@ impl<W: Web> Icons<W> {
     if !currency.image.starts_with("https://") {
       return Ok(entry);
     }
-    let accepted = |content_type: &str| image_type(content_type).is_some();
-    if let Step::Known((body, content_type)) = self
-      .fetch(&currency.image, MAX_IMAGE_BYTES, accepted)
-      .await?
-      && let Some(content_type) = image_type(&content_type)
-    {
-      entry.image = Some(Image {
-        body: body.into(),
-        content_type,
-      });
+    if let Step::Known(body) = self.fetch(&currency.image, MAX_IMAGE_BYTES).await? {
+      // one at a time, because each unpacks to many megabytes
+      let _turn = self.drawing.lock().await;
+      // a decoder that panics on a crafted file has found no picture either
+      let drawn = tokio::task::spawn_blocking(move || shrink(body)).await;
+      entry.image = drawn.ok().flatten();
     }
     Ok(entry)
   }
@@ -314,12 +304,7 @@ impl<W: Web> Icons<W> {
 
   // a host that cannot be reached or refuses is an answer about the issuer; a
   // body that breaks off is not
-  async fn fetch(
-    &self,
-    url: &str,
-    limit: usize,
-    accepts: impl Fn(&str) -> bool,
-  ) -> Result<Step<(Vec<u8>, String)>> {
+  async fn fetch(&self, url: &str, limit: usize) -> Result<Step<Vec<u8>>> {
     let Ok(url) = Url::parse(url) else {
       return Ok(Step::Nothing);
     };
@@ -331,17 +316,11 @@ impl<W: Web> Icons<W> {
     let Ok(response) = self.web.send(request).await else {
       return Ok(Step::Nothing);
     };
-    let content_type = response
-      .headers()
-      .get(CONTENT_TYPE)
-      .and_then(|value| value.to_str().ok())
-      .unwrap_or_default()
-      .to_owned();
-    if response.status() != StatusCode::OK || !accepts(&content_type) {
+    if response.status() != StatusCode::OK {
       return Ok(Step::Nothing);
     }
     Ok(match read_limited(response, limit).await? {
-      Some(body) => Step::Known((body, content_type)),
+      Some(body) => Step::Known(body),
       None => Step::Nothing,
     })
   }
@@ -350,11 +329,6 @@ impl<W: Web> Icons<W> {
 // the cache holds no half-made state, so a panic elsewhere does not spoil it
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
   mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn image_type(header: &str) -> Option<&'static str> {
-  let wanted = header.split(';').next().unwrap_or_default().trim();
-  IMAGE_TYPES.into_iter().find(|known| *known == wanted)
 }
 
 // issuers decide which hosts are fetched, so every name is resolved here and
@@ -527,6 +501,8 @@ fn clean(value: &str, max_chars: usize) -> String {
 #[cfg(test)]
 pub mod fake {
   use super::*;
+  use crate::picture::fake::png;
+  use image::RgbImage;
   use std::sync::atomic::{AtomicU32, Ordering};
 
   pub const ISSUER: &str = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
@@ -538,7 +514,7 @@ pub mod fake {
     pub horizon_status: u16,
     pub home_domain: &'static str,
     pub toml: &'static str,
-    pub image_type: &'static str,
+    pub image: Vec<u8>,
     pub horizon_hits: AtomicU32,
     pub toml_hits: AtomicU32,
   }
@@ -549,7 +525,7 @@ pub mod fake {
         horizon_status: 200,
         home_domain: "aqua.network",
         toml: TOML,
-        image_type: "image/png",
+        image: png(RgbImage::new(2, 2)),
         horizon_hits: AtomicU32::new(0),
         toml_hits: AtomicU32::new(0),
       }
@@ -559,20 +535,19 @@ pub mod fake {
   impl Web for FakeWeb {
     async fn send(&self, request: Request) -> reqwest::Result<Response> {
       let url = request.url().as_str();
-      let (status, kind, body) = if url.starts_with("https://horizon.example/accounts/") {
+      let (status, body) = if url.starts_with("https://horizon.example/accounts/") {
         self.horizon_hits.fetch_add(1, Ordering::Relaxed);
         let body = format!("{{\"home_domain\": \"{}\"}}", self.home_domain);
-        (self.horizon_status, "application/json", body)
+        (self.horizon_status, body.into_bytes())
       } else if url.ends_with("/.well-known/stellar.toml") {
         self.toml_hits.fetch_add(1, Ordering::Relaxed);
-        (200, "text/plain", self.toml.to_owned())
+        (200, self.toml.into())
       } else {
         assert_eq!(url, "https://a.example/icon.png");
-        (200, self.image_type, "png-bytes".to_owned())
+        (200, self.image.clone())
       };
       let answer = http::Response::builder().status(status);
-      let answer = answer.header(CONTENT_TYPE, kind).body(body).unwrap();
-      Ok(answer.into())
+      Ok(answer.body(body).unwrap().into())
     }
   }
 
@@ -705,7 +680,7 @@ mod tests {
     let icons = icons(FakeWeb::default());
     for _ in 0..2 {
       let image = icons.image("AQUA", fake::ISSUER).await.unwrap().unwrap();
-      assert_eq!(image.body.as_ref(), b"png-bytes");
+      assert_eq!(image.body, FakeWeb::default().image);
       assert_eq!(image.content_type, "image/png");
     }
     let meta = icons.meta("AQUA", fake::ISSUER).await.unwrap().unwrap();
@@ -778,7 +753,7 @@ mod tests {
   #[tokio::test]
   async fn refuses_a_page_in_place_of_an_image() {
     let icons = icons(FakeWeb {
-      image_type: "text/html",
+      image: b"<html>not found</html>".to_vec(),
       ..FakeWeb::default()
     });
     assert!(icons.image("AQUA", fake::ISSUER).await.unwrap().is_none());
@@ -805,7 +780,8 @@ mod tests {
       .iter()
       .map(|icon| (icon.code.as_str(), icon.found, icon.bytes))
       .collect();
-    assert_eq!(short, [("NOPE", false, 0), ("AQUA", true, 9)]);
+    let bytes = FakeWeb::default().image.len();
+    assert_eq!(short, [("NOPE", false, 0), ("AQUA", true, bytes)]);
     assert_eq!(listed[1].name, "Aquarius");
   }
 }
