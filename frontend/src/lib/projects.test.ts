@@ -5,9 +5,11 @@ import {
   accountsOf,
   addUp,
   contractsOf,
+  groupOf,
   GROUPS,
   groupsOf,
   isIn,
+  kindPath,
   kindWord,
   mostCalledFirst,
   placeOf,
@@ -49,7 +51,15 @@ test.each([
     (group) => group.tab,
   );
   expect(tabs).toEqual(["all", tab]);
+  expect(groupOf(project).tab).toBe(tab);
   expect(kindWord(kind)).toBe(word);
+});
+
+test("a kind leads to all projects of that kind", () => {
+  expect(kindPath(ofKind("defi"))).toBe("/projects?tab=defi");
+  // the tab has others too
+  expect(kindPath(ofKind("wallet"))).toBe("/projects?tab=payments&q=wallet");
+  expect(kindPath(ofKind("insurance"))).toBe("/projects?tab=more&q=insurance");
 });
 
 test("a group that nobody is in has no tab", () => {
@@ -159,7 +169,7 @@ test("without a contract there is no number, which is not the same as none", () 
 });
 
 test("the most called stand first, and those without a call by name", () => {
-  const order = (...rows: { name: string; calls?: number }[]) =>
+  const order = (...rows: Parameters<typeof mostCalledFirst>[0]) =>
     mostCalledFirst(rows).map(({ name }) => name);
   expect(
     order(
@@ -180,6 +190,15 @@ test("the most called stand first, and those without a call by name", () => {
     "kraken",
     "Zenex",
   ]);
+  // what is out of use goes last, unless it is called more
+  expect(
+    order(
+      { name: "Pool 1", isOld: true },
+      { name: "Pool 2", isOld: true, calls: 3 },
+      { name: "Pool 3" },
+      { name: "Pool 4", calls: 3 },
+    ),
+  ).toEqual(["Pool 4", "Pool 2", "Pool 3", "Pool 1"]);
 });
 
 test.each([

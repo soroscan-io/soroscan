@@ -16,7 +16,8 @@ const WEEKDAY_AND_DAY = utc({
 const MONTH = utc({ month: "short" });
 const FULL_DATE = utc({ year: "numeric", month: "short", day: "numeric" });
 
-type Steps = Pick<
+/** Calls over a period, step by step. */
+export type Steps = Pick<
   ContractActivity,
   "period" | "from" | "to" | "stepSeconds" | "steps"
 >;

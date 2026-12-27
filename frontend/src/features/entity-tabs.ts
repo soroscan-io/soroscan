@@ -29,7 +29,11 @@ const TAB_PARAM = "tab";
  * The open tab, kept in the url so a link carries it. The first tab is the
  * default: it owns the bare url, and an unknown name falls back to it.
  */
-export function useTabParam(tabs: string[]): [string, (tab: string) => void] {
+export function useTabParam(
+  tabs: string[],
+  /** whether back returns to the tab before, where each is a place of its own */
+  areSteps = false,
+): [string, (tab: string) => void] {
   const [params, setParams] = useSearchParams();
   const [defaultTab] = tabs;
   const asked = params.get(TAB_PARAM) ?? defaultTab;
@@ -41,9 +45,9 @@ export function useTabParam(tabs: string[]): [string, (tab: string) => void] {
     } else {
       next.set(TAB_PARAM, tab);
     }
-    // switching tabs is not a step in the reader's journey, so back leaves
-    // the page rather than walking the tabs they opened
-    setParams(next, { replace: true });
+    // the sides of one thing are no steps in the reader's journey, so back
+    // leaves the page rather than walking the tabs they opened
+    setParams(next, { replace: !areSteps });
   }
 
   return [tabs.includes(asked) ? asked : defaultTab, open];

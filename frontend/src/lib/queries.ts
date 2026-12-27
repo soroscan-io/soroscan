@@ -803,13 +803,18 @@ export function contractActivityQuery(
   });
 }
 
-/** How often certain contracts were called within 7 days. */
-export function contractCountsQuery(network: NetworkId, contracts: string[]) {
+/** How often certain contracts were called, if there are any. */
+export function contractCountsQuery(
+  network: NetworkId,
+  contracts: string[],
+  period: ActivityPeriod = "week",
+) {
   return queryOptions({
-    queryKey: [network, "indexer", "contract-counts", contracts],
+    queryKey: [network, "indexer", "contract-counts", period, contracts],
     queryFn: askForCount((signal) =>
-      fetchContractCounts(network, contracts, signal),
+      fetchContractCounts(network, contracts, period, signal),
     ),
+    enabled: contracts.length > 0,
     refetchInterval: refreshEvery(5 * 60_000, false),
     refetchOnWindowFocus: true,
     staleTime: 60_000,

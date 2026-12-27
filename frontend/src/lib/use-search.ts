@@ -5,13 +5,9 @@ import { WELL_KNOWN } from "@/lib/market";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath, networkUrl } from "@/lib/network";
 import { saveRecent } from "@/lib/recent-searches";
-import {
-  classifySearch,
-  searchTargetPath,
-  type Destination,
-} from "@/lib/search";
+import { searchTargetPath, secretIn, type Destination } from "@/lib/search";
 import { optionsFor } from "@/lib/search-options";
-import { PAGE_WITHOUT_IT, type Problem } from "@/lib/search-problem";
+import type { Problem } from "@/lib/search-problem";
 
 export interface Search {
   text: string;
@@ -47,12 +43,10 @@ export function useSearch({
   );
 
   function type(next: string) {
-    const target = classifySearch(next);
-    const isSecret =
-      target.type === "unknown" && target.problem.kind in PAGE_WITHOUT_IT;
+    const secret = secretIn(next);
     // off the screen at once, and only the warning stays
-    setText(isSecret ? "" : next);
-    setRemoved(isSecret ? target.problem : undefined);
+    setText(secret === undefined ? next : "");
+    setRemoved(secret);
   }
 
   function go(found: Destination) {

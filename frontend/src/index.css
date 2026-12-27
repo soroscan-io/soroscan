@@ -250,6 +250,39 @@
   animation: reveal-in var(--duration-slow) ease-in-out both;
 }
 
+/* the wall of logos: one rolls away, and the next one shines for a while */
+@keyframes logo-in {
+  0% {
+    opacity: 0.2;
+    transform: translateY(100%);
+  }
+  12% {
+    transform: none;
+  }
+  18%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.2;
+  }
+}
+@keyframes logo-out {
+  0% {
+    opacity: 0.2;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+.logo-in {
+  animation: logo-in 4.5s var(--ease-smooth-out) both;
+}
+.logo-out {
+  animation: logo-out 0.54s var(--ease-smooth-out) both;
+}
+
 /* a picture made of squares puts itself together, one square at a time */
 @keyframes pixel-in {
   0% {

@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { Warning } from "@/components/address-label";
 import { OutsideLink } from "@/components/outside-link";
 import { UntrustedText } from "@/components/untrusted-text";
+import type { Span } from "@/lib/format";
 import { reportOfWebsite, useLabels, type ReportedWebsite } from "@/lib/labels";
 
 /** A text behind the warning, because it names a website that was reported. */
@@ -25,16 +26,24 @@ export function Website({
   maxLength,
   isLink = false,
   className,
+  marksIn,
 }: {
   name: string;
   maxLength: number;
   /** leads there, unless it was reported */
   isLink?: boolean;
   className?: string;
+  /** the parts of it that stand out */
+  marksIn?: (shown: string) => Span[];
 }) {
   const isReported = reportOfWebsite(useLabels(), name) !== undefined;
   const text = (
-    <UntrustedText value={name} maxLength={maxLength} className={className} />
+    <UntrustedText
+      value={name}
+      maxLength={maxLength}
+      className={className}
+      marksIn={marksIn}
+    />
   );
   if (isReported) {
     return <WithWarning>{text}</WithWarning>;

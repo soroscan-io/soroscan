@@ -27,6 +27,8 @@ interface HeroProps {
   art?: Art;
   /** stands in place of the squares, which it gets along with its size */
   picture?: (size: number, squares: ReactNode) => ReactNode;
+  /** many small pictures, in place of the large one behind the title */
+  wall?: ReactNode;
   /** draws a red line around the picture; the notice says why */
   hasWarning?: boolean;
   identifier?: ReactNode;
@@ -44,6 +46,7 @@ function Hero({
   action,
   art,
   picture,
+  wall,
   hasWarning,
   identifier,
   summary,
@@ -67,7 +70,9 @@ function Hero({
   return (
     <section data-slot="panel" className="flex flex-col gap-5">
       <div className="relative isolate flex flex-col gap-5">
-        <Backdrop>{picture ? picture(BACKDROP_SIZE, large) : large}</Backdrop>
+        <Backdrop isFine={wall !== undefined}>
+          {wall ?? (picture ? picture(BACKDROP_SIZE, large) : large)}
+        </Backdrop>
         <div
           className={cn(
             "grid items-center gap-x-4 gap-y-3 sm:gap-x-5 sm:gap-y-2",
@@ -107,18 +112,30 @@ const STACK = "flex flex-col gap-8";
 
 function TabbedPage({
   tabs,
+  tabsAreSteps,
   children,
   ...hero
 }: HeroProps & {
   tabs: EntityTab[];
+  tabsAreSteps?: boolean;
   /** what all tabs show, when none has content of its own */
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useTabParam(tabs.map(({ value }) => value));
+  const [open, setOpen] = useTabParam(
+    tabs.map(({ value }) => value),
+    tabsAreSteps,
+  );
   const pressed = usePressed();
   const isShared = tabs.every(({ content }) => content === undefined);
   return (
-    <Tabs value={open} onValueChange={setOpen} className={STACK}>
+    <Tabs
+      value={open}
+      onValueChange={setOpen}
+      // otherwise a click opens a tab twice, with the button and the focus, and
+      // the arrow keys every tab they pass
+      activationMode={tabsAreSteps ? "manual" : "automatic"}
+      className={STACK}
+    >
       <Hero {...hero}>
         <TabsList
           {...pressed}
@@ -156,11 +173,14 @@ function TabbedPage({
 /** The frame of every page about one thing: what it is, then the details. */
 export function EntityShell({
   tabs,
+  tabsAreSteps,
   stats,
   children,
   ...hero
 }: HeroProps & {
   tabs?: EntityTab[];
+  /** whether back returns to the tab before */
+  tabsAreSteps?: boolean;
   /** the numbers to know first, on a page without tabs */
   stats?: ReactNode;
   children?: ReactNode;
@@ -173,7 +193,7 @@ export function EntityShell({
           {children}
         </div>
       ) : (
-        <TabbedPage tabs={tabs} {...hero}>
+        <TabbedPage tabs={tabs} tabsAreSteps={tabsAreSteps} {...hero}>
           {children}
         </TabbedPage>
       )}
