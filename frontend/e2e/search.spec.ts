@@ -77,7 +77,7 @@ const EXCHANGE = {
   address: G,
   name: "Big Exchange",
   kind: "exchange",
-  source: "https://github.com/soroscan-io/address-labels",
+  source: "https://github.com/soroscan-io/directory",
 };
 
 test("finds an account by the name it is known by", async ({ page }) => {
@@ -168,7 +168,7 @@ test("a secret key leaves the field at once and goes nowhere", async ({
 const BAD_WEBSITE = {
   domain: "bad.example",
   note: "Asks its visitors for their recovery phrase.",
-  source: "https://github.com/soroscan-io/address-labels/issues/7",
+  source: "https://github.com/soroscan-io/directory/issues/7",
 };
 
 for (const text of [

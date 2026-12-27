@@ -419,7 +419,7 @@ test("a proof that GitHub refused can be asked for again", async ({ page }) => {
 test("a contract warns about the reported website that its author names", async ({
   page,
 }) => {
-  const source = "https://github.com/soroscan-io/address-labels/issues/8";
+  const source = "https://github.com/soroscan-io/directory/issues/8";
   await labelWith(page, {
     domains: [
       {

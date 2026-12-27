@@ -4,7 +4,7 @@ import { reportedWebsiteIn } from "./reported-websites";
 
 const report = {
   note: "Asks for the recovery phrase of its visitors.",
-  source: "https://github.com/soroscan-io/address-labels/issues/7",
+  source: "https://github.com/soroscan-io/directory/issues/7",
 };
 const labels = {
   ...NO_LABELS,

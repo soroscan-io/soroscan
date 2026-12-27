@@ -247,8 +247,7 @@ export async function countCalls(
   return asked;
 }
 
-export const LOGO =
-  "https://soroscan-io.github.io/address-labels/logos/logo.png";
+export const LOGO = "https://soroscan-io.github.io/directory/logos/logo.png";
 const DOT = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64",

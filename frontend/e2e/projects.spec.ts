@@ -25,7 +25,7 @@ const known = (address: string, name: string, project: string) => ({
   address,
   name,
   kind: "service",
-  source: "https://github.com/soroscan-io/address-labels",
+  source: "https://github.com/soroscan-io/directory",
   project,
 });
 
@@ -275,7 +275,7 @@ test("shows some of everything to whoever does not know yet what to look for", a
   const suggest = page.getByRole("link", { name: "Suggest it" });
   await expect(suggest).toHaveAttribute(
     "href",
-    "https://github.com/soroscan-io/address-labels/issues/new?template=project.yml",
+    "https://github.com/soroscan-io/directory/issues/new?template=project.yml",
   );
   await expect(suggest).toHaveAttribute("target", "_blank");
   await expect(suggest).toHaveAttribute("rel", "noreferrer");
@@ -643,7 +643,7 @@ test("what was reported carries the warning, also where it finds nothing", async
   const stranger = accountOf(9);
   const report = {
     note: "Asks its visitors for their recovery phrase.",
-    source: "https://github.com/soroscan-io/address-labels/issues/7",
+    source: "https://github.com/soroscan-io/directory/issues/7",
   };
   await labelWith(page, {
     ...LIST,

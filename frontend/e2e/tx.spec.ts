@@ -551,7 +551,7 @@ async function boxesOf(page: Page, labels: string[]) {
 test("a memo that sends people to a reported website warns", async ({
   page,
 }) => {
-  const source = "https://github.com/soroscan-io/address-labels/issues/7";
+  const source = "https://github.com/soroscan-io/directory/issues/7";
   await labelWith(page, {
     domains: [
       {

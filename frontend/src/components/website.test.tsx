@@ -6,7 +6,7 @@ import { Website, WebsiteNotice } from "./website";
 
 const report = {
   note: "Asks its visitors for their recovery phrase.",
-  source: "https://github.com/soroscan-io/address-labels/issues/7",
+  source: "https://github.com/soroscan-io/directory/issues/7",
 };
 const labels = { ...NO_LABELS, domains: new Map([["bad.example", report]]) };
 

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { resetFailoverState } from "./failover";
 import {
   fetchLabels,
   findNames,
@@ -19,6 +20,7 @@ const ROUTER = "CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetFailoverState();
 });
 
 function answerWith(body: unknown, status = 200) {
@@ -37,7 +39,7 @@ const known = {
 };
 const report = {
   note: "Took money for a room that does not exist.",
-  source: "https://github.com/soroscan-io/address-labels/issues/7",
+  source: "https://github.com/soroscan-io/directory/issues/7",
 };
 
 test("one file holds every name and every report", async () => {
@@ -49,8 +51,30 @@ test("one file holds every name and every report", async () => {
   expect([...names]).toEqual([[KRAKEN, known]]);
   expect([...reports]).toEqual([[OTHER, report]]);
   expect(asked).toEqual([
-    "https://soroscan-io.github.io/address-labels/labels.json",
+    "https://soroscan-io.github.io/directory/labels.json",
   ]);
+});
+
+test.each([
+  ["directory", 1],
+  ["address-labels", 2],
+])("no warning is missed while the list is at /%s", async (place, asks) => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    if (url !== `https://soroscan-io.github.io/${place}/labels.json`) {
+      // what a browser makes of the page that GitHub answers with
+      throw new TypeError("Failed to fetch");
+    }
+    return Response.json({
+      names: [],
+      reports: [{ address: OTHER, ...report }],
+      projects: [],
+    });
+  });
+  const { reports } = await fetchLabels("mainnet");
+  expect([...reports.keys()]).toEqual([OTHER]);
+  expect(asked).toHaveLength(asks);
 });
 
 test("an entry that cannot be shown safely is left out", async () => {
@@ -355,7 +379,7 @@ test.each([
   expect(project.docs).toBe(lender.docs);
 });
 
-const PLACE = "https://soroscan-io.github.io/address-labels";
+const PLACE = "https://soroscan-io.github.io/directory";
 const LOGO = `${PLACE}/logos/blend.png`;
 
 test.each([
@@ -365,9 +389,9 @@ test.each([
   [`${PLACE}/%2e%2e/other/blend.png`, undefined],
   [`${PLACE}/..\\other/blend.png`, undefined],
   [`${PLACE}-of-others/logos/blend.png`, undefined],
-  ["https://soroscan-io.github.io@other.example/address-labels/a", undefined],
+  ["https://soroscan-io.github.io@other.example/directory/a", undefined],
   ["https://www.blend.capital/logo.png", undefined],
-  ["http://soroscan-io.github.io/address-labels/logos/blend.png", undefined],
+  ["http://soroscan-io.github.io/directory/logos/blend.png", undefined],
   ["logos/blend.png", undefined],
   [7, undefined],
   [undefined, undefined],
@@ -492,7 +516,7 @@ test("a form is opened with what is known, and nothing slips out of it", () => {
   const fieldsOf = (form: string) => {
     const { origin, pathname, searchParams } = new URL(form);
     expect(origin + pathname).toBe(
-      "https://github.com/soroscan-io/address-labels/issues/new",
+      "https://github.com/soroscan-io/directory/issues/new",
     );
     return Object.fromEntries(searchParams);
   };

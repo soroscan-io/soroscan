@@ -103,7 +103,7 @@ for (const [path, title] of [
         {
           domain: "bad.example",
           note: "Asks its visitors for their recovery phrase.",
-          source: "https://github.com/soroscan-io/address-labels/issues/7",
+          source: "https://github.com/soroscan-io/directory/issues/7",
         },
       ],
     });
