@@ -1,6 +1,7 @@
 import type { PricePoint } from "@/lib/market";
 
 const SCALE = 10n ** 30n; // prices can be as small as one stroop for billions
+const LEAST_SHARE = 50n; // the height is worth a fiftieth of the price, or more
 
 /** Where a price goes on a drawing, in shares of its width and height. */
 export interface Spot {
@@ -20,8 +21,10 @@ export interface PriceCurve {
 }
 
 /**
- * Spreads prices between the lowest and the highest of them. The shares are
- * for the drawing only; what a reader sees as a number is the exact price.
+ * Spreads prices between the lowest and the highest of them. Those that hardly
+ * move stay near the middle, or a token that is worth a dollar would look wild.
+ * The shares are for the drawing only; what a reader sees as a number is the
+ * exact price.
  */
 export function curveOf(
   points: PricePoint[],
@@ -33,6 +36,8 @@ export function curveOf(
   const values = points.map(({ price: { n, d } }) => (n * SCALE) / d);
   const low = values.reduce((least, value) => (value < least ? value : least));
   const high = values.reduce((most, value) => (value > most ? value : most));
+  const least = (low + high) / 2n / LEAST_SHARE || 1n;
+  const spread = high - low > least ? high - low : least;
   return {
     lowest: points[values.indexOf(low)],
     highest: points[values.indexOf(high)],
@@ -40,9 +45,8 @@ export function curveOf(
       // a price is the last one of its step
       x: Math.min(1, Math.max(0, (at + step - start) / (end - start))),
       y:
-        high === low
-          ? 0.5
-          : 1 - Number(((values[index] - low) * 10_000n) / (high - low)) / 1e4,
+        Number(((low + high + spread - 2n * values[index]) * 5_000n) / spread) /
+        1e4,
     })),
   };
 }
