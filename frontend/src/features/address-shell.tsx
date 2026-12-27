@@ -1,48 +1,17 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { Address } from "@/components/address";
-import {
-  AddressProof,
-  MemoNotice,
-  WarningNotice,
-} from "@/components/address-label";
-import { ProjectLink } from "@/components/project-link";
-import { ProjectPicture } from "@/components/project-picture";
+import { MemoNotice, Owner, WarningNotice } from "@/components/address-label";
+import { OutsideLink } from "@/components/outside-link";
 import { UntrustedText } from "@/components/untrusted-text";
-import { EntityShell, type EntityTab } from "@/features/entity-shell";
+import { EntityShell, Facts, type EntityTab } from "@/features/entity-shell";
+import { truncateMiddle } from "@/lib/format";
 import { identiconFace } from "@/lib/identicon";
-import {
-  kindOf,
-  markOf,
-  projectOf,
-  useLabels,
-  warningOf,
-  type KnownName,
-  type Project,
-} from "@/lib/labels";
-import { projectPath } from "@/lib/projects";
+import { kindOf, listForm, markOf, useLabels, warningOf } from "@/lib/labels";
 
-const LOGO_SIZE = 28;
-
-/** The name of a project itself, which leads there. */
-function ProjectTitle({ project }: { project: Project }) {
-  return (
-    <Link
-      to={projectPath(project)}
-      className="inline-flex items-baseline gap-2.5 transition-colors hover:text-link"
-    >
-      <ProjectPicture
-        project={project}
-        size={LOGO_SIZE}
-        className="self-center"
-      />
-      <UntrustedText value={project.name} maxLength={60} />
-    </Link>
-  );
-}
+const SORTS = { account: "Account", contract: "Contract" };
 
 /**
- * The frame of a page about one address: whose it is, what it is, and how
+ * The frame of a page about one address: what it is, whose it is, and how
  * that is known.
  */
 export function AddressShell({
@@ -56,44 +25,49 @@ export function AddressShell({
   address: string;
   /** as it was given, which may name a part of the account */
   shown?: string;
-  sort: "account" | "contract";
+  sort: keyof typeof SORTS;
   /** what else to warn about */
   notice?: ReactNode;
   tabs?: EntityTab[];
   children?: ReactNode;
 }) {
-  const labels = useLabels();
-  const mark = markOf(labels, address);
+  const mark = markOf(useLabels(), address);
   const { known } = mark;
   const isUnsafe = warningOf(mark) !== undefined;
-  const project = labels && projectOf(labels, address);
-  // its name is said once, and then the title leads there
-  const isProject = project !== undefined && project.name === known?.name;
-  const sentence = ({ tags }: KnownName) =>
-    `${kindOf(address, known)} ${sort}${tags?.includes("old") && !isUnsafe ? ", replaced by a newer one" : ""}`;
+  const isReplaced = known?.tags?.includes("old") && !isUnsafe;
   return (
     <EntityShell
       title={
-        isProject ? (
-          <ProjectTitle project={project} />
-        ) : known === undefined ? (
-          `${sort.charAt(0).toUpperCase()}${sort.slice(1)}`
+        known === undefined ? (
+          SORTS[sort]
         ) : (
           <UntrustedText value={known.name} maxLength={60} />
         )
       }
-      kind={known && sentence(known)}
+      about={
+        <Facts>
+          {known === undefined ? null : (
+            <span>
+              {kindOf(address, known)} {sort}
+              {isReplaced ? ", replaced by a newer one" : ""}
+            </span>
+          )}
+          <Owner address={address} isTitle>
+            <span>Name not known</span>
+            <OutsideLink
+              href={listForm("name", {
+                subject: truncateMiddle(address, 6),
+                address,
+              })}
+            >
+              Suggest one
+            </OutsideLink>
+          </Owner>
+        </Facts>
+      }
+      identifier={<Address value={shown} full byKind />}
       art={identiconFace(address) ?? undefined}
       hasWarning={isUnsafe}
-      identifier={
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-          <Address value={shown} full byKind />
-          {project === undefined || isProject ? null : (
-            <ProjectLink project={project} />
-          )}
-          <AddressProof address={address} />
-        </div>
-      }
       notice={
         <>
           <WarningNotice mark={mark} subject={sort} />

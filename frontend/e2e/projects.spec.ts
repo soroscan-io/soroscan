@@ -1404,7 +1404,7 @@ test("the logo of a project stands wherever the project does", async ({
   await names(page).getByText("Swap").click();
   await expect(page).toHaveURL("/project/swap");
   // the largest one lies behind the title
-  await expect.poll(widths).toEqual([20, 64, 256]);
+  await expect.poll(widths).toEqual([20, 80, 256]);
 
   await page.goto(`/contract/${ROUTER}`);
   await expect(

@@ -337,7 +337,7 @@ function Finding({
       title={TITLE}
       art={ART}
       wall={projects && <LogoWall projects={projects} />}
-      summary={<Summary group={group} />}
+      about={<Summary group={group} />}
       tabs={groups.map((one) => ({
         value: one.tab,
         label: (
@@ -401,7 +401,7 @@ export function ProjectsPage() {
       names={names}
     />
   ) : (
-    <EntityShell title={TITLE} art={ART} summary={<Summary group={group} />}>
+    <EntityShell title={TITLE} art={ART} about={<Summary group={group} />}>
       <NoProjects labels={labels} />
     </EntityShell>
   );

@@ -9,8 +9,7 @@ import { ACTIVE_NETWORK, appPath, type NetworkId } from "@/lib/network";
 // the native asset has no issuer account and no stellar.toml to resolve
 const NATIVE_META = {
   name: "Stellar Lumens",
-  description:
-    "The native asset of the Stellar network, defined by the protocol itself.",
+  description: "The coin of the Stellar network. Every fee is paid in it.",
   domain: "stellar.org",
   icon: true,
 };

@@ -18,7 +18,7 @@ import { Explanation, NotLoaded } from "@/components/explanation";
 import { XlmIcon } from "@/components/icons";
 import { Panel } from "@/components/panel";
 import { Stat, StatRow, StatSkeleton } from "@/components/stat";
-import { EntityShell, Row } from "@/features/entity-shell";
+import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
 import { HistorySkeleton } from "@/features/history-table";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Transactions } from "@/features/ledger/transactions";
@@ -476,8 +476,12 @@ function Ledger({ sequence: seq }: { sequence: number }) {
           />
         </nav>
       }
-      summary={
-        ledger.isSuccess ? <Closing ledger={ledger.data} prev={prev} /> : null
+      about={
+        ledger.isSuccess ? (
+          <Closing ledger={ledger.data} prev={prev} />
+        ) : isLoading ? (
+          <ValueBar className="h-4 w-full max-w-72" />
+        ) : null
       }
     >
       {body}

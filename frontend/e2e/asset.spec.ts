@@ -450,13 +450,12 @@ test("nobody trades the share of a fund here, which is no trap", async ({
     });
     await page.goto(`/asset/USDC-${ISSUER}`);
   };
-  const about = panel(page, "About this token");
   const check = panel(page, "Token check");
   const trap = check.getByText("Cannot be sold");
 
   await openAs("rwa");
   await expect(
-    about.getByRole("link", { name: "Big Bank Funds" }),
+    page.getByRole("link", { name: "Big Bank Funds" }),
   ).toHaveAttribute("href", "/project/big-bank");
   await check.getByRole("group").click();
   await expect(check.getByText("Not traded here")).toBeVisible();
@@ -475,11 +474,27 @@ test("an issued asset says who issues it", async ({ page }) => {
   await labelWith(page, { names: [BANK] });
   await page.goto(`/asset/USDC-${ISSUER}`);
 
-  // before the address at the top, and with its kind in the facts
-  await expect(
-    page.getByText("issued by").getByText("Big Bank", { exact: true }),
-  ).toBeVisible();
-  await expect(panel(page, "About this token")).toContainText("Big Bank");
+  await expect(page.getByText("Big Bank", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Proof" })).toHaveAttribute(
+    "href",
+    BANK.source,
+  );
+  // whole, but short where that does not fit on one line
+  const issuer = page.getByText("Issued by").getByRole("link");
+  await expect(issuer).toHaveText(ISSUER);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(issuer).toHaveText(
+    `${ISSUER.slice(0, 4)}...${ISSUER.slice(-4)}`,
+  );
+});
+
+test("the words of the issuer stand under its name, and not as a fact", async ({
+  page,
+}) => {
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  await expect(panel(page, "About this token")).toContainText(
+    /Its issuer says\s*A fully collateralized/,
+  );
 });
 
 test("a token without a logo of its own wears that of its project", async ({
@@ -693,6 +708,8 @@ test("the native asset page knows itself without any issuer", async ({
   await page.goto("/asset/XLM");
 
   await expect(page.getByText("Stellar Lumens")).toBeVisible();
+  // where every other token names its issuer
+  await expect(page.getByText("Every fee is paid in it.")).toBeVisible();
   await expect(stat(page, "Price")).toContainText("0.11 USDC");
   await expect(stat(page, "Price")).toContainText("+10% in 24 hours");
   // without the 55 billion that were destroyed

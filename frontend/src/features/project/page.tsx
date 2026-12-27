@@ -13,7 +13,7 @@ import { UntrustedText } from "@/components/untrusted-text";
 import { WebsiteNotice, WithWarning } from "@/components/website";
 import { ContractList } from "@/features/contracts/contract-list";
 import { CallGrowth } from "@/features/contracts/growth";
-import { EntityShell, ValueBar } from "@/features/entity-shell";
+import { EntityShell, Facts, ValueBar } from "@/features/entity-shell";
 import { Accounts } from "@/features/project/accounts";
 import { Calls } from "@/features/project/calls";
 import { linksOf, type ProjectLink } from "@/features/project/links";
@@ -51,7 +51,7 @@ import { useSeo } from "@/lib/seo";
 function Links({ project, links }: { project: Project; links: ProjectLink[] }) {
   const { kind, website } = project;
   return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1">
+    <Facts>
       <Link
         to={kindPath(project)}
         className="text-link transition-colors hover:text-link-hover"
@@ -75,7 +75,7 @@ function Links({ project, links }: { project: Project; links: ProjectLink[] }) {
           </WithWarning>
         ),
       )}
-    </p>
+    </Facts>
   );
 }
 
@@ -163,7 +163,7 @@ function KnownProject({
       )}
       art={identiconFace(project.addresses[0]) ?? undefined}
       hasWarning={reported !== undefined}
-      summary={
+      about={
         <>
           <p className="text-pretty text-muted-foreground">
             <UntrustedText value={project.about} />
@@ -229,7 +229,7 @@ function ProjectSkeleton() {
         </>
       }
       picture={(size) => <ProjectPictureSkeleton size={size} />}
-      summary={
+      about={
         <>
           <div>
             <ValueBar className="h-4 w-full max-w-md" />

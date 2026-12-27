@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TAB_PILL, usePressed, useTabParam } from "@/features/entity-tabs";
 import { appPath } from "@/lib/network";
 import type { Art } from "@/lib/pixel-drawings";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 export interface EntityTab {
@@ -21,10 +22,12 @@ export interface EntityTab {
 
 interface HeroProps {
   title: ReactNode;
-  /** what sort of thing it is, in a few words after the title */
-  kind?: ReactNode;
   /** what stands beside the title */
   action?: ReactNode;
+  /** what it is and whose, below the title */
+  about?: ReactNode;
+  /** what it goes by exactly, to compare and to copy */
+  identifier?: ReactNode;
   /** what the page is about, in squares */
   art?: Art;
   /** stands in place of the squares, which it gets along with its size */
@@ -33,26 +36,22 @@ interface HeroProps {
   wall?: ReactNode;
   /** draws a red line around the picture; the notice says why */
   hasWarning?: boolean;
-  identifier?: ReactNode;
-  summary?: ReactNode;
   /** a warning that goes before everything else */
   notice?: ReactNode;
 }
 
-const PICTURE_SIZE = 64;
 const BACKDROP_SIZE = 256;
 
 /** What the page is about. */
 function Hero({
   title,
-  kind,
   action,
+  about,
+  identifier,
   art,
   picture,
   wall,
   hasWarning,
-  identifier,
-  summary,
   notice,
   stats,
   children,
@@ -61,8 +60,9 @@ function Hero({
   stats?: ReactNode;
   children?: ReactNode;
 }) {
+  const isWide = useMediaQuery("print, (min-width: 40rem)");
   const tile = art && <PixelTile art={art} hasWarning={hasWarning} />;
-  const shown = picture ? picture(PICTURE_SIZE, tile) : tile;
+  const shown = picture ? picture(isWide ? 80 : 56, tile) : tile;
   const large = art && (
     <PixelArt
       rows={art.rows}
@@ -78,34 +78,29 @@ function Hero({
         </Backdrop>
         <div
           className={cn(
-            "grid items-center gap-x-4 gap-y-3 sm:gap-x-5 sm:gap-y-2",
+            "grid items-center gap-x-4 gap-y-3 sm:gap-x-5",
             shown && "grid-cols-[auto_minmax(0,1fr)]",
           )}
         >
-          {shown ? (
-            <div className="sm:row-span-2 sm:self-start">{shown}</div>
-          ) : null}
-          <div className="flex min-w-0 items-center gap-4 max-sm:justify-between">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          {shown ? <div className="sm:self-start">{shown}</div> : null}
+          {/* on a phone the picture stands beside the title only, which leaves
+            an address the whole width */}
+          <div className="contents min-w-0 flex-col gap-1.5 sm:flex">
+            <div className="flex min-w-0 items-center gap-4 max-sm:justify-between">
               <h1 className="min-w-0 text-3xl font-medium tracking-tight wrap-break-word">
                 {title}
               </h1>
-              {kind === undefined ? null : (
-                <p className="text-pretty text-muted-foreground">{kind}</p>
-              )}
+              {action}
             </div>
-            {action}
-          </div>
-          {/* on a phone the picture stands beside the title only, which leaves
-            an address the whole width */}
-          <div
-            className={cn(
-              "flex min-w-0 flex-col gap-2",
-              shown && "max-sm:col-span-2",
-            )}
-          >
-            {identifier}
-            {summary}
+            <div
+              className={cn(
+                "flex min-w-0 flex-col gap-1.5",
+                shown && "max-sm:col-span-2",
+              )}
+            >
+              {about}
+              {identifier}
+            </div>
           </div>
         </div>
         {notice}
@@ -113,6 +108,15 @@ function Hero({
       </div>
       {stats === undefined ? null : <StatRow>{stats}</StatRow>}
     </section>
+  );
+}
+
+/** Short facts side by side below a title, and no line at all without any. */
+export function Facts({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground empty:hidden">
+      {children}
+    </div>
   );
 }
 

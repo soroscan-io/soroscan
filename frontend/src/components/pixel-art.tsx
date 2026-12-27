@@ -45,7 +45,7 @@ export function PixelArt({
 }
 
 const TILE =
-  "grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl sm:size-18";
+  "grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl sm:size-20 sm:rounded-2xl";
 
 /** The square at the top of a page that shows what the page is about. */
 export function Tile({
@@ -87,7 +87,7 @@ export function PixelTile({
         {/* a multiple of seven, so that every square is equally large */}
         <PixelArt
           rows={art.rows}
-          className="pixels-in size-[35px] sm:size-[49px]"
+          className="pixels-in size-[35px] sm:size-[56px]"
         />
       </span>
     </Tile>
