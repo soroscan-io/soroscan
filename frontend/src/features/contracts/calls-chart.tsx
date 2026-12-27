@@ -10,16 +10,23 @@ import { cn } from "@/lib/utils";
 
 const HEIGHT = "h-40 sm:h-52";
 
-/** The most calls at a time, which is how high the drawing is. */
-export function Peak({ steps }: Pick<Steps, "steps">) {
+/** A number of calls behind the word for it. */
+export function Amount({ word, calls }: { word: string; calls: number }) {
   return (
     <span className="text-muted-foreground">
-      Peak{" "}
-      <span className="font-mono text-foreground">
-        {Math.max(...steps).toLocaleString("en-US")}
+      {word}{" "}
+      {/* two fonts in one line sit a pixel apart on some systems, and a full
+          line height would make the line taller by it */}
+      <span className="font-mono leading-none text-foreground">
+        {calls.toLocaleString("en-US")}
       </span>
     </span>
   );
+}
+
+/** The most calls at a time, which is how high the drawing is. */
+export function Peak({ steps }: Pick<Steps, "steps">) {
+  return <Amount word="Peak" calls={Math.max(...steps)} />;
 }
 
 /** How many calls there were at a time. */

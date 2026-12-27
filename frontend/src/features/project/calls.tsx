@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { PartNotLoaded } from "@/components/explanation";
-import { CallsChart, Peak } from "@/features/contracts/calls-chart";
+import { Amount, CallsChart, Peak } from "@/features/contracts/calls-chart";
 import { Growth } from "@/features/contracts/growth";
 import { ValueBar } from "@/features/entity-shell";
 import { PeriodPicker } from "@/features/period-picker";
@@ -24,12 +24,7 @@ function Facts({ period, use }: { period: ActivityPeriod; use: TotalUse }) {
   const before = `the ${PERIODS[period].length} before`;
   return (
     <p className={FACTS}>
-      <span>
-        Total{" "}
-        <span className="font-mono text-foreground">
-          {calls.toLocaleString("en-US")}
-        </span>
-      </span>
+      <Amount word="Total" calls={calls} />
       <Peak steps={steps} />
       {callsBefore === undefined ? null : (
         <span>
