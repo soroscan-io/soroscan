@@ -119,14 +119,19 @@ export function DataTable({
   );
 }
 
-export function DataRow(
-  props: Pick<ComponentProps<"tr">, "ref" | "tabIndex" | "children">,
-) {
+export function DataRow({
+  ref,
+  children,
+}: Pick<ComponentProps<"tr">, "ref" | "children">) {
   return (
     <tr
-      {...props}
+      ref={ref}
+      // a ref is there to lead the keyboard to the row
+      tabIndex={ref ? -1 : undefined}
       className="transition-colors hover:bg-muted/40 last:[&>td]:border-b-0 [&>td]:border-b [&>td]:border-border/50"
-    />
+    >
+      {children}
+    </tr>
   );
 }
 

@@ -92,6 +92,17 @@ export const BARS = drawn([
   "#.#.#.#",
 ]);
 
+/** Blocks that are joined to each other, for what people build. */
+export const BLOCKS = drawn([
+  "###.###",
+  "#.###.#",
+  "###.###",
+  ".#...#.",
+  "###.###",
+  "#.###.#",
+  "###.###",
+]);
+
 export const WAITING = drawn([
   ".......",
   ".......",

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AddressMarks } from "@/components/address";
 import { AssetLogo } from "@/components/asset-icon";
 import { PlaceIcon } from "@/components/place-icon";
+import { ProjectPicture } from "@/components/project-picture";
 import {
   CommandGroup,
   CommandItem,
@@ -13,11 +14,12 @@ import { truncateMiddle } from "@/lib/format";
 import { kindOf, markOf, useLabels } from "@/lib/labels";
 import { NETWORKS } from "@/lib/network";
 import { loadRecents } from "@/lib/recent-searches";
-import { isExact, type Found, type Place } from "@/lib/search";
+import { isExact, type Destination } from "@/lib/search";
 import { explain, type Problem } from "@/lib/search-problem";
 import type { Search } from "@/lib/use-search";
 
-const PLACES: Record<Place, string> = {
+const PLACES: Record<Destination["type"], string> = {
+  project: "Project",
   account: "Account",
   contract: "Contract",
   tx: "Transaction",
@@ -25,7 +27,7 @@ const PLACES: Record<Place, string> = {
   asset: "Token",
 };
 
-const EXAMPLES: { place: Place; hint: string }[] = [
+const EXAMPLES: { place: Destination["type"]; hint: string }[] = [
   { place: "account", hint: "an address that starts with G" },
   { place: "contract", hint: "an address that starts with C" },
   { place: "tx", hint: "its hash" },
@@ -65,8 +67,24 @@ function Token({ value }: { value: string }) {
   );
 }
 
-function Name({ type, value }: Found) {
+function KnownProject({ id }: { id: string }) {
+  const project = useLabels().projects?.get(id);
+  return project === undefined ? null : (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ProjectPicture project={project} size={20} />
+      <UntrustedText
+        value={project.name}
+        maxLength={60}
+        className="font-medium"
+      />
+    </span>
+  );
+}
+
+function Name({ type, value }: Destination) {
   switch (type) {
+    case "project":
+      return <KnownProject id={value} />;
     case "account":
     case "contract":
       return <KnownAddress address={value} />;
@@ -87,8 +105,8 @@ function Option({
   found,
   onChoose,
 }: {
-  found: Found;
-  onChoose: (found: Found) => void;
+  found: Destination;
+  onChoose: (found: Destination) => void;
 }) {
   const { type, value, network } = found;
   const { known } = markOf(useLabels(), value);
@@ -146,10 +164,13 @@ export function SearchList({
   hasExamples?: boolean;
   className?: string;
 }) {
+  const { projects } = useLabels();
   const { text, options, problem, go } = search;
   const isEmpty = text.trim() === "" && problem === undefined;
-  const recents = isEmpty ? loadRecents() : [];
-  const list = (places: Found[]): ReactNode =>
+  const recents = (isEmpty ? loadRecents() : []).filter(
+    ({ type, value }) => type !== "project" || projects?.has(value),
+  );
+  const list = (places: Destination[]): ReactNode =>
     places.map((found) => (
       <Option
         key={`${found.type} ${found.value}`}

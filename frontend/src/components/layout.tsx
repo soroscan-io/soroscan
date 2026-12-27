@@ -22,6 +22,7 @@ import { LogoMark } from "@/components/logo";
 import { Omnibox } from "@/components/omnibox";
 import { SiteFooter } from "@/components/site-footer";
 import { indexerAvailable } from "@/lib/indexer/client";
+import { useHasProjects } from "@/lib/labels";
 import { API_URL } from "@/lib/links";
 import {
   ACTIVE_NETWORK,
@@ -165,6 +166,7 @@ export function Layout() {
   // the start page has the same search, only larger
   const isStart = location.pathname === "/";
   const elsewhere = pageWithoutIt(location);
+  const hasProjects = useHasProjects();
   useTopOfNewPage();
 
   useEffect(() => {
@@ -200,6 +202,11 @@ export function Layout() {
                 <NavLink to={appPath("/contracts")} className={PAGE_LINK}>
                   Contracts
                 </NavLink>
+                {hasProjects ? (
+                  <NavLink to={appPath("/projects")} className={PAGE_LINK}>
+                    Projects
+                  </NavLink>
+                ) : null}
                 <a href={API_URL} className={PAGE_LINK}>
                   API
                 </a>

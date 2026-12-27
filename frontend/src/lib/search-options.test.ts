@@ -39,6 +39,41 @@ test("a name leads to its address before any token of that name", () => {
   });
 });
 
+test("a project comes before the names of its addresses", () => {
+  const project = {
+    id: "kraken-exchange",
+    name: "The Kraken",
+    kind: "exchange",
+    about: "People buy and sell here.",
+    tokens: [],
+    addresses: [KRAKEN],
+  };
+  const labels = { ...LABELS, projects: new Map([[project.id, project]]) };
+  expect(read("kraken", labels)).toEqual({
+    options: [
+      { type: "project", value: "kraken-exchange" },
+      { type: "account", value: KRAKEN },
+      { type: "account", value: OTHER },
+      { type: "asset", value: "KRAKEN" },
+    ],
+  });
+  // no token can have a space in its name
+  expect(read("the kraken", labels).options).toEqual([
+    { type: "project", value: "kraken-exchange" },
+  ]);
+  // an address says exactly what is meant
+  expect(read(KRAKEN, labels).options).toHaveLength(1);
+
+  const coin = { ...project, id: "usdc", name: "USDC" };
+  expect(
+    read("usdc", { ...LABELS, projects: new Map([[coin.id, coin]]) }).options,
+  ).toEqual([
+    { type: "asset", value: `USDC-${USDC.issuer}` },
+    { type: "project", value: "usdc" },
+    { type: "asset", value: "USDC" },
+  ]);
+});
+
 test("the well known token comes before all that share its name", () => {
   expect(read("usdc")).toEqual({
     options: [

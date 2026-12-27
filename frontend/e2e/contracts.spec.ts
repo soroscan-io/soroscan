@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { StrKey } from "@stellar/stellar-sdk/base";
 import {
   activityOf,
   blockLiveHosts,
   comeBackAfter,
+  contractOf,
   INDEXER,
   labelWith,
   sideways,
@@ -11,10 +11,6 @@ import {
   type CalledContract,
   type Period,
 } from "./hermetic";
-
-/** A well-formed address for each number. */
-const contractOf = (seed: number) =>
-  StrKey.encodeContract(new Uint8Array(32).fill(seed));
 
 const KALE = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
 const ALL_OF_KALE = [

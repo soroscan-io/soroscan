@@ -264,7 +264,8 @@
 .pixels-in rect {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pixel-in var(--duration-fast) var(--ease-smooth-out) both;
+  /* held any longer, some screens show lines between the squares */
+  animation: pixel-in var(--duration-fast) var(--ease-smooth-out) backwards;
 }
 
 /* rows enter like the home feed does; the stagger stops after the first

@@ -17,7 +17,7 @@ import { Trades } from "@/features/asset/trades";
 import { EntityShell } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
-import { useAssetMeta } from "@/lib/asset-meta";
+import { assetName, useAssetMeta } from "@/lib/asset-meta";
 import { NotFoundError, type AssetRef } from "@/lib/horizon/client";
 import { useLabels } from "@/lib/labels";
 import { XLM } from "@/lib/market";
@@ -43,8 +43,7 @@ function AssetShell({
   children?: ReactNode;
 }) {
   const meta = useAssetMeta(code, issuer);
-  const name =
-    meta?.name?.toUpperCase() === code.toUpperCase() ? undefined : meta?.name;
+  const name = assetName(code, meta);
   return (
     <EntityShell
       title={code}

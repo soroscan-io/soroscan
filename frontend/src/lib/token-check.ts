@@ -52,6 +52,8 @@ export interface TokenFacts {
   admin?: { address: string; isKnown: boolean } | null;
   /** USDC left of 100 that bought the token and sold it at once; null when that is impossible */
   roundTrip?: bigint | null;
+  /** whether the issuer sells it and takes it back, like the share of a fund */
+  isBoughtFromIssuer?: boolean;
   now: number;
 }
 
@@ -227,7 +229,7 @@ function inCents(stroops: bigint): string {
   return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
 
-function sale({ roundTrip }: TokenFacts): Finding {
+function sale({ roundTrip, isBoughtFromIssuer }: TokenFacts): Finding {
   const base = { id: "sale", title: "Selling it again" };
   if (roundTrip === undefined) {
     return {
@@ -237,12 +239,19 @@ function sale({ roundTrip }: TokenFacts): Finding {
     };
   }
   if (roundTrip === null) {
-    return {
-      ...base,
-      level: "bad",
-      title: "Cannot be sold",
-      text: "Nobody on the network's exchange sells it for 100 USDC and buys it back.",
-    };
+    return isBoughtFromIssuer
+      ? {
+          ...base,
+          level: "note",
+          title: "Not traded here",
+          text: "Tokens like this are bought from the issuer and given back to it.",
+        }
+      : {
+          ...base,
+          level: "bad",
+          title: "Cannot be sold",
+          text: "Nobody on the network's exchange sells it for 100 USDC and buys it back.",
+        };
   }
   if (roundTrip >= EASY) {
     return {

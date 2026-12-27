@@ -1,21 +1,32 @@
-import { classifySearch, type Found } from "@/lib/search";
+import { isProjectId } from "@/lib/labels";
+import {
+  classifySearch,
+  type Destination,
+  type SearchTarget,
+} from "@/lib/search";
 
 const KEY = "soroscan.recent-searches";
 const MOST = 5;
 
-export function loadRecents(): Found[] {
+// storage is writable same-origin state: read every entry like something
+// typed, and drop what no longer leads anywhere
+function readEntry(entry: unknown): Destination | SearchTarget {
+  const { type, value } = (entry ?? {}) as Record<string, unknown>;
+  if (type === "project" && isProjectId(value)) {
+    return { type, value };
+  }
+  return classifySearch(typeof value === "string" ? value : "");
+}
+
+/** A project among them can have left the list in the meantime. */
+export function loadRecents(): Destination[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
     if (!Array.isArray(parsed)) {
       return [];
     }
-    // storage is writable same-origin state: read every entry like something
-    // typed, and drop what no longer leads anywhere
     return parsed
-      .map((entry) => {
-        const value = (entry as { value?: unknown } | null)?.value;
-        return classifySearch(typeof value === "string" ? value : "");
-      })
+      .map(readEntry)
       .filter((target) => target.type !== "unknown")
       .slice(0, MOST);
   } catch {
@@ -23,11 +34,13 @@ export function loadRecents(): Found[] {
   }
 }
 
-export function saveRecent({ type, value }: Found) {
+export function saveRecent({ type, value }: Destination) {
   try {
     const next = [
       { type, value },
-      ...loadRecents().filter((recent) => recent.value !== value),
+      ...loadRecents().filter(
+        (recent) => recent.type !== type || recent.value !== value,
+      ),
     ];
     localStorage.setItem(KEY, JSON.stringify(next.slice(0, MOST)));
   } catch {

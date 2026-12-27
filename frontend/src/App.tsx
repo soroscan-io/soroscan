@@ -8,6 +8,8 @@ import { ContractsPage } from "@/features/contracts/page";
 import { HomePage } from "@/features/home/page";
 import { LedgerPage } from "@/features/ledger/page";
 import { NotFoundPage } from "@/features/not-found";
+import { MeantProject, ProjectPage } from "@/features/project/page";
+import { ProjectsPage } from "@/features/projects/page";
 import { SecretPage } from "@/features/secret";
 import { TxPage } from "@/features/tx/page";
 
@@ -25,6 +27,10 @@ const router = createBrowserRouter([
           { path: "asset/:asset", element: <AssetPage /> },
           { path: "contract/:contractId", element: <ContractPage /> },
           { path: "contracts", element: <ContractsPage /> },
+          { path: "projects", element: <ProjectsPage /> },
+          { path: "projects/:id", element: <MeantProject /> },
+          { path: "project", element: <MeantProject /> },
+          { path: "project/:id", element: <ProjectPage /> },
           { path: "ledger/:sequence", element: <LedgerPage /> },
           {
             path: "secret-key",

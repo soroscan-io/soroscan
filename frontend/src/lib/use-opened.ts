@@ -2,30 +2,29 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 
 /** What the browser keeps along with this page in its history. */
-function openedHere(): string[] {
-  return window.history.state?.opened ?? [];
+function openedHere(): Record<string, number> {
+  return window.history.state?.opened ?? {};
 }
 
 /**
- * Whether somebody opened a list on this page. Whoever goes on and comes back
- * finds it open, and with it the place where they were.
+ * How many times somebody asked for more of a list on this page. Whoever goes
+ * on and comes back finds it as long as it was, and with it their place.
  */
-export function useOpened(name: string): [boolean, (isOpen: boolean) => void] {
+export function useOpened(name: string): [number, (times: number) => void] {
   const { key } = useLocation();
-  const [isOpen, setIsOpen] = useState(() => openedHere().includes(name));
+  const [times, setTimes] = useState(() => openedHere()[name] ?? 0);
 
   // again after every step within the page, which takes the place of the last
   useEffect(() => {
     const opened = openedHere();
-    if (isOpen !== opened.includes(name)) {
-      const others = opened.filter((other) => other !== name);
+    if (times !== (opened[name] ?? 0)) {
       const state = {
         ...window.history.state,
-        opened: isOpen ? [...others, name] : others,
+        opened: { ...opened, [name]: times },
       };
       window.history.replaceState(state, "");
     }
-  }, [key, name, isOpen]);
+  }, [key, name, times]);
 
-  return [isOpen, setIsOpen];
+  return [times, setTimes];
 }

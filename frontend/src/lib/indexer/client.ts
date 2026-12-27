@@ -218,10 +218,10 @@ export async function fetchBusiestContracts(
 export type ActivityPeriod = "day" | "week" | "month" | "year";
 
 /** How often one contract was called within a period. */
-export interface ActiveContract {
+export interface ContractUse {
   contract: string;
-  /** what it was called for the most */
-  functionName: string;
+  /** what it was called for the most, unless nobody called it */
+  functionName?: string;
   calls: number;
   /** in the same length of time before, unless the index begins later */
   callsBefore?: number;
@@ -229,6 +229,17 @@ export interface ActiveContract {
   firstCalledAt?: string;
   /** its calls in each step of the period, oldest first */
   steps: number[];
+}
+
+/** A contract of a list, which only names those that are called. */
+export interface ActiveContract extends ContractUse {
+  functionName: string;
+}
+
+/** A contract that was asked for, called or not. */
+export interface CountedContract extends ContractUse {
+  /** when it was called for the first time, whenever that was */
+  inUseSince?: string;
 }
 
 interface NewContract extends ActiveContract {
@@ -269,16 +280,17 @@ function isListOfCounts(value: unknown): value is number[] {
   return Array.isArray(value) && value.every(isCount);
 }
 
-function readActiveContract(
+function readUse(
   entry: Record<string, unknown>,
+  firstCall: unknown,
   stepCount: number,
-): ActiveContract {
-  const { contract, calls, steps } = entry;
+): ContractUse {
+  const { contract, calls, steps, function: functionName } = entry;
   const callsBefore = entry.calls_before ?? undefined;
-  const firstCalledAt = entry.first_called_at ?? undefined;
+  const firstCalledAt = firstCall ?? undefined;
   if (
     typeof contract !== "string" ||
-    typeof entry.function !== "string" ||
+    !(functionName === undefined || typeof functionName === "string") ||
     !isCount(calls) ||
     !(callsBefore === undefined || isCount(callsBefore)) ||
     !(firstCalledAt === undefined || isMoment(firstCalledAt)) ||
@@ -287,14 +299,22 @@ function readActiveContract(
   ) {
     throw new UpstreamError("indexer: malformed entry");
   }
-  return {
-    contract,
-    functionName: entry.function,
-    calls,
-    callsBefore,
-    firstCalledAt,
-    steps,
-  };
+  return { contract, functionName, calls, callsBefore, firstCalledAt, steps };
+}
+
+function readActiveContract(
+  entry: Record<string, unknown>,
+  stepCount: number,
+): ActiveContract {
+  const { functionName, ...use } = readUse(
+    entry,
+    entry.first_called_at,
+    stepCount,
+  );
+  if (functionName === undefined) {
+    throw new UpstreamError("indexer: malformed entry");
+  }
+  return { ...use, functionName };
 }
 
 /** Which contracts transactions called, and how that changed. */
@@ -356,6 +376,69 @@ export async function fetchContractActivity(
     }),
     falling,
   };
+}
+
+const MOST_COUNTED = 100; // the API takes no more contracts at once
+
+async function fetchCountsOf(
+  network: NetworkId,
+  contracts: string[],
+  signal?: AbortSignal,
+): Promise<CountedContract[]> {
+  const body = await indexerGet<Record<string, unknown>>(
+    network,
+    `/contracts/counts?period=week&contracts=${contracts.join(",")}`,
+    signal,
+  );
+  const { from, to, step_seconds: stepSeconds, contracts: entries } = body;
+  if (
+    !isMoment(from) ||
+    !isMoment(to) ||
+    !isCount(stepSeconds) ||
+    Date.parse(from) >= Date.parse(to) ||
+    !Array.isArray(entries) ||
+    entries.length !== contracts.length
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  const start = Date.parse(from);
+  const stepCount = (Date.parse(to) - start) / (stepSeconds * 1000);
+  return entries.map((entry, index) => {
+    const { firstCalledAt: inUseSince, ...use } = readUse(
+      entry,
+      entry.first_hour,
+      stepCount,
+    );
+    if (use.contract !== contracts[index]) {
+      throw new UpstreamError("indexer: malformed entry");
+    }
+    const isNew = inUseSince !== undefined && Date.parse(inUseSince) >= start;
+    return {
+      ...use,
+      // the API names one also for calls of the week before
+      functionName: use.calls === 0 ? undefined : use.functionName,
+      firstCalledAt: isNew ? inUseSince : undefined,
+      inUseSince,
+    };
+  });
+}
+
+/**
+ * How often certain contracts were called within 7 days, by their address,
+ * also those that nobody called.
+ */
+export async function fetchContractCounts(
+  network: NetworkId,
+  contracts: string[],
+  signal?: AbortSignal,
+): Promise<Map<string, CountedContract>> {
+  const requests = [];
+  for (let start = 0; start < contracts.length; start += MOST_COUNTED) {
+    const some = contracts.slice(start, start + MOST_COUNTED);
+    requests.push(fetchCountsOf(network, some, signal));
+  }
+  const counted = (await Promise.all(requests)).flat();
+  return new Map(counted.map((entry) => [entry.contract, entry]));
 }
 
 export interface LedgerSorobanStats {

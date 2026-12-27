@@ -25,8 +25,8 @@ interface HeroProps {
   action?: ReactNode;
   /** what the page is about, in squares */
   art?: Art;
-  /** stands in place of the squares, given the size it should have */
-  picture?: (size: number) => ReactNode;
+  /** stands in place of the squares, which it gets along with its size */
+  picture?: (size: number, squares: ReactNode) => ReactNode;
   isReported?: boolean;
   identifier?: ReactNode;
   summary?: ReactNode;
@@ -54,24 +54,19 @@ function Hero({
   stats?: ReactNode;
   children?: ReactNode;
 }) {
-  const shown =
-    picture?.(PICTURE_SIZE) ??
-    (art === undefined ? null : (
-      <PixelTile art={art} isReported={isReported} />
-    ));
+  const tile = art && <PixelTile art={art} isReported={isReported} />;
+  const shown = picture ? picture(PICTURE_SIZE, tile) : tile;
+  const large = art && (
+    <PixelArt
+      rows={art.rows}
+      className={cn("size-64 max-sm:size-48", art.className)}
+      style={{ color: art.color }}
+    />
+  );
   return (
     <section data-slot="panel" className="flex flex-col gap-5">
       <div className="relative isolate flex flex-col gap-5">
-        <Backdrop>
-          {picture?.(BACKDROP_SIZE) ??
-            (art === undefined ? null : (
-              <PixelArt
-                rows={art.rows}
-                className={cn("size-64 max-sm:size-48", art.className)}
-                style={{ color: art.color }}
-              />
-            ))}
-        </Backdrop>
+        <Backdrop>{picture ? picture(BACKDROP_SIZE, large) : large}</Backdrop>
         <div
           className={cn(
             "grid items-center gap-x-4 gap-y-3 sm:gap-x-5 sm:gap-y-2",
@@ -126,7 +121,7 @@ function TabbedPage({
       <Hero {...hero}>
         <TabsList
           {...pressed}
-          className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0"
+          className="flex h-auto w-full flex-wrap justify-start gap-x-0.5 gap-y-1 rounded-none bg-transparent p-0"
         >
           {tabs.map(({ value, label }) => (
             <TabsTrigger key={value} value={value} className={TAB_PILL}>

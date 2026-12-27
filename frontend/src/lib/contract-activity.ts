@@ -55,7 +55,7 @@ function listed(
   return [...found.values()];
 }
 
-function sum(amounts: number[]): number {
+export function sum(amounts: number[]): number {
   return amounts.reduce((total, amount) => total + amount, 0);
 }
 

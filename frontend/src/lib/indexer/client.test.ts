@@ -3,6 +3,7 @@ import {
   fetchAssetMeta,
   fetchBusiestContracts,
   fetchContractActivity,
+  fetchContractCounts,
   fetchContractTransactions,
   fetchIndexStatus,
   indexerAvailable,
@@ -295,6 +296,173 @@ test.each([
   stubIndexer(200, body);
 
   await expect(fetchContractActivity("mainnet", "day")).rejects.toThrowError(
+    /malformed/,
+  );
+});
+
+const WEEK = {
+  from: "2026-12-20T00:00:00Z",
+  to: "2026-12-27T00:00:00Z",
+  step_seconds: 86_400,
+};
+const WIRE_SWAPPED = {
+  contract: CONTRACT,
+  function: "swap_chained",
+  calls: 1117,
+  calls_before: 1925,
+  first_hour: "2024-07-01T12:00:00Z",
+  steps: [160, 159, 158, 160, 160, 160, 160],
+};
+const WIRE_UNCALLED = {
+  contract: OTHER,
+  calls: 0,
+  calls_before: 0,
+  steps: [0, 0, 0, 0, 0, 0, 0],
+};
+
+test("reads how often certain contracts were called, also if never", async () => {
+  const fetchMock = stubIndexer(200, {
+    ...WEEK,
+    contracts: [WIRE_SWAPPED, WIRE_UNCALLED],
+  });
+
+  const counts = await fetchContractCounts("mainnet", [CONTRACT, OTHER]);
+  expect([...counts]).toEqual([
+    [
+      CONTRACT,
+      {
+        contract: CONTRACT,
+        functionName: "swap_chained",
+        calls: 1117,
+        callsBefore: 1925,
+        firstCalledAt: undefined,
+        inUseSince: "2024-07-01T12:00:00Z",
+        steps: WIRE_SWAPPED.steps,
+      },
+    ],
+    [
+      OTHER,
+      {
+        contract: OTHER,
+        functionName: undefined,
+        calls: 0,
+        callsBefore: 0,
+        firstCalledAt: undefined,
+        inUseSince: undefined,
+        steps: WIRE_UNCALLED.steps,
+      },
+    ],
+  ]);
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(
+    new RegExp(
+      `/contracts/counts\\?period=week&contracts=${CONTRACT},${OTHER}$`,
+    ),
+  );
+});
+
+test("a contract is new when its first call ever was within the week", async () => {
+  stubIndexer(200, {
+    ...WEEK,
+    contracts: [
+      { ...WIRE_SWAPPED, first_hour: "2026-12-20T00:00:00Z" },
+      { ...WIRE_UNCALLED, first_hour: "2026-12-19T23:00:00Z" },
+    ],
+  });
+
+  const counts = await fetchContractCounts("mainnet", [CONTRACT, OTHER]);
+  expect(counts.get(CONTRACT)!.firstCalledAt).toBe("2026-12-20T00:00:00Z");
+  expect(counts.get(OTHER)!.firstCalledAt).toBeUndefined();
+});
+
+test("what a contract was called for before the week says nothing about it", async () => {
+  stubIndexer(200, {
+    ...WEEK,
+    contracts: [
+      { ...WIRE_UNCALLED, calls_before: 3, function: "burn" },
+      { ...WIRE_SWAPPED, contract: CONTRACT, calls_before: null },
+    ],
+  });
+
+  const counts = await fetchContractCounts("mainnet", [OTHER, CONTRACT]);
+  expect(counts.get(OTHER)).toMatchObject({ calls: 0, callsBefore: 3 });
+  expect(counts.get(OTHER)!.functionName).toBeUndefined();
+  expect(counts.get(CONTRACT)!.callsBefore).toBeUndefined();
+});
+
+test("asks for at most 100 contracts at once, and for none not at all", async () => {
+  const asked: string[][] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    const contracts = url.split("contracts=")[1].split(",");
+    asked.push(contracts);
+    const entries = contracts.map((contract) => ({
+      ...WIRE_UNCALLED,
+      contract,
+    }));
+    return Response.json({ ...WEEK, contracts: entries });
+  });
+  const many = Array.from({ length: 201 }, (_, index) => `C${index}`);
+
+  const counts = await fetchContractCounts("mainnet", many);
+  expect(asked.map(({ length }) => length)).toEqual([100, 100, 1]);
+  expect(asked.flat()).toEqual(many);
+  expect([...counts.keys()]).toEqual(many);
+
+  expect(await fetchContractCounts("mainnet", [])).toEqual(new Map());
+  expect(asked).toHaveLength(3);
+});
+
+test("counts are all there or not at all", async () => {
+  vi.stubGlobal("fetch", async (url: string) => {
+    const contracts = url.split("contracts=")[1].split(",");
+    return contracts.length < 100
+      ? Response.json({ error: "too slow" }, { status: 500 })
+      : Response.json({
+          ...WEEK,
+          contracts: contracts.map((contract) => ({
+            ...WIRE_UNCALLED,
+            contract,
+          })),
+        });
+  });
+  const many = Array.from({ length: 101 }, (_, index) => `C${index}`);
+
+  await expect(fetchContractCounts("mainnet", many)).rejects.toThrow();
+});
+
+test.each([
+  ["no list", { ...WEEK }],
+  ["no moment", { ...WEEK, from: "last week", contracts: [WIRE_SWAPPED] }],
+  ["no time", { ...WEEK, from: WEEK.to, contracts: [WIRE_SWAPPED] }],
+  [
+    "steps of no length",
+    { ...WEEK, step_seconds: 0, contracts: [WIRE_SWAPPED] },
+  ],
+  ["a contract too few", { ...WEEK, contracts: [] }],
+  [
+    "a contract too many",
+    { ...WEEK, contracts: [WIRE_SWAPPED, WIRE_UNCALLED] },
+  ],
+  ["another contract", { ...WEEK, contracts: [WIRE_UNCALLED] }],
+  [
+    "a step too few",
+    { ...WEEK, contracts: [{ ...WIRE_SWAPPED, steps: [1117] }] },
+  ],
+  [
+    "calls in words",
+    { ...WEEK, contracts: [{ ...WIRE_SWAPPED, calls: "1117" }] },
+  ],
+  [
+    "a first call at no moment",
+    { ...WEEK, contracts: [{ ...WIRE_SWAPPED, first_hour: "long ago" }] },
+  ],
+  [
+    "a function without a name",
+    { ...WEEK, contracts: [{ ...WIRE_SWAPPED, function: 7 }] },
+  ],
+])("counts with %s are no counts", async (_, body) => {
+  stubIndexer(200, body);
+
+  await expect(fetchContractCounts("mainnet", [CONTRACT])).rejects.toThrowError(
     /malformed/,
   );
 });

@@ -35,6 +35,7 @@ import { groupByTransaction, type HistoryEntry } from "@/lib/history";
 import {
   fetchBusiestContracts,
   fetchContractActivity,
+  fetchContractCounts,
   fetchContractTransactions,
   fetchIndexStatus,
   fetchLedgerSoroban,
@@ -711,6 +712,19 @@ export function contractActivityQuery(
     queryKey: [network, "indexer", "contract-activity", period],
     queryFn: askForCount((signal) =>
       fetchContractActivity(network, period, signal),
+    ),
+    refetchInterval: refreshEvery(5 * 60_000, false),
+    refetchOnWindowFocus: true,
+    staleTime: 60_000,
+  });
+}
+
+/** How often certain contracts were called within 7 days. */
+export function contractCountsQuery(network: NetworkId, contracts: string[]) {
+  return queryOptions({
+    queryKey: [network, "indexer", "contract-counts", contracts],
+    queryFn: askForCount((signal) =>
+      fetchContractCounts(network, contracts, signal),
     ),
     refetchInterval: refreshEvery(5 * 60_000, false),
     refetchOnWindowFocus: true,

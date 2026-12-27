@@ -475,7 +475,7 @@ test("offers somewhere to begin, by names from the list only", async ({
   await expect(page).toHaveURL(`/account/${KRAKEN}`);
 });
 
-test("leads to the page about contracts, on a phone without the header", async ({
+test("leads to contracts and projects, on a phone without the header", async ({
   page,
 }) => {
   await page.goto("/");
@@ -489,9 +489,13 @@ test("leads to the page about contracts, on a phone without the header", async (
     "XLM",
     "USDC",
     "Contracts",
+    "Projects",
   ]);
   await start.getByRole("link", { name: "Contracts" }).click();
   await expect(page).toHaveURL("/contracts");
+  await page.goBack();
+  await start.getByRole("link", { name: "Projects" }).click();
+  await expect(page).toHaveURL("/projects");
 });
 
 test("without prices the page still says everything else", async ({ page }) => {

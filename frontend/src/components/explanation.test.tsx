@@ -96,10 +96,10 @@ test("what is on screen stays when only its refresh failed", async () => {
 });
 
 test("a failure is put down to the servers that were asked", () => {
-  const reasonOf = (error: Error, isOwnCount: boolean) => {
+  const reasonOf = (error: Error, source?: "count" | "list") => {
     const query = { error, refetch: () => undefined };
     const { container, unmount } = renderInApp(
-      <NotLoaded what="the calls" isOwnCount={isOwnCount} query={query} />,
+      <NotLoaded what="the calls" source={source} query={query} />,
     );
     const reason = container.querySelector("p")?.textContent;
     unmount();
@@ -107,11 +107,11 @@ test("a failure is put down to the servers that were asked", () => {
   };
   const refused = new UpstreamError("too many requests", 429);
 
-  expect(reasonOf(new Error("down"), false)).toMatch(
-    /public servers, and none/,
-  );
-  expect(reasonOf(refused, false)).toMatch(/public servers, and they refuse/);
-  expect(reasonOf(new Error("down"), true)).toMatch(/its server gave no/);
-  expect(reasonOf(refused, true)).toMatch(/its server refuses/);
-  expect(reasonOf(refused, true)).not.toContain("public");
+  expect(reasonOf(new Error("down"))).toMatch(/public servers, and none/);
+  expect(reasonOf(refused)).toMatch(/public servers, and they refuse/);
+  expect(reasonOf(new Error("down"), "count")).toMatch(/its server gave no/);
+  expect(reasonOf(refused, "count")).toMatch(/its server refuses/);
+  expect(reasonOf(refused, "count")).not.toContain("public");
+  expect(reasonOf(new Error("down"), "list")).toMatch(/on GitHub, which gave/);
+  expect(reasonOf(refused, "list")).toMatch(/on GitHub, which refuses/);
 });
