@@ -3,11 +3,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Address } from "@/components/address";
-import {
-  AddressLabel,
-  MemoNotice,
-  WarningNotice,
-} from "@/components/address-label";
 import { AssetLink } from "@/components/asset-link";
 import {
   DataCell,
@@ -22,20 +17,15 @@ import { NotLoaded, PartNotLoaded } from "@/components/explanation";
 import { Columns, Message, Panel } from "@/components/panel";
 import { StatRow } from "@/components/stat";
 import { Skeleton } from "@/components/ui/skeleton";
-import { UntrustedText } from "@/components/untrusted-text";
 import { WebsiteNotice } from "@/components/website";
 import { When, WhenSwitch } from "@/components/when";
 import { About, DataEntries } from "@/features/account/about";
 import { Balances } from "@/features/account/balances";
 import { Issued } from "@/features/account/issued";
 import { AccountStats, AccountStatsSkeleton } from "@/features/account/stats";
+import { AddressShell } from "@/features/address-shell";
 import { KindBar, KindBarSkeleton } from "@/features/kind-bar";
-import {
-  EntityShell,
-  TabLink,
-  ValueBar,
-  type EntityTab,
-} from "@/features/entity-shell";
+import { TabLink, ValueBar, type EntityTab } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
 import {
@@ -54,8 +44,7 @@ import { codeQuery } from "@/lib/code-query";
 import { paymentsQuery } from "@/lib/flow/queries";
 import { formatMinute, formatSpan } from "@/lib/flow/text";
 import { formatDecimalDisplay, truncateMiddle } from "@/lib/format";
-import { identiconFace } from "@/lib/identicon";
-import { markOf, reportOfWebsite, useLabels, warningOf } from "@/lib/labels";
+import { reportOfWebsite, useLabels } from "@/lib/labels";
 import { useSeo } from "@/lib/seo";
 import {
   NotFoundError,
@@ -429,10 +418,8 @@ function Account({ id }: { id: string }) {
   // so the id is set aside and the lookup uses the account
   const muxed = resolveMuxed(id);
   const ledgerAddress = muxed?.base ?? id;
-  const mark = markOf(labels, ledgerAddress);
-  const { known } = mark;
-
   const account = useQuery(accountQuery(ACTIVE_NETWORK, ledgerAddress));
+  const isReported = labels?.reports.has(ledgerAddress) ?? false;
   const website = reportOfWebsite(labels, account.data?.home_domain ?? "");
   // nothing can pay or be paid by an account that does not exist, so one
   // with payments was closed, and the last of them is when
@@ -500,36 +487,22 @@ function Account({ id }: { id: string }) {
   }
 
   return (
-    <EntityShell
-      title={
-        known === undefined ? (
-          "Account"
-        ) : (
-          <UntrustedText value={known.name} maxLength={60} />
-        )
-      }
-      art={identiconFace(ledgerAddress) ?? undefined}
-      hasWarning={warningOf(mark) !== undefined}
-      identifier={
-        <>
-          {known?.tags?.includes("memo-required") ? <MemoNotice /> : null}
-          <Address value={id} full byKind />
-        </>
-      }
-      summary={<AddressLabel address={ledgerAddress} />}
+    <AddressShell
+      address={ledgerAddress}
+      shown={id}
+      sort="account"
       notice={
         <>
-          <WarningNotice mark={mark} subject="account" />
-          {mark.report === undefined && website !== undefined ? (
+          {isReported || website === undefined ? null : (
             <WebsiteNotice website={website} whose="that this account names" />
-          ) : null}
+          )}
           {closed}
         </>
       }
       tabs={tabs}
     >
       {message}
-    </EntityShell>
+    </AddressShell>
   );
 }
 

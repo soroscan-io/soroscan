@@ -21,6 +21,8 @@ export interface EntityTab {
 
 interface HeroProps {
   title: ReactNode;
+  /** what sort of thing it is, in a few words after the title */
+  kind?: ReactNode;
   /** what stands beside the title */
   action?: ReactNode;
   /** what the page is about, in squares */
@@ -43,6 +45,7 @@ const BACKDROP_SIZE = 256;
 /** What the page is about. */
 function Hero({
   title,
+  kind,
   action,
   art,
   picture,
@@ -83,9 +86,14 @@ function Hero({
             <div className="sm:row-span-2 sm:self-start">{shown}</div>
           ) : null}
           <div className="flex min-w-0 items-center gap-4 max-sm:justify-between">
-            <h1 className="min-w-0 text-3xl font-medium tracking-tight wrap-break-word">
-              {title}
-            </h1>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <h1 className="min-w-0 text-3xl font-medium tracking-tight wrap-break-word">
+                {title}
+              </h1>
+              {kind === undefined ? null : (
+                <p className="text-pretty text-muted-foreground">{kind}</p>
+              )}
+            </div>
             {action}
           </div>
           {/* on a phone the picture stands beside the title only, which leaves

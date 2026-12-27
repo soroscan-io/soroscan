@@ -1408,7 +1408,7 @@ test("the logo of a project stands wherever the project does", async ({
 
   await page.goto(`/contract/${ROUTER}`);
   await expect(
-    page.getByText("Service contract").locator("..").locator(logos),
+    page.getByRole("link", { name: "Swap", exact: true }).locator(logos),
   ).toBeVisible();
   await page.keyboard.press("/");
   await page.keyboard.type("swap");

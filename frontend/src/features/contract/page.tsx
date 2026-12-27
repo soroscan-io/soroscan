@@ -1,22 +1,19 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { Address } from "@/components/address";
-import { AddressLabel, WarningNotice } from "@/components/address-label";
 import { NotLoaded } from "@/components/explanation";
-import { UntrustedText } from "@/components/untrusted-text";
 import { WebsiteNotice } from "@/components/website";
+import { AddressShell } from "@/features/address-shell";
 import { Calls } from "@/features/contract/calls";
 import { ContractDetails } from "@/features/contract/details";
 import { Functions, ListSkeleton } from "@/features/contract/functions";
 import { ContractStatsSkeleton } from "@/features/contract/stats";
 import { Storage } from "@/features/contract/storage";
-import { EntityShell, type EntityTab } from "@/features/entity-shell";
+import type { EntityTab } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
 import { truncateMiddle } from "@/lib/format";
-import { identiconFace } from "@/lib/identicon";
-import { markOf, useLabels, warningOf } from "@/lib/labels";
+import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { contractCodeQuery, contractInstanceQuery } from "@/lib/queries";
 import { reportedWebsiteIn } from "@/lib/reported-websites";
@@ -40,9 +37,6 @@ function NoContract({ id }: { id: string }) {
 
 function Contract({ id }: { id: string }) {
   const labels = useLabels();
-  const mark = markOf(labels, id);
-  const { known } = mark;
-
   const instance = useQuery(contractInstanceQuery(ACTIVE_NETWORK, id));
   const live = instance.data?.instance;
   const wasmHash =
@@ -52,6 +46,7 @@ function Contract({ id }: { id: string }) {
     enabled: wasmHash !== undefined,
   });
   const { title, description } = code.data?.notes ?? {};
+  const isReported = labels?.reports.has(id) ?? false;
   const website = reportedWebsiteIn(labels, [title, description].join(" "));
   useSeo({
     title: `Contract ${truncateMiddle(id, 6)} - Soroscan`,
@@ -105,25 +100,13 @@ function Contract({ id }: { id: string }) {
   }
 
   return (
-    <EntityShell
-      title={
-        known === undefined ? (
-          "Contract"
-        ) : (
-          <UntrustedText value={known.name} maxLength={60} />
-        )
-      }
-      art={identiconFace(id) ?? undefined}
-      hasWarning={warningOf(mark) !== undefined}
-      identifier={<Address value={id} full byKind />}
-      summary={<AddressLabel address={id} />}
+    <AddressShell
+      address={id}
+      sort="contract"
       notice={
-        <>
-          <WarningNotice mark={mark} subject="contract" />
-          {mark.report === undefined && website !== undefined ? (
-            <WebsiteNotice website={website} whose="that its author names" />
-          ) : null}
-        </>
+        isReported || website === undefined ? null : (
+          <WebsiteNotice website={website} whose="that its author names" />
+        )
       }
       tabs={tabs}
     >
@@ -132,7 +115,7 @@ function Contract({ id }: { id: string }) {
       ) : (
         <NoContract id={id} />
       )}
-    </EntityShell>
+    </AddressShell>
   );
 }
 
