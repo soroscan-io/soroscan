@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Backdrop } from "@/components/backdrop";
+import type { Icon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
 import { PixelArt, PixelTile } from "@/components/pixel-art";
 import { StatRow } from "@/components/stat";
@@ -206,10 +207,13 @@ export function TabLink({
 
 /** One fact in a list of them, side by side where there is room for it. */
 export function Row({
+  icon: Picture,
   label,
   hint,
   children,
 }: {
+  /** the same for the same sort of fact; none where somebody else wrote the label */
+  icon?: Icon;
   label: ReactNode;
   hint?: ReactNode;
   children: ReactNode;
@@ -217,10 +221,21 @@ export function Row({
   return (
     <div className="grid grid-cols-1 gap-y-0.5 py-2 @xl:grid-cols-[13rem_minmax(0,1fr)] @xl:gap-x-8">
       <dt className="flex items-center gap-1.5 self-start text-muted-foreground">
+        {Picture === undefined ? null : (
+          <Picture className="me-0.5 size-4 shrink-0" aria-hidden="true" />
+        )}
         {label}
         {hint === undefined ? null : <InfoHint>{hint}</InfoHint>}
       </dt>
-      <dd className="min-w-0">{children}</dd>
+      <dd
+        className={cn(
+          "min-w-0",
+          // in line with the label above it and not with the icon
+          Picture && "ps-6 @xl:ps-0",
+        )}
+      >
+        {children}
+      </dd>
     </div>
   );
 }

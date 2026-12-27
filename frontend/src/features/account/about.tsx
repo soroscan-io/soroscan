@@ -1,4 +1,13 @@
-import { Lock } from "lucide-react";
+import {
+  ChartNoAxesColumnIncreasing,
+  Globe,
+  KeyRound,
+  ListOrdered,
+  Lock,
+  Rows3,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
 import { Address } from "@/components/address";
 import { Panel } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
@@ -63,6 +72,7 @@ export function About({
       <dl>
         {muxed === undefined ? null : (
           <Row
+            icon={Users}
             label="Shared account"
             hint="This is a muxed address: one ledger account shared by many users, told apart by a subaccount id. Balances and history belong to the account, not to the id."
           >
@@ -72,6 +82,7 @@ export function About({
         )}
         {domain ? (
           <Row
+            icon={Globe}
             label="Home domain"
             hint="A domain the account names. Anyone can write any domain here, and a wallet app may add its own for its users. It counts only if the stellar.toml on that domain lists this account."
           >
@@ -82,6 +93,7 @@ export function About({
           </Row>
         ) : null}
         <Row
+          icon={KeyRound}
           label="Who signs"
           hint="Every signer has a weight, and a transaction needs enough of it. That way one account can belong to several people, or be locked for good."
         >
@@ -118,6 +130,7 @@ export function About({
         </Row>
         {hasRules ? (
           <Row
+            icon={SlidersHorizontal}
             label="As an issuer"
             hint="Rules this account set for the tokens it issues. They apply to everybody who holds one of them."
           >
@@ -125,6 +138,7 @@ export function About({
           </Row>
         ) : null}
         <Row
+          icon={ChartNoAxesColumnIncreasing}
           label="Thresholds"
           hint="The signature weight an operation needs, by category. A transaction is rejected unless its signatures add up to the threshold it falls under."
         >
@@ -134,6 +148,7 @@ export function About({
           </span>
         </Row>
         <Row
+          icon={ListOrdered}
           label="Sequence"
           hint="The number of the last transaction this account submitted; the next one must use the number after it."
         >
@@ -144,6 +159,7 @@ export function About({
           />
         </Row>
         <Row
+          icon={Rows3}
           label="Subentries"
           hint="Trustlines, offers, signers, and data entries. Each one locks 0.5 XLM of reserve."
         >

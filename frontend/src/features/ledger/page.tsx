@@ -1,9 +1,21 @@
 import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Hash,
+  Link as LinkIcon,
+  Lock,
+  type LucideIcon,
+  Maximize,
+  ReceiptText,
+  Tag,
+} from "lucide-react";
 import { Address } from "@/components/address";
 import { Explanation, NotLoaded } from "@/components/explanation";
+import { XlmIcon } from "@/components/icons";
 import { Panel } from "@/components/panel";
 import { Stat, StatRow, StatSkeleton } from "@/components/stat";
 import { EntityShell, Row } from "@/features/entity-shell";
@@ -192,18 +204,26 @@ function About({ ledger }: { ledger: LedgerRecord }) {
   return (
     <Panel title="About this ledger">
       <dl className="grid lg:grid-cols-2 lg:gap-x-12">
-        <Row label="Closed">{formatTimestamp(ledger.closed_at)}</Row>
+        <Row icon={Clock} label="Closed">
+          {formatTimestamp(ledger.closed_at)}
+        </Row>
         <Row
+          icon={Tag}
           label="Protocol"
           hint="The version of the rules the network followed."
         >
           {ledger.protocol_version}
         </Row>
-        <Row label="Hash" hint="The fingerprint of everything in this ledger.">
+        <Row
+          icon={Hash}
+          label="Hash"
+          hint="The fingerprint of everything in this ledger."
+        >
           <Address value={ledger.hash} />
         </Row>
         {ledger.prev_hash === undefined ? null : (
           <Row
+            icon={LinkIcon}
             label="Previous hash"
             hint="Each ledger names the one before it, which is what makes them a chain."
           >
@@ -217,6 +237,7 @@ function About({ ledger }: { ledger: LedgerRecord }) {
         )}
         {ledger.total_coins === undefined ? null : (
           <Row
+            icon={XlmIcon}
             label="XLM counted"
             hint={
               hasMarket(ACTIVE_NETWORK)
@@ -229,6 +250,7 @@ function About({ ledger }: { ledger: LedgerRecord }) {
         )}
         {ledger.fee_pool === undefined ? null : (
           <Row
+            icon={ReceiptText}
             label="Fee pool"
             hint="All fees paid up to this ledger. Nobody can spend from it."
           >
@@ -237,6 +259,7 @@ function About({ ledger }: { ledger: LedgerRecord }) {
         )}
         {ledger.base_fee_in_stroops === undefined ? null : (
           <Row
+            icon={ReceiptText}
             label="Base fee"
             hint="The least each operation had to pay. 1 XLM is 10,000,000 stroops."
           >
@@ -245,6 +268,7 @@ function About({ ledger }: { ledger: LedgerRecord }) {
         )}
         {ledger.base_reserve_in_stroops === undefined ? null : (
           <Row
+            icon={Lock}
             label="Base reserve"
             hint="What an account has to leave untouched for each thing it keeps on the network."
           >
@@ -253,6 +277,7 @@ function About({ ledger }: { ledger: LedgerRecord }) {
         )}
         {ledger.max_tx_set_size === undefined ? null : (
           <Row
+            icon={Maximize}
             label="Room for"
             hint="The most operations that fit into one ledger. Contract calls have a limit of their own."
           >
