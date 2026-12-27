@@ -345,6 +345,28 @@ test("names the contracts that are called the most", async ({ page }) => {
   await expect(page).toHaveURL(`/contract/${C1}`);
 });
 
+test("a page opened from far down begins at its top, and going back finds the place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/");
+  const contract = panel(page, "Most used contracts").locator(
+    `a[href="/contract/${C1}"]`,
+  );
+  const place = () => page.evaluate(() => window.scrollY);
+  await contract.scrollIntoViewIfNeeded();
+  expect(await place()).toBeGreaterThan(600);
+
+  await contract.click();
+  await expect(
+    page.getByRole("heading", { name: "Contract", exact: true }),
+  ).toBeVisible();
+  expect(await place()).toBe(0);
+
+  await page.goBack();
+  await expect(contract).toBeInViewport();
+});
+
 test("says when the count of calls is late, empty, or missing", async ({
   page,
 }) => {
