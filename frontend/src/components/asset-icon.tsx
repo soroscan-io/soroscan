@@ -3,7 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import xlmIcon from "@/assets/xlm.svg";
 import { isNativeAsset } from "@/lib/asset-meta";
 import { assetIconUrl } from "@/lib/indexer/client";
-import { useLabels } from "@/lib/labels";
+import { projectOf, useLabels, type Labels } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,22 @@ function hueOf(code: string) {
     hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
   }
   return hash % 360;
+}
+
+/** Where its picture can come from, the best one first. */
+function picturesOf(labels: Labels, code: string, issuer?: string): string[] {
+  if (issuer === undefined) {
+    return [];
+  }
+  const project = projectOf(labels, issuer);
+  const listed = project?.tokens.find(
+    (token) => token.code === code && token.issuer === issuer,
+  );
+  return [
+    listed?.logo,
+    assetIconUrl(ACTIVE_NETWORK, code, issuer),
+    listed && project?.logo,
+  ].filter((picture) => picture !== undefined);
 }
 
 interface AssetIconProps {
@@ -27,8 +43,10 @@ interface AssetIconProps {
  * ships its bundled logo. An issued asset starts as a deterministic
  * letter chip and upgrades in place once the soroscan icon proxy serves
  * the logo its issuer published over SEP-1; the proxy fetches and caches
- * issuer images so viewers never talk to issuer hosts themselves. No
- * logo, a failed load, or a network without the proxy keeps the chip.
+ * issuer images so viewers never talk to issuer hosts themselves. An
+ * issuer that published none can still be in the public list: then the token
+ * wears the logo it has there, or that of its project. Without any the chip
+ * stays.
  */
 export function AssetLogo({
   code,
@@ -36,8 +54,9 @@ export function AssetLogo({
   size = 20,
   className,
 }: AssetIconProps) {
+  const labels = useLabels();
   const [loadedSrc, setLoadedSrc] = useState<string>();
-  const [failedSrc, setFailedSrc] = useState<string>();
+  const [failedSrcs, setFailedSrcs] = useState<string[]>([]);
   if (isNativeAsset(code, issuer)) {
     return (
       <img
@@ -50,10 +69,9 @@ export function AssetLogo({
       />
     );
   }
-  const src =
-    issuer === undefined
-      ? undefined
-      : assetIconUrl(ACTIVE_NETWORK, code, issuer);
+  const src = picturesOf(labels, code, issuer).find(
+    (picture) => !failedSrcs.includes(picture),
+  );
   return (
     <span
       className={cn("relative flex shrink-0", className)}
@@ -76,7 +94,7 @@ export function AssetLogo({
           background: `hsl(${hueOf(code)} 55% 45%)`,
         }}
       />
-      {src !== undefined && failedSrc !== src ? (
+      {src !== undefined ? (
         <img
           src={src}
           width={size}
@@ -84,9 +102,9 @@ export function AssetLogo({
           alt=""
           loading="lazy"
           onLoad={() => setLoadedSrc(src)}
-          onError={() => setFailedSrc(src)}
+          onError={() => setFailedSrcs((failed) => [...failed, src])}
           className={cn(
-            "absolute inset-0 h-full w-full rounded-full transition-opacity",
+            "absolute inset-0 h-full w-full rounded-full object-contain transition-opacity",
             loadedSrc === src ? "opacity-100" : "opacity-0",
           )}
         />

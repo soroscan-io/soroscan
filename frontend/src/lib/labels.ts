@@ -71,6 +71,11 @@ export interface Report {
 /** A token that somebody issued, which is every one but XLM. */
 export type IssuedToken = Required<AssetRef>;
 
+interface ProjectToken extends IssuedToken {
+  /** only when it looks different from its project and its issuer has none */
+  logo?: string;
+}
+
 /** Who builds something on Stellar, and what is known to be theirs. */
 export interface Project {
   /** its name in the address of its page */
@@ -86,7 +91,7 @@ export interface Project {
   docs?: string;
   sourceCode?: string;
   /** the main one first */
-  tokens: IssuedToken[];
+  tokens: ProjectToken[];
   /** at least one, in the order of the list */
   addresses: string[];
 }
@@ -149,21 +154,6 @@ function isAddress(text: string): boolean {
   return type === "account" || type === "contract";
 }
 
-/** The tokens that one of the project's own addresses issues, each once. */
-function tokensOf(entries: unknown, addresses: string[]): IssuedToken[] {
-  if (!Array.isArray(entries)) {
-    return [];
-  }
-  return [...new Set(entries)].flatMap((entry) => {
-    const found = typeof entry === "string" ? readId(entry) : undefined;
-    if (found?.type !== "asset") {
-      return [];
-    }
-    const [code, issuer] = found.value.split("-");
-    return addresses.includes(issuer) ? [{ code, issuer }] : [];
-  });
-}
-
 /** The addresses of each project, which the list keeps with their names. */
 function addressesByProject(
   names: ReadonlyMap<string, Record<string, unknown>>,
@@ -188,6 +178,29 @@ function readLogo(value: unknown, labelUrls: string[]): string | undefined {
   // read by the browser first, because dots in it can lead out of that place
   const link = isLink(value) ? new URL(value).href : "";
   return labelUrls.some((url) => link.startsWith(`${url}/`)) ? link : undefined;
+}
+
+/** The tokens that one of the project's own addresses issues, each once. */
+function tokensOf(
+  { tokens, token_logos }: Record<string, unknown>,
+  addresses: string[],
+  labelUrls: string[],
+): ProjectToken[] {
+  if (!Array.isArray(tokens)) {
+    return [];
+  }
+  const logos = new Map(Object.entries(token_logos ?? {}));
+  return [...new Set(tokens)].flatMap((entry) => {
+    const found = typeof entry === "string" ? readId(entry) : undefined;
+    if (found?.type !== "asset") {
+      return [];
+    }
+    const [code, issuer] = found.value.split("-");
+    const logo = readLogo(logos.get(found.value), labelUrls);
+    return addresses.includes(issuer)
+      ? [{ code, issuer, ...(logo !== undefined && { logo }) }]
+      : [];
+  });
 }
 
 /** A link or a token that is not what it should be is left out alone. */
@@ -217,7 +230,7 @@ function readProject(
     website: isLink(website) ? website : undefined,
     docs: isLink(docs) ? docs : undefined,
     sourceCode: isLink(record.source_code) ? record.source_code : undefined,
-    tokens: tokensOf(record.tokens, addresses),
+    tokens: tokensOf(record, addresses, labelUrls),
     addresses,
   };
 }

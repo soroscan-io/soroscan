@@ -1,8 +1,10 @@
+import { fireEvent } from "@testing-library/react";
 import { expect, test } from "vitest";
 import xlmIcon from "@/assets/xlm.svg";
 import { assetIconUrl } from "@/lib/indexer/client";
+import type { Labels } from "@/lib/labels";
 import { renderInApp } from "@/test-app";
-import { AssetIcon } from "./asset-icon";
+import { AssetIcon, AssetLogo } from "./asset-icon";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
@@ -38,4 +40,62 @@ test("a token of a reported issuer carries a warning beside its logo", () => {
   expect(imageSources(reported.container)).toEqual([
     assetIconUrl("mainnet", "BTC", ISSUER),
   ]);
+});
+
+const LOGO = "https://soroscan-io.github.io/address-labels/logos/blend.png";
+const SOURCE = "https://docs.blend.capital/mainnet-deployments";
+const WITH_PROJECT: Labels = {
+  names: new Map([
+    [ISSUER, { name: "Blend", kind: "defi", source: SOURCE, project: "blend" }],
+  ]),
+  reports: new Map(),
+  projects: new Map([
+    [
+      "blend",
+      {
+        id: "blend",
+        name: "Blend",
+        kind: "defi",
+        about: "People lend and borrow tokens here.",
+        logo: LOGO,
+        tokens: [{ code: "BLND", issuer: ISSUER }],
+        addresses: [ISSUER],
+      },
+    ],
+  ]),
+};
+
+test("a token whose issuer published no logo wears that of its project", () => {
+  const { container } = renderInApp(
+    <AssetLogo code="BLND" issuer={ISSUER} />,
+    WITH_PROJECT,
+  );
+  expect(imageSources(container)).toEqual([
+    assetIconUrl("mainnet", "BLND", ISSUER),
+  ]);
+  fireEvent.error(container.querySelector("img")!);
+  expect(imageSources(container)).toEqual([LOGO]);
+  fireEvent.error(container.querySelector("img")!);
+  expect(imageSources(container)).toEqual([]);
+  expect(container.querySelector("[data-glyph=B]")).not.toBeNull();
+});
+
+test("a token with a logo of its own in the list wears that one first", () => {
+  const own = LOGO.replace("blend", `BLND-${ISSUER}`);
+  const project = WITH_PROJECT.projects!.get("blend")!;
+  const tokens = [{ code: "BLND", issuer: ISSUER, logo: own }];
+  const { container } = renderInApp(<AssetLogo code="BLND" issuer={ISSUER} />, {
+    ...WITH_PROJECT,
+    projects: new Map([["blend", { ...project, tokens }]]),
+  });
+  expect(imageSources(container)).toEqual([own]);
+});
+
+test("another token of the same issuer does not borrow that logo", () => {
+  const { container } = renderInApp(
+    <AssetLogo code="BTC" issuer={ISSUER} />,
+    WITH_PROJECT,
+  );
+  fireEvent.error(container.querySelector("img")!);
+  expect(imageSources(container)).toEqual([]);
 });
