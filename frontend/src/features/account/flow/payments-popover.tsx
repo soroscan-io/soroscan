@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { Address } from "@/components/address";
-import { ReportNotice } from "@/components/address-label";
+import { WarningNotice } from "@/components/address-label";
 import {
   Popover,
   PopoverContent,
@@ -14,7 +14,7 @@ import type { Party } from "@/lib/flow/parties";
 import { codeOf, count, formatMinute } from "@/lib/flow/text";
 import type { Money, Transfer } from "@/lib/flow/transfers";
 import { formatAmount } from "@/lib/format";
-import { kindOf } from "@/lib/labels";
+import { kindOf, markOf, warningOf } from "@/lib/labels";
 import { appPath } from "@/lib/network";
 
 function Amount({ money }: { money: Money }) {
@@ -60,8 +60,8 @@ export function PaymentsPopover({
 }) {
   const { flow } = useFlowScene();
   const { address, asset, transfers } = party;
-  const known = flow.labels.names.get(address);
-  const report = flow.labels.reports.get(address);
+  const mark = markOf(flow.labels, address);
+  const { known } = mark;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -101,13 +101,13 @@ export function PaymentsPopover({
             </Link>
           )}
         </div>
-        {isTrade ? null : report === undefined ? (
+        {isTrade ? null : warningOf(mark) === undefined ? (
           <LookAlikeWarning
             original={flow.lookAlikes.get(address)}
             className="border-b px-4 py-3"
           />
         ) : (
-          <ReportNotice report={report} className="rounded-none border-b" />
+          <WarningNotice mark={mark} className="rounded-none border-b" />
         )}
         <ul className="max-h-72 overflow-y-auto p-2">
           {transfers.map((transfer, index) => (

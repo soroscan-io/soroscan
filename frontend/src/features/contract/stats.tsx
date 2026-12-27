@@ -1,158 +1,165 @@
-import { useQuery } from "@tanstack/react-query";
-import { Stat, StatRow, StatSkeleton } from "@/components/stat";
-import { UntrustedText } from "@/components/untrusted-text";
+import type { ReactNode } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { Check } from "lucide-react";
+import { Stat, StatNote, StatRow, StatSkeleton } from "@/components/stat";
 import { When } from "@/components/when";
-import { TabLink } from "@/features/entity-shell";
+import { useBuildProof } from "@/features/contract/use-build-proof";
 import { useLatestCalls } from "@/features/contract/use-latest-calls";
-import { chainNow } from "@/lib/clock";
-import { contractLife } from "@/lib/contract-life";
-import { count, formatSpan } from "@/lib/flow/text";
+import { ValueBar } from "@/features/entity-shell";
+import { CallsStat } from "@/features/projects/calls-stat";
+import { InUseSince } from "@/features/projects/in-use-since";
+import type { ContractExecutable } from "@/lib/contract";
 import { indexerAvailable, isLate } from "@/lib/indexer/client";
 import { ACTIVE_NETWORK } from "@/lib/network";
-import {
-  healthQuery,
-  type ContractCodeDetails,
-  type ContractInstanceDetails,
-} from "@/lib/queries";
+import { addUp } from "@/lib/projects";
+import { contractCountsQuery, type ContractCodeDetails } from "@/lib/queries";
 
 // shared with the placeholder, so the two cannot name a number differently
 const STAT = {
-  last: {
+  change: {
     index: 0,
-    label: "Last called",
-    hint: "When a transaction called this contract directly for the last time. Calls that came from other contracts are not in it.",
+    label: "Code can change",
+    hint: "Many contracts can replace their own code, to fix a mistake or to do something else from then on. Whether this one can is read from the code itself. Other contracts that it uses can still change.",
   },
-  latest: {
+  source: {
     index: 1,
-    label: "Latest calls",
-    hint: "How long its newest calls took to come in, which shows how busy it is.",
+    label: "Source code",
+    hint: "Proven means that GitHub built exactly this code from source code that everybody can read, and signed a record of it. Partly proven means that the author also wrote the steps of that build, which can put in other code. Neither is a promise that the contract is safe.",
   },
-  functions: {
-    index: 2,
-    label: "Functions",
-    hint: "What others can ask this contract to do.",
-  },
-  life: {
+  calls: { index: 2 },
+  since: {
     index: 3,
-    label: "Stays active for",
-    hint: "A contract pays to be kept ready. When that runs out it is archived, not gone: it can be brought back, and anybody can pay to keep it for longer.",
+    hint: "When a transaction called this contract directly for the first time.",
   },
 };
 
-function CallStats({ contractId }: { contractId: string }) {
-  const { query } = useLatestCalls(contractId);
-  if (!indexerAvailable(ACTIVE_NETWORK)) {
-    return null;
+const WAITING = (
+  <StatNote>
+    <ValueBar className="h-4 w-36 max-w-full" />
+  </StatNote>
+);
+
+const LAST_CALLED = <ValueBar className="h-4 w-32 max-w-full" />;
+
+const UNREADABLE = "its code cannot be read";
+
+interface TrustProps {
+  executable: ContractExecutable;
+  code: UseQueryResult<ContractCodeDetails>;
+}
+
+function ChangeStat({ executable, code }: TrustProps) {
+  const answer = (value: string, note: string) => (
+    <Stat {...STAT.change} value={value} sub={<StatNote>{note}</StatNote>} />
+  );
+  if (executable.kind === "stellarAsset") {
+    return answer("No", "only with the network");
   }
-  if (query.isPending) {
-    return (
+  if (executable.lender !== undefined) {
+    return answer("Yes", "another contract decides");
+  }
+  if (code.isPending) {
+    return <StatSkeleton {...STAT.change} sub={WAITING} />;
+  }
+  if (code.isError) {
+    return answer("-", "could not be loaded");
+  }
+  switch (code.data.canChange) {
+    case true:
+      return answer("Yes", "its own code decides who may");
+    case false:
+      return answer("No", "not even its author can");
+    default:
+      return answer("-", UNREADABLE);
+  }
+}
+
+function SourceStat({ executable, code }: TrustProps) {
+  const notes = code.data?.notes;
+  const proof = useBuildProof(executable, notes);
+  const answer = (value: ReactNode, note: string) => (
+    <Stat {...STAT.source} value={value} sub={<StatNote>{note}</StatNote>} />
+  );
+  if (executable.kind === "stellarAsset") {
+    return answer("Public", "part of the network");
+  }
+  if (code.isError) {
+    return answer("-", "could not be loaded");
+  }
+  if (code.data !== undefined && code.data.code === undefined) {
+    return answer("-", UNREADABLE);
+  }
+  if (notes !== undefined && notes.repository === undefined) {
+    return answer("Not named", "the code does not say where");
+  }
+  if (proof.isPending) {
+    return <StatSkeleton {...STAT.source} sub={WAITING} />;
+  }
+  switch (proof.data?.kind) {
+    case "built":
+      return proof.data.ownSteps === undefined
+        ? answer(
+            <span className="flex h-[1lh] items-center gap-1.5 text-emerald-800 dark:text-emerald-400">
+              <Check className="size-5 shrink-0" aria-hidden="true" />
+              Proven
+            </span>,
+            "built by GitHub",
+          )
+        : answer("Partly proven", "its author wrote the build steps");
+    case "none":
+      return answer("Claimed", "only its author says so");
+    case "unclear":
+      return answer("-", "it could not be checked");
+    default:
+      return answer("-", "GitHub did not answer");
+  }
+}
+
+function UseStats({ contractId }: { contractId: string }) {
+  const counts = useQuery(contractCountsQuery(ACTIVE_NETWORK, [contractId]));
+  const { query: calls } = useLatestCalls(contractId);
+  const { indexed = [], indexStatus } = calls.data ?? {};
+  const isCurrent = calls.isSuccess && !isLate(indexStatus);
+
+  let use = counts.data && addUp([contractId], counts.data);
+  if (use !== undefined && use.inUseSince === undefined) {
+    // the calls are asked for more often, so the first one can be there already
+    const first = indexed.at(-1)?.closedAt;
+    use = { ...use, firstCalledAt: first, inUseSince: first };
+  }
+  const unused = isCurrent ? "never called directly" : "no call known so far";
+  const last =
+    isCurrent && indexed.length > 0 ? (
       <>
-        <StatSkeleton {...STAT.last} />
-        <StatSkeleton {...STAT.latest} />
+        last called <When at={indexed[0].closedAt} isShort />
       </>
-    );
-  }
-  if (query.isError) {
-    return (
-      <>
-        <Stat {...STAT.last} value="-" sub="could not be loaded" />
-        <Stat {...STAT.latest} value="-" />
-      </>
-    );
-  }
-  const { indexed, nextCursor, indexStatus } = query.data;
-  const [newest, oldest] = [indexed.at(0), indexed.at(-1)];
-  if (newest === undefined || oldest === undefined) {
-    const sub = isLate(indexStatus) ? "none known so far" : "never directly";
-    return (
-      <>
-        <Stat {...STAT.last} value="-" sub={sub} />
-        <Stat {...STAT.latest} value="0" />
-      </>
-    );
-  }
-  const span = formatSpan(chainNow() - Date.parse(oldest.closedAt));
+    ) : null;
   return (
     <>
-      <Stat
-        {...STAT.last}
-        value={<When at={newest.closedAt} />}
-        sub={<UntrustedText value={newest.functionName} maxLength={32} />}
-      />
-      <Stat
-        {...STAT.latest}
-        value={count(indexed.length, "call")}
-        sub={
-          nextCursor !== undefined
-            ? `in the last ${span}`
-            : isLate(indexStatus)
-              ? "known so far"
-              : "in its whole history"
-        }
+      <CallsStat {...STAT.calls} use={use} isFailed={counts.isError} />
+      <InUseSince
+        {...STAT.since}
+        use={use}
+        isFailed={counts.isError}
+        unused={calls.isPending ? LAST_CALLED : unused}
+        sub={calls.isPending ? LAST_CALLED : last}
       />
     </>
   );
 }
 
-function LifeStat({ liveUntil }: { liveUntil: number }) {
-  // one answer is enough, a contract is kept for weeks
-  const health = useQuery({
-    ...healthQuery(ACTIVE_NETWORK),
-    refetchInterval: false,
-  });
-  if (health.isPending) {
-    return <StatSkeleton {...STAT.life} />;
-  }
-  if (health.isError) {
-    return <Stat {...STAT.life} value="-" sub="could not be loaded" />;
-  }
-  const left = contractLife(liveUntil, health.data.latestLedger);
-  return left === null ? (
-    <Stat
-      {...STAT.life}
-      label="State"
-      value="Archived"
-      sub="until it is brought back"
-    />
-  ) : (
-    <Stat
-      {...STAT.life}
-      value={`~${formatSpan(left)}`}
-      sub="unless somebody pays for more"
-    />
-  );
-}
-
-/** The numbers to know first about a contract. */
+/** Whether a contract can be trusted, and how much it is used. */
 export function ContractStats({
   contractId,
-  data: { instance, liveUntilLedgerSeq },
-  code,
-}: {
-  contractId: string;
-  data: ContractInstanceDetails;
-  code?: ContractCodeDetails;
-}) {
-  const functions = code?.interface?.functions;
+  ...trust
+}: TrustProps & { contractId: string }) {
   return (
     <StatRow>
-      <CallStats contractId={contractId} />
-      {instance?.executable.kind === "stellarAsset" ? (
-        <Stat
-          {...STAT.functions}
-          value="Standard"
-          sub="the same for every token"
-        />
-      ) : functions === undefined ? null : (
-        <Stat
-          {...STAT.functions}
-          value={functions.length}
-          sub={<TabLink tab="interface">See all of them</TabLink>}
-        />
-      )}
-      {liveUntilLedgerSeq === undefined ? null : (
-        <LifeStat liveUntil={liveUntilLedgerSeq} />
-      )}
+      <ChangeStat {...trust} />
+      <SourceStat {...trust} />
+      {indexerAvailable(ACTIVE_NETWORK) ? (
+        <UseStats contractId={contractId} />
+      ) : null}
     </StatRow>
   );
 }
@@ -160,9 +167,14 @@ export function ContractStats({
 export function ContractStatsSkeleton() {
   return (
     <StatRow>
-      {Object.values(STAT).map((name) => (
-        <StatSkeleton key={name.label} {...name} />
-      ))}
+      <StatSkeleton {...STAT.change} sub={WAITING} />
+      <StatSkeleton {...STAT.source} sub={WAITING} />
+      {indexerAvailable(ACTIVE_NETWORK) ? (
+        <>
+          <CallsStat {...STAT.calls} />
+          <InUseSince {...STAT.since} sub={LAST_CALLED} />
+        </>
+      ) : null}
     </StatRow>
   );
 }

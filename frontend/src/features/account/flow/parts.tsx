@@ -5,6 +5,7 @@ import { UntrustedText } from "@/components/untrusted-text";
 import { useFlowScene } from "@/features/account/flow/context";
 import { codeOf, formatGlance } from "@/lib/flow/text";
 import { truncateMiddle } from "@/lib/format";
+import { markOf, warningOf } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 /** The shape all cards share; one fills the box it is placed in. */
@@ -27,7 +28,8 @@ export function Who({ address }: { address: string }) {
     flow.lookAlikes.has(address) ||
     [...flow.lookAlikes.values()].includes(address);
   const isSuspect =
-    flow.labels.reports.has(address) || flow.lookAlikes.has(address);
+    warningOf(markOf(flow.labels, address)) !== undefined ||
+    flow.lookAlikes.has(address);
   return (
     <span
       data-address={address}

@@ -24,7 +24,7 @@ test("an issued asset named XLM never shows the native logo", () => {
   expect(imageSources(container)).not.toContain(xlmIcon);
 });
 
-test("a token of a reported issuer carries a warning beside its logo", () => {
+test("a warning about the issuer of a token stands beside its logo", () => {
   const icon = <AssetIcon code="BTC" issuer={ISSUER} />;
   const trusted = renderInApp(icon);
   expect(trusted.container.querySelector("svg")).toBeNull();
@@ -40,6 +40,15 @@ test("a token of a reported issuer carries a warning beside its logo", () => {
   expect(imageSources(reported.container)).toEqual([
     assetIconUrl("mainnet", "BTC", ISSUER),
   ]);
+
+  const givenUp = renderInApp(icon, {
+    names: new Map([
+      [ISSUER, { name: "Old", kind: "issuer", source, tags: ["do-not-use"] }],
+    ]),
+    reports: new Map(),
+  });
+  expect(givenUp.container.querySelector("svg")).not.toBeNull();
+  expect(givenUp.container.textContent).toBe("From an issuer not to use: ");
 });
 
 const LOGO = "https://soroscan-io.github.io/address-labels/logos/blend.png";

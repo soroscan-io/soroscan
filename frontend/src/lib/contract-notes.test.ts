@@ -1,45 +1,10 @@
 import { expect, test } from "vitest";
 import { contractNotes } from "./contract-notes";
-
-const text = (value: string) => [...new TextEncoder().encode(value)];
-
-/** A length as the wasm format writes it. */
-function leb(length: number): number[] {
-  return length < 0x80
-    ? [length]
-    : [(length % 0x80) | 0x80, ...leb(Math.floor(length / 0x80))];
-}
-
-/** A text as the network's own format writes it, padded to four bytes. */
-function xdrText(value: string): number[] {
-  const bytes = text(value);
-  const padding = (4 - (bytes.length % 4)) % 4;
-  return [0, 0, 0, bytes.length, ...bytes, ...Array(padding).fill(0)];
-}
-
-function customSection(name: string, body: number[]): number[] {
-  const content = [...leb(name.length), ...text(name), ...body];
-  return [0, ...leb(content.length), ...content];
-}
-
-function wasmWith(...sections: number[][]): Uint8Array {
-  return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sections.flat()]);
-}
-
-function notes(pairs: Record<string, string>): number[] {
-  return customSection(
-    "contractmetav0",
-    Object.entries(pairs).flatMap(([name, value]) => [
-      ...[0, 0, 0, 0],
-      ...xdrText(name),
-      ...xdrText(value),
-    ]),
-  );
-}
+import { customSection, imports, notes, wasmWith } from "./wasm.fixture";
 
 test("reads what the author wrote, wherever it stands in the code", () => {
   const wasm = wasmWith(
-    [1, 4, 1, 0x60, 0, 0], // a section of another kind
+    imports("l.6"), // a section of another kind
     customSection("name", Array(300).fill(7)),
     notes({
       title: "Tractor",
@@ -58,13 +23,23 @@ test("reads what the author wrote, wherever it stands in the code", () => {
   });
 });
 
+test("a description is found under both names that authors use", () => {
+  const descriptionOf = (pairs: Record<string, string>) =>
+    contractNotes(wasmWith(notes(pairs))).description;
+  expect(descriptionOf({ Description: "A pool" })).toBe("A pool");
+  expect(descriptionOf({ Description: "A pool", desc: "Swaps" })).toBe("Swaps");
+});
+
 test("only a repository on GitHub becomes a link", () => {
   const repositoryOf = (source_repo: string) =>
     contractNotes(wasmWith(notes({ source_repo }))).repository;
   expect(repositoryOf("https://example.com/a/b")).toBeUndefined();
+  expect(repositoryOf("example.com/b")).toBeUndefined();
   expect(repositoryOf("github:a/b?tab=readme")).toBeUndefined();
   expect(repositoryOf("github:a/b/c")).toBeUndefined();
   expect(repositoryOf("github:a-1/b.c_d")).toBe("a-1/b.c_d");
+  // some leave out where that is
+  expect(repositoryOf("a-1/b.c_d")).toBe("a-1/b.c_d");
 });
 
 test("characters that turn a text around are replaced", () => {

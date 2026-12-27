@@ -122,6 +122,18 @@ export function paymentRule({
     : { kind: "weight", needed };
 }
 
+/** Which signers it takes, where all of them count the same. */
+export function signersNeeded(
+  needed: number,
+  signers: number,
+  whose: "its" | "these",
+): string {
+  if (needed === signers) {
+    return `${signers === 2 ? "both" : `all ${signers}`} of ${whose} signers`;
+  }
+  return `${needed === 1 ? "one" : `any ${needed}`} of ${whose} ${signers} signers`;
+}
+
 function totalWeight({ signers }: AccountRecord): number {
   return signers.reduce((sum, { weight }) => sum + weight, 0);
 }
@@ -138,6 +150,26 @@ export function isLocked(account: AccountRecord): boolean {
 /** Whether nobody can change who signs for an account, or close it. */
 export function isFixed(account: AccountRecord): boolean {
   return totalWeight(account) < Math.max(1, account.thresholds.high_threshold);
+}
+
+/** What it takes to act in the name of an account, in a few words. */
+export function whoSigns(account: AccountRecord): string {
+  if (isLocked(account)) {
+    return "nobody can sign for it any more";
+  }
+  const rule = paymentRule(account);
+  const signers = account.signers.filter(({ weight }) => weight > 0).length;
+  if (rule.kind === "nobody") {
+    return "nobody can sign for it now, but its signers can change that";
+  }
+  if (rule.kind === "weight") {
+    return `its ${signers} signers need a weight of ${rule.needed}`;
+  }
+  if (signers === 1) {
+    return "one key is enough to sign for it";
+  }
+  const who = signersNeeded(rule.needed, signers, "its");
+  return rule.needed === 1 ? `${who} is enough` : `${who} have to sign`;
 }
 
 /** What an issuer can do to everyone who holds its tokens. */

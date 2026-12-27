@@ -1,5 +1,6 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { StrKey } from "@stellar/stellar-sdk/base";
+import { answerFrom } from "../src/lib/ledger-entry.fixture";
 
 export const RPC_PROVIDERS = [
   "https://mainnet.sorobanrpc.com/**",
@@ -20,6 +21,9 @@ export const COUNTS = "https://api.soroscan.io/contracts/counts?*";
 // soroscan's own list of known names, projects and reported addresses
 export const LABELS = "https://soroscan-io.github.io/**";
 
+// knows which code it built from which source
+export const GITHUB = "https://api.github.com/**";
+
 export const HORIZON_PROVIDERS = [
   "https://horizon.stellar.org/**",
   "https://horizon.stellar.lobstr.co/**",
@@ -36,6 +40,7 @@ export async function blockLiveHosts(page: Page) {
     LEDGER_ARCHIVE,
     INDEXER,
     LABELS,
+    GITHUB,
   ]) {
     await page.route(pattern, (route) => route.abort());
   }
@@ -46,6 +51,32 @@ export const contractOf = (seed: number) =>
   StrKey.encodeContract(new Uint8Array(32).fill(seed));
 export const accountOf = (seed: number) =>
   StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(seed));
+
+/** Lets the ledger hold these entries and nothing else. */
+export async function keepInLedger(
+  page: Page,
+  entries: string[],
+  {
+    providers = RPC_PROVIDERS,
+    ...life
+  }: {
+    providers?: string[];
+    latestLedger?: number;
+    liveUntilLedgerSeq?: number;
+  } = {},
+) {
+  const answerTo = answerFrom(entries, life);
+  for (const pattern of providers) {
+    await page.route(pattern, (route) => {
+      const { id, method, params } = route.request().postDataJSON();
+      return method === "getLedgerEntries"
+        ? route.fulfill({
+            json: { jsonrpc: "2.0", id, result: answerTo(params.keys) },
+          })
+        : route.fallback();
+    });
+  }
+}
 
 /** Something to wait for, and what ends the wait. */
 export function wait(): [Promise<void>, () => void] {

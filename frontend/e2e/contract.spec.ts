@@ -3,6 +3,8 @@ import * as xdr from "@stellar/stellar-sdk/xdr";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import {
   blockLiveHosts,
+  countCalls,
+  countsOf,
   expectNoLookup,
   HORIZON_PROVIDERS,
   INDEXER,
@@ -219,13 +221,14 @@ function rpcHandler(route: Route) {
       json: { jsonrpc: "2.0", id: request.id, result: { status: "NOT_FOUND" } },
     });
   }
-  const key = request.params?.keys?.[0] ?? "";
-  const entry = ENTRY_BY_KEY[key];
+  const entries = (request.params?.keys ?? [])
+    .filter((key) => key in ENTRY_BY_KEY)
+    .map((key) => ({ key, ...ENTRY_BY_KEY[key] }));
   return route.fulfill({
     json: {
       jsonrpc: "2.0",
       id: request.id,
-      result: { entries: entry === undefined ? [] : [entry], latestLedger: 1 },
+      result: { entries, latestLedger: 64_000_000 },
     },
   });
 }
@@ -437,6 +440,40 @@ test("a contract that was replaced says so, and leads to its project", async ({
   await expect(title(page)).toHaveText("Kale");
 });
 
+test("a contract that its own project warns about says that first", async ({
+  page,
+}) => {
+  const proof = "https://kale.example/warning";
+  await labelWith(page, {
+    names: [
+      {
+        address: WASM_CONTRACT,
+        name: "Kale tractor (do not use)",
+        kind: "protocol",
+        source: proof,
+        tags: ["old", "do-not-use"],
+      },
+    ],
+  });
+  await page.goto(`/contract/${WASM_CONTRACT}`);
+  const warning = page.getByText(
+    "Do not use this contract. Its own project warns about it.",
+  );
+  await expect(warning).toBeVisible();
+  await expect(
+    warning.getByRole("link", { name: "See the proof" }),
+  ).toHaveAttribute("href", proof);
+  await expect(page.getByText("The project has a newer one")).toBeHidden();
+  // nobody reported it, so everybody still can
+  await expect(page.getByText(/reported/i)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Report", exact: true }),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Storage" }).click();
+  await expect(warning).toBeVisible();
+});
+
 test("a stellar asset contract explains itself instead of showing an empty spec", async ({
   page,
 }) => {
@@ -510,17 +547,6 @@ for (const width of [320, 390]) {
     }
   });
 }
-
-test("a link to another tab stays on the network of the page", async ({
-  page,
-}) => {
-  await page.route("https://soroban-testnet.stellar.org/**", rpcHandler);
-  await page.goto(`/contract/${WASM_CONTRACT}?network=testnet`);
-  await page.getByRole("link", { name: "See all of them" }).click();
-  await expect(page).toHaveURL(
-    `/contract/${WASM_CONTRACT}?tab=interface&network=testnet`,
-  );
-});
 
 test("an invalid address is rejected before any request goes out", async ({
   page,
@@ -596,7 +622,7 @@ test("invocations says how many of a page are missing", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("a contract counts the calls that the index has, however late it is", async ({
+test("a contract says no more about its calls than the index knows", async ({
   page,
 }) => {
   let behindSeconds = 4 * 60 * 60;
@@ -629,27 +655,38 @@ test("a contract counts the calls that the index has, however late it is", async
             },
     }),
   );
-  const stat = (name: string) =>
-    page.getByRole("term").filter({ hasText: name }).locator("..");
+  const harvest = {
+    contract: WASM_CONTRACT,
+    name: "harvest",
+    calls: 0,
+    before: 0,
+    firstCalledAt: "2025-08-24T10:00:00Z",
+  };
+  await countCalls(page, (contracts) =>
+    countsOf(contracts, isEmpty ? [] : [harvest]),
+  );
+  const inUseSince = page
+    .getByRole("term")
+    .filter({ hasText: "In use since" })
+    .locator("..");
   const late = page.getByText("the newest calls are missing");
 
   await page.goto(`/contract/${WASM_CONTRACT}`);
-  await expect(stat("Last called")).toContainText("plant");
-  await expect(stat("Latest calls")).toContainText("2 calls");
-  await expect(stat("Latest calls")).toContainText("known so far");
   await expect(late).toBeVisible();
+  // the last one that is known need not be the last one there was
+  await expect(inUseSince).toHaveText(/Aug 2025$/);
   await expect(
     page.getByText("1 of 2 transactions could not be loaded."),
   ).toBeVisible();
 
   isEmpty = true;
   await page.reload();
-  await expect(stat("Last called")).toContainText("none known so far");
+  await expect(inUseSince).toContainText("-no call known so far");
   await expect(page.getByText("So far no transaction is known")).toBeVisible();
 
   behindSeconds = 12;
   await page.reload();
-  await expect(stat("Last called")).toContainText("never directly");
+  await expect(inUseSince).toContainText("-never called directly");
   await expect(late).toBeHidden();
 });
 
@@ -817,9 +854,7 @@ test("invocations stays readable when nothing says how fresh it is", async ({
   await expect(page.getByText("All direct calls")).toHaveText(
     "All direct calls",
   );
-  // what is not in the list is one tap away, once nothing above it is still
-  // on its way
-  await expect(page.getByText("Its author says")).toBeVisible();
+  // what is not in the list is one tap away
   await page
     .getByText("All direct calls")
     .getByRole("button", { name: "What is this?" })

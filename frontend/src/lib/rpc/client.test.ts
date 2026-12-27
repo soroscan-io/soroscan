@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   callsPerLedger,
   fetchHealth,
+  fetchLedgerEntries,
   fetchRpcTransaction,
   rpcCall,
 } from "./client";
@@ -118,6 +119,31 @@ test("rejects a malformed getTransaction body instead of returning it", async ()
 
   expect(failure).toBeInstanceOf(UpstreamError);
   expect(String(failure)).toMatch(/malformed/);
+});
+
+const ENTRY = { xdr: "AAAA", lastModifiedLedgerSeq: 7, liveUntilLedgerSeq: 9 };
+
+test("entries come with the ledger that the provider had read by then", async () => {
+  stubRpc((id) => ({ id, result: { entries: [ENTRY], latestLedger: 8 } }));
+  await expect(fetchLedgerEntries("testnet", ["key"])).resolves.toEqual({
+    entries: [
+      { dataXdr: "AAAA", lastModifiedLedgerSeq: 7, liveUntilLedgerSeq: 9 },
+    ],
+    latestLedger: 8,
+  });
+});
+
+test.each([
+  {},
+  { latestLedger: 8 },
+  { entries: [ENTRY] },
+  { entries: [ENTRY], latestLedger: "8" },
+  { entries: [{ ...ENTRY, xdr: undefined }], latestLedger: 8 },
+])("rejects entries that are not all there: %j", async (result) => {
+  stubRpc((id) => ({ id, result }));
+  await expect(fetchLedgerEntries("testnet", ["key"])).rejects.toThrow(
+    /malformed/,
+  );
 });
 
 test("rejects a malformed getHealth body instead of returning it", async () => {

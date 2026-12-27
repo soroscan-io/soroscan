@@ -171,6 +171,13 @@ export interface RpcLedgerEntry {
   liveUntilLedgerSeq?: number;
 }
 
+/** What a provider has under some keys, and how far it had read by then. */
+export interface RpcLedgerEntries {
+  /** only those that exist, in any order */
+  entries: RpcLedgerEntry[];
+  latestLedger: number;
+}
+
 /**
  * A ledger key with no live entry is a valid answer, not a provider
  * failure: the caller learns this from an empty `entries` array, never
@@ -181,18 +188,22 @@ export async function fetchLedgerEntries(
   network: NetworkId,
   keys: string[],
   signal?: AbortSignal,
-): Promise<RpcLedgerEntry[]> {
+): Promise<RpcLedgerEntries> {
   const result = await rpcCall<{
+    latestLedger?: number;
     entries?: Array<{
       xdr?: string;
       lastModifiedLedgerSeq?: number;
       liveUntilLedgerSeq?: number;
     }>;
   }>(network, "getLedgerEntries", { keys }, signal);
-  if (!Array.isArray(result?.entries)) {
+  if (
+    !Array.isArray(result?.entries) ||
+    typeof result.latestLedger !== "number"
+  ) {
     throw new UpstreamError("getLedgerEntries: malformed response body");
   }
-  return result.entries.map((entry) => {
+  const entries = result.entries.map((entry) => {
     if (
       typeof entry.xdr !== "string" ||
       typeof entry.lastModifiedLedgerSeq !== "number"
@@ -205,4 +216,5 @@ export async function fetchLedgerEntries(
       liveUntilLedgerSeq: entry.liveUntilLedgerSeq,
     };
   });
+  return { entries, latestLedger: result.latestLedger };
 }

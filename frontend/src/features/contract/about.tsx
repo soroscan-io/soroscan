@@ -9,14 +9,15 @@ import {
   Tag,
 } from "lucide-react";
 import { Link } from "react-router";
-import { AssetLink } from "@/components/asset-link";
+import { Address } from "@/components/address";
 import { NoValue } from "@/components/data-table";
 import { PartNotLoaded } from "@/components/explanation";
-import { GithubIcon, TokenIcon } from "@/components/icons";
 import { Panel } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
 import { Row, ValueBar } from "@/features/entity-shell";
-import { tokenOf, type ContractInstance } from "@/lib/contract";
+import type { ContractExecutable, ContractInstance } from "@/lib/contract";
+import { contractLife } from "@/lib/contract-life";
+import { formatSpan } from "@/lib/flow/text";
 import { formatAmount, truncateMiddle } from "@/lib/format";
 import { appPath } from "@/lib/network";
 import type {
@@ -35,88 +36,103 @@ function LedgerLink({ sequence }: { sequence: number }) {
   );
 }
 
-function CodeRows({ code }: { code: UseQueryResult<ContractCodeDetails> }) {
-  const { notes } = code.data ?? {};
+function CodeRow({ executable }: { executable: ContractExecutable }) {
   return (
-    <>
-      <Row icon={Maximize} label="Code size">
-        {code.isPending ? (
-          <ValueBar className="w-20" />
-        ) : code.isError ? (
-          <PartNotLoaded what="its code" query={code} />
-        ) : code.data.code === undefined ? (
-          <NoValue />
-        ) : (
-          `${formatAmount(String(code.data.code.wasmBytes.length), 0)} B`
-        )}
-      </Row>
-      {notes?.repository === undefined ? null : (
-        <Row
-          icon={GithubIcon}
-          label="Source code"
-          hint="Where its author says the source is. Nothing here checks that this contract was built from it."
-        >
-          <a
-            href={`https://github.com/${notes.repository}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-link transition-colors hover:text-link-hover"
-          >
-            <UntrustedText value={notes.repository} maxLength={80} />
-          </a>
-        </Row>
+    <Row
+      icon={CodeXml}
+      label="Runs"
+      hint="A contract brings its own code, uses the code that another contract keeps, or is the one that the network gives every token."
+    >
+      {executable.kind === "stellarAsset" ? (
+        "the Stellar Asset Contract built into the network"
+      ) : (
+        <>
+          {executable.lender === undefined ? (
+            "its own WebAssembly code"
+          ) : (
+            <>
+              WebAssembly code that another contract keeps:{" "}
+              <Address value={executable.lender} />
+            </>
+          )}{" "}
+          <span className="block font-mono text-muted-foreground">
+            {truncateMiddle(executable.wasmHash, 8)}
+          </span>
+        </>
       )}
-      {notes?.version === undefined ? null : (
-        <Row icon={Tag} label="Version" hint="The one its author gave it.">
-          <UntrustedText value={notes.version} maxLength={32} />
-        </Row>
+    </Row>
+  );
+}
+
+function SizeRow({ code }: { code: UseQueryResult<ContractCodeDetails> }) {
+  return (
+    <Row icon={Maximize} label="Code size">
+      {code.isPending ? (
+        <ValueBar className="w-20" />
+      ) : code.isError ? (
+        <PartNotLoaded what="its code" query={code} />
+      ) : code.data.code === undefined ? (
+        <NoValue />
+      ) : (
+        `${formatAmount(String(code.data.code.wasmBytes.length), 0)} B`
       )}
-      {notes?.sdk === undefined ? null : (
-        <Row icon={Package} label="Built with">
-          Soroban SDK <UntrustedText value={notes.sdk} maxLength={32} />
-        </Row>
-      )}
-    </>
+    </Row>
+  );
+}
+
+const LIFE_HINT =
+  "A contract pays to be kept ready. When that runs out it is archived, not gone: it can be brought back, and anybody can pay to keep it for longer.";
+
+function LifeRow({
+  data: { liveUntilLedgerSeq: liveUntil, latestLedger },
+}: {
+  data: ContractInstanceDetails;
+}) {
+  if (liveUntil === undefined) {
+    return null;
+  }
+  const left = contractLife(liveUntil, latestLedger);
+  return left === null ? (
+    <Row icon={Clock} label="State" hint={LIFE_HINT}>
+      Archived
+    </Row>
+  ) : (
+    <Row icon={Clock} label="Stays active for" hint={LIFE_HINT}>
+      ~{formatSpan(left)}{" "}
+      <span className="text-muted-foreground">
+        until ledger <LedgerLink sequence={liveUntil} />
+      </span>
+    </Row>
   );
 }
 
 /** How a contract runs, and how long the ledger keeps it ready. */
 export function AboutContract({
-  instance,
-  data: { lastModifiedLedgerSeq, liveUntilLedgerSeq },
+  instance: { executable, storage },
+  data,
   code,
 }: {
   instance: ContractInstance;
   data: ContractInstanceDetails;
   code: UseQueryResult<ContractCodeDetails>;
 }) {
-  const { executable, storage } = instance;
-  const token = tokenOf(instance);
+  const { version, sdk } = code.data?.notes ?? {};
+  const { lastModifiedLedgerSeq: lastModified } = data;
   return (
     <Panel title="About this contract">
       <dl>
-        <Row
-          icon={CodeXml}
-          label="Runs"
-          hint="A contract either brings its own code, or it is the one the network gives every token."
-        >
-          {executable.kind === "wasm" ? (
-            <>
-              its own WebAssembly code{" "}
-              <span className="block font-mono text-muted-foreground">
-                {truncateMiddle(executable.wasmHash, 8)}
-              </span>
-            </>
-          ) : (
-            "the Stellar Asset Contract built into the network"
-          )}
-        </Row>
-        {token === undefined ? null : (
-          <Row icon={TokenIcon} label="Token">
-            <AssetLink {...token} />
+        <CodeRow executable={executable} />
+        {executable.kind === "wasm" ? <SizeRow code={code} /> : null}
+        {version === undefined ? null : (
+          <Row icon={Tag} label="Version" hint="The one its author gave it.">
+            <UntrustedText value={version} maxLength={32} />
           </Row>
         )}
-        {executable.kind === "wasm" ? <CodeRows code={code} /> : null}
+        {sdk === undefined ? null : (
+          <Row icon={Package} label="Built with">
+            Soroban SDK <UntrustedText value={sdk} maxLength={32} />
+          </Row>
+        )}
         <Row
           icon={Rows3}
           label="Instance storage"
@@ -124,22 +140,14 @@ export function AboutContract({
         >
           {storage.length === 1 ? "1 entry" : `${storage.length} entries`}
         </Row>
-        {liveUntilLedgerSeq ? (
-          <Row
-            icon={Clock}
-            label="Live until ledger"
-            hint="It is archived after this ledger, unless somebody pays to keep it for longer."
-          >
-            <LedgerLink sequence={liveUntilLedgerSeq} />
-          </Row>
-        ) : null}
-        {lastModifiedLedgerSeq === undefined ? null : (
+        <LifeRow data={data} />
+        {lastModified === undefined ? null : (
           <Row
             icon={History}
             label="Last updated ledger"
             hint="When the contract itself was last written: when it was made, upgraded, or changed what it keeps next to itself."
           >
-            <LedgerLink sequence={lastModifiedLedgerSeq} />
+            <LedgerLink sequence={lastModified} />
           </Row>
         )}
       </dl>

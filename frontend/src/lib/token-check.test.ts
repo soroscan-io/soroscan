@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { AccountRecord, AssetStatRecord } from "@/lib/horizon/client";
-import { NO_LABELS } from "@/lib/labels";
+import { NO_LABELS, type KnownName } from "@/lib/labels";
 import {
   judge,
   rivalOf,
@@ -129,6 +129,25 @@ test("says where the token claims to come from", () => {
   });
 });
 
+test("an issuer that its own project warns about speaks against a token", () => {
+  const known: KnownName = {
+    name: "Old Bank (do not use)",
+    kind: "issuer",
+    source,
+    tags: ["old", "do-not-use"],
+  };
+  const facts = { mark: { known }, issuer: account([1]) };
+  expect(find(facts, "issuer")).toMatchObject({
+    level: "bad",
+    text: "Old Bank (do not use) is the issuer, and its own project says not to use it.",
+  });
+  expect(overall(facts)).toBe("bad");
+  // its powers are not the usual ones of a large company
+  expect(levelOf({ ...facts, holders: 700_000 }, "supply")).toBe("warn");
+  // and nobody reported it
+  expect(levelOf(facts, "reports")).toBe("note");
+});
+
 test("a token cannot be the real XLM", () => {
   for (const code of ["XLM", "Xlm"]) {
     expect(find({ code }, "same-name")).toMatchObject({
@@ -138,7 +157,7 @@ test("a token cannot be the real XLM", () => {
   }
 });
 
-test("the rival is the most held one that nobody reported", () => {
+test("the rival is the most held one that nobody warns about", () => {
   const held = (asset_issuer: string, authorized: number) =>
     ({
       asset_type: "credit_alphanum4",
@@ -163,6 +182,15 @@ test("the rival is the most held one that nobody reported", () => {
   expect(
     rivalOf({ code: "ABC", issuer: "GTHIS" }, all, NO_LABELS),
   ).toMatchObject({ issuer: "GFAKE", holders: 9000 });
+  // nor is it one that its own project gave up
+  const old: KnownName = { ...known, tags: ["do-not-use"] };
+  const names = new Map([["GFAKE", old]]);
+  expect(
+    rivalOf({ code: "ABC", issuer: "GTHIS" }, all, {
+      names,
+      reports: new Map(),
+    }),
+  ).toMatchObject({ issuer: "GREAL" });
 });
 
 test("compares with the token of the same name that most accounts hold", () => {

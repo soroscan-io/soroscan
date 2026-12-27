@@ -1,18 +1,40 @@
 import { expect, test, type Route } from "@playwright/test";
+import { Asset, Networks } from "@stellar/stellar-sdk/base";
+import * as xdr from "@stellar/stellar-sdk/xdr";
+import {
+  build,
+  hash,
+  repository,
+} from "../src/lib/github/build-records.fixture";
+import {
+  accountAddress,
+  assetBalance,
+  balance,
+  code,
+  instance,
+  ownCode,
+  pair,
+  symbol,
+} from "../src/lib/ledger-entry.fixture";
+import { imports, notes, wasmWith } from "../src/lib/wasm.fixture";
 import {
   activityOf,
   blockLiveHosts,
+  contractOf,
   countCalls,
   countsOf,
   fulfillPrices,
+  GITHUB,
   HORIZON_PROVIDERS,
   INDEXER,
+  keepInLedger,
   labelWith,
   RPC_PROVIDERS,
 } from "./hermetic";
 
 const G1 = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
 const C1 = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const C2 = contractOf(9);
 const HASH = "beef".repeat(16);
 
 // the app runs on one text size; every other size on the page has to be a
@@ -111,6 +133,25 @@ const TOKEN = {
   flags: { auth_required: false, auth_revocable: false },
 };
 
+const CODE_HASH = Uint8Array.from(Buffer.from(hash, "hex"));
+const CONTRACT = [
+  instance(C2, ownCode(CODE_HASH), [
+    pair(symbol("Admin"), xdr.ScVal.scvAddress(accountAddress(G1))),
+  ]),
+  code(
+    CODE_HASH,
+    wasmWith(
+      imports("l.6"),
+      notes({ source_repo: `github:${repository}`, title: "Vault" }),
+    ),
+  ),
+  balance(
+    new Asset("ABC", G1).contractId(Networks.PUBLIC),
+    C2,
+    assetBalance(5_000_000n),
+  ),
+];
+
 const USED = [{ contract: C1, name: "transfer", calls: 600, before: 300 }];
 
 const KNOWN = {
@@ -189,23 +230,10 @@ function horizonHandler(route: Route) {
 }
 
 function rpcHandler(route: Route) {
-  const request = route.request().postDataJSON() as {
-    id: number;
-    method: string;
-  };
-  if (request.method === "getLedgerEntries") {
-    return route.fulfill({
-      json: {
-        jsonrpc: "2.0",
-        id: request.id,
-        result: { entries: [], latestLedger: 64000200 },
-      },
-    });
-  }
   return route.fulfill({
     json: {
       jsonrpc: "2.0",
-      id: request.id,
+      id: route.request().postDataJSON().id,
       result: {
         status: "healthy",
         latestLedger: 64000200,
@@ -226,6 +254,10 @@ test.beforeEach(async ({ page }) => {
   for (const pattern of RPC_PROVIDERS) {
     await page.route(pattern, rpcHandler);
   }
+  await keepInLedger(page, CONTRACT);
+  await page.route(GITHUB, (route) =>
+    route.fulfill({ json: { attestations: [build] } }),
+  );
   await page.route(INDEXER, (route) =>
     route.request().url().includes("/contracts/activity")
       ? route.fulfill({ json: activityOf("day", USED) })
@@ -240,7 +272,8 @@ const ROUTES: Array<[string, string, string]> = [
   ["home", "/", "transactions a second"],
   ["transaction", `/tx/${HASH}`, "0.00002 XLM"],
   ["account", `/account/${G1}`, "example.com"],
-  ["contract", `/contract/${C1}`, "There is no contract at this address"],
+  ["contract", `/contract/${C2}`, "Instance storage"],
+  ["no contract", `/contract/${C1}`, "There is no contract at this address"],
   ["contracts", "/contracts", "each at least once"],
   ["projects", "/projects", "4,200"],
   ["project", "/project/farm", "4,200"],

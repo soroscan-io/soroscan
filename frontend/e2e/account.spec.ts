@@ -713,6 +713,26 @@ test("a reported account warns on every tab", async ({ page }) => {
   ).toBeHidden();
 });
 
+test("an account that its own project warns about says that first", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    names: [
+      {
+        address: G,
+        name: "Farm (do not use)",
+        kind: "service",
+        source: "https://farm.example/warning",
+        tags: ["do-not-use"],
+      },
+    ],
+  });
+  await page.goto(`/account/${G}`);
+  await expect(
+    page.getByText("Do not use this account. Its own project warns about it."),
+  ).toBeVisible();
+});
+
 test("a list that cannot be read is not taken for an unknown name", async ({
   page,
 }) => {
@@ -722,6 +742,29 @@ test("a list that cannot be read is not taken for an unknown name", async ({
   ).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(page.getByText("Name not known")).toBeHidden();
+});
+
+test("a buyer who pays with a token of the account itself is none", async ({
+  page,
+}) => {
+  await page.route(HORIZON_PROVIDERS[0], (route) =>
+    new URL(route.request().url()).pathname === "/paths/strict-send"
+      ? route.fulfill({
+          json: {
+            _embedded: {
+              records: [
+                {
+                  destination_amount: "5.0000000",
+                  path: [{ asset_issuer: G }],
+                },
+              ],
+            },
+          },
+        })
+      : route.fallback(),
+  );
+  await page.goto(`/account/${G}`);
+  await expect(holding(page, "USDC")).toContainText("no buyer");
 });
 
 // the summary carries links now, so a click has to land on the chevron
@@ -1400,6 +1443,15 @@ test("the open tab travels in the url, and changing it moves nobody", async ({
     "data-state",
     "active",
   );
+});
+
+test("a link to another tab stays on the network of the page", async ({
+  page,
+}) => {
+  await page.route("https://horizon-testnet.stellar.org/**", horizonHandler);
+  await page.goto(`/account/${G}?network=testnet`);
+  await page.getByRole("link", { name: "Full history" }).click();
+  await expect(page).toHaveURL(`/account/${G}?tab=history&network=testnet`);
 });
 
 test("another account's history opens at its first page", async ({ page }) => {

@@ -457,7 +457,7 @@
   padding-inline: 6px;
   background-color: var(--muted);
 }
-[data-address][data-reported] {
+[data-address][data-warned] {
   background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 [data-address][data-match] {

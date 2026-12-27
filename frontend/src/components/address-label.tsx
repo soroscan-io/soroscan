@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { OutsideLink } from "@/components/outside-link";
@@ -9,20 +10,20 @@ import {
   labelsQuery,
   listForm,
   projectOf,
-  type Report,
+  warningOf,
+  type Mark,
 } from "@/lib/labels";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { cn } from "@/lib/utils";
 
-/** Warns about an address that others reported, and says why. */
-export function ReportNotice({
-  report,
-  subject = "This address",
+function Warning({
+  evidence,
   className,
+  children,
 }: {
-  report: Report;
-  subject?: string;
+  evidence: { href: string; words: string };
   className?: string;
+  children: ReactNode;
 }) {
   return (
     <p
@@ -36,17 +37,49 @@ export function ReportNotice({
         className="me-2 inline size-4 -translate-y-px text-destructive"
         aria-hidden="true"
       />
-      {subject} was reported:{" "}
-      <UntrustedText value={report.note} maxLength={200} />{" "}
+      {children}{" "}
       <a
-        href={report.source}
+        href={evidence.href}
         target="_blank"
         rel="noreferrer"
         className="underline underline-offset-3"
       >
-        Read the report
+        {evidence.words}
       </a>
     </p>
+  );
+}
+
+/** Why to stay away from an address: others reported it, or its own project did. */
+export function WarningNotice({
+  mark,
+  subject = "address",
+  className,
+}: {
+  mark: Mark;
+  /** what the reader is looking at; of a token this is about its issuer */
+  subject?: "address" | "contract" | "account" | "token";
+  className?: string;
+}) {
+  const { known, report } = mark;
+  if (report !== undefined) {
+    return (
+      <Warning
+        evidence={{ href: report.source, words: "Read the report" }}
+        className={className}
+      >
+        {subject === "token" ? "The issuer of this token" : "This address"} was
+        reported: <UntrustedText value={report.note} maxLength={200} />
+      </Warning>
+    );
+  }
+  return known === undefined || warningOf(mark) === undefined ? null : (
+    <Warning
+      evidence={{ href: known.source, words: "See the proof" }}
+      className={className}
+    >
+      Do not use this {subject}. Its own project warns about it.
+    </Warning>
   );
 }
 
@@ -105,6 +138,9 @@ export function AddressLabel({ address }: { address: string }) {
   const { data: labels } = useQuery(labelsQuery(ACTIVE_NETWORK));
   const known = labels?.names.get(address);
   const project = labels && projectOf(labels, address);
+  // the warning above already says to stay away from it
+  const isReplaced =
+    known?.tags?.includes("old") && warningOf({ known }) === undefined;
   return (
     <div className={LINE}>
       {project === undefined ? null : <ProjectLink project={project} />}
@@ -115,7 +151,7 @@ export function AddressLabel({ address }: { address: string }) {
         </span>
       )}
       <AddressProof address={address} />
-      {known?.tags?.includes("old") ? (
+      {isReplaced ? (
         <p className="w-full">The project has a newer one now.</p>
       ) : null}
     </div>

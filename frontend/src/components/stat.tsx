@@ -67,6 +67,15 @@ export function Stat({
   );
 }
 
+/** What a number says, with room for two lines where it is narrow. */
+export function StatNote({ children }: { children: ReactNode }) {
+  return (
+    <span className="@container block">
+      <span className="block @max-[13rem]:min-h-[2lh]">{children}</span>
+    </span>
+  );
+}
+
 /** A number that is on its way, with room for the lines below it. */
 export function StatSkeleton({
   lines = 1,

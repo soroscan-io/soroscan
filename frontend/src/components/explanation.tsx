@@ -40,7 +40,7 @@ interface FailedQuery {
   refetch: () => unknown;
 }
 
-function TryAgain({ query }: { query: FailedQuery }) {
+export function TryAgain({ query }: { query: FailedQuery }) {
   return (
     <button
       type="button"

@@ -228,6 +228,28 @@ test("says who a project is, and shows everything that is its own", async ({
   await expect(page).toHaveURL(`/contract/${ROUTER}`);
 });
 
+test("a contract that its own project warns about is marked in the list", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    ...LIST,
+    names: LIST.names.map((name) =>
+      name.address === POOLS[0]
+        ? { ...name, tags: ["old", "do-not-use"] }
+        : name,
+    ),
+  });
+  await countCalls(page, ordinary);
+  await holdTokens(page);
+  await page.goto("/project/swap");
+
+  const contracts = rows(page, "Contracts");
+  await expect(contracts.filter({ hasText: "Swap pool A" })).toContainText(
+    "Do not use",
+  );
+  await expect(contracts.filter({ hasText: "Do not use" })).toHaveCount(1);
+});
+
 test("its links say where they lead, and tell nobody where one comes from", async ({
   page,
 }) => {
