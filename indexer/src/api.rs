@@ -499,7 +499,7 @@ mod tests {
     assert_eq!(refusal("CABC", &[]), Some("invalid contract address"));
   }
 
-  async fn answer(web: FakeWeb, path: &str) -> (StatusCode, [String; 3], String) {
+  async fn answer(web: FakeWeb, path: &str) -> (StatusCode, [String; 3], Vec<u8>) {
     let pool = connect("postgres://nobody@localhost/none").unwrap(); // connects on first use only
     let request = Request::get(path).body(Body::empty()).unwrap();
     let response = routes(pool, icons(web)).oneshot(request).await.unwrap();
@@ -509,14 +509,14 @@ mod tests {
     });
     let status = response.status();
     let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    (status, headers, String::from_utf8(body.to_vec()).unwrap())
+    (status, headers, body.to_vec())
   }
 
   #[tokio::test]
   async fn serves_icons_with_the_right_lifetime() {
     let path = format!("/assets/AQUA/{ISSUER}/icon");
     let (status, headers, body) = answer(FakeWeb::default(), &path).await;
-    assert_eq!((status, body.as_str()), (StatusCode::OK, "png-bytes"));
+    assert_eq!((status, body), (StatusCode::OK, FakeWeb::default().image));
     assert_eq!(headers, ["image/png", "public, max-age=86400", "*"]);
 
     let missing = FakeWeb {
@@ -542,6 +542,7 @@ mod tests {
     let (status, headers, body) = answer(FakeWeb::default(), &path).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers, ["application/json", "public, max-age=3600", "*"]);
+    let body = String::from_utf8(body).unwrap();
     assert!(body.contains(r#""name":"Aquarius""#), "{body}");
 
     let nameless = FakeWeb {
@@ -587,7 +588,7 @@ mod tests {
       let (status, headers, body) = answer(FakeWeb::default(), &path).await;
       assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
       assert_eq!(headers, ["application/json", "", "*"]);
-      assert!(body.starts_with(r#"{"error":"#), "{body}");
+      assert!(body.starts_with(br#"{"error":"#));
     }
   }
 }

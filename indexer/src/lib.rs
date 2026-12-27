@@ -5,6 +5,7 @@ pub mod error;
 pub mod extract;
 pub mod icons;
 pub mod lake;
+pub mod picture;
 pub mod query;
 pub mod remote;
 pub mod run;
