@@ -1,5 +1,6 @@
 import { use } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { Address } from "@/components/address";
 import {
   DataCell,
@@ -14,13 +15,17 @@ import { Panel } from "@/components/panel";
 import { When } from "@/components/when";
 import { Brief } from "@/lib/brief";
 import { chainNow } from "@/lib/clock";
-import { ACTIVE_NETWORK } from "@/lib/network";
+import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { Paused } from "@/lib/paused";
-import { busiestContractsQuery, refreshEvery } from "@/lib/queries";
+import {
+  busiestContractsQuery,
+  refreshEvery,
+  wasAskedLately,
+} from "@/lib/queries";
 
 const ROWS = 8;
 const REFRESH = 5 * 60_000;
-const LATE = 60 * 60_000; // the count itself moves on every ten minutes
+const LATE = 2 * 60 * 60_000; // an hour is counted once it is over
 
 const COLUMNS: Column[] = [
   { label: "Contract" },
@@ -32,10 +37,16 @@ export function BusiestContracts() {
   const isPaused = use(Paused);
   const busiest = useQuery({
     ...busiestContractsQuery(ACTIVE_NETWORK),
-    refetchInterval: refreshEvery(REFRESH, isPaused),
+    enabled: !isPaused,
+    refetchInterval: refreshEvery(REFRESH, false),
+    refetchOnWindowFocus: true,
   });
   const { contracts, until } = busiest.data ?? {};
-  const isLate = until !== undefined && chainNow() - Date.parse(until) > LATE;
+  const now = chainNow();
+  const isLate =
+    until !== undefined &&
+    wasAskedLately(busiest, now) &&
+    now - Date.parse(until) > LATE;
   return (
     <Panel
       title="Most used contracts"
@@ -82,6 +93,12 @@ export function BusiestContracts() {
           </DataTable>
         </Brief>
       )}
+      <Link
+        to={appPath("/contracts")}
+        className="touchable mt-3 inline-block text-link transition-colors hover:text-link-hover"
+      >
+        See more contracts
+      </Link>
     </Panel>
   );
 }

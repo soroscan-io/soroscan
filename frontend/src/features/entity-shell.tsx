@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
 export interface EntityTab {
   value: string;
   label: ReactNode;
-  content: ReactNode;
+  /** left out where all tabs show the same, each for something else */
+  content?: ReactNode;
 }
 
 interface HeroProps {
@@ -107,9 +108,18 @@ function Hero({
 
 const STACK = "flex flex-col gap-8";
 
-function TabbedPage({ tabs, ...hero }: HeroProps & { tabs: EntityTab[] }) {
+function TabbedPage({
+  tabs,
+  children,
+  ...hero
+}: HeroProps & {
+  tabs: EntityTab[];
+  /** what all tabs show, when none has content of its own */
+  children?: ReactNode;
+}) {
   const [open, setOpen] = useTabParam(tabs.map(({ value }) => value));
   const pressed = usePressed();
+  const isShared = tabs.every(({ content }) => content === undefined);
   return (
     <Tabs value={open} onValueChange={setOpen} className={STACK}>
       <Hero {...hero}>
@@ -124,12 +134,24 @@ function TabbedPage({ tabs, ...hero }: HeroProps & { tabs: EntityTab[] }) {
           ))}
         </TabsList>
       </Hero>
-      {tabs.map(({ value, content }) => (
-        // what is in it can be reached, so it needs no stop of its own
-        <TabsContent key={value} value={value} tabIndex={-1} className={STACK}>
-          {content}
+      {isShared ? (
+        // stays in place when another tab opens
+        <TabsContent value={open} tabIndex={-1} className={STACK}>
+          {children}
         </TabsContent>
-      ))}
+      ) : (
+        tabs.map(({ value, content }) => (
+          // what is in it can be reached, so it needs no stop of its own
+          <TabsContent
+            key={value}
+            value={value}
+            tabIndex={-1}
+            className={STACK}
+          >
+            {content}
+          </TabsContent>
+        ))
+      )}
     </Tabs>
   );
 }
@@ -154,7 +176,9 @@ export function EntityShell({
           {children}
         </div>
       ) : (
-        <TabbedPage tabs={tabs} {...hero} />
+        <TabbedPage tabs={tabs} {...hero}>
+          {children}
+        </TabbedPage>
       )}
     </main>
   );

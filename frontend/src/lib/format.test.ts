@@ -4,6 +4,7 @@ import {
   formatAgo,
   formatAmount,
   formatDecimalDisplay,
+  formatMoment,
   formatTimestamp,
   stroopsToDecimal,
   subtractDecimalStrings,
@@ -108,6 +109,11 @@ test("formatAgo formats ages and refuses malformed timestamps", () => {
 test("amount fallthroughs sanitize hostile bytes instead of echoing them", () => {
   expect(formatAmount("\u202E9999.pay")).toBe("\uFFFD9999.pay");
   expect(formatDecimalDisplay("12,5\u202Elumens")).toBe("12,5\uFFFDlumens");
+});
+
+test("formatMoment leaves out what goes without saying", () => {
+  const at = Date.parse("2026-08-24T00:05:45Z");
+  expect(formatMoment(at)).toBe("Aug 24, 00:05");
 });
 
 test("formatTimestamp renders an absolute time with its zone", () => {

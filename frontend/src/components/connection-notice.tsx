@@ -52,7 +52,7 @@ export function ConnectionNotice() {
             aria-hidden="true"
           />
           {isOnline
-            ? "Still loading. The public servers behind this page are slow right now."
+            ? "Still loading. The servers behind this page are slow right now."
             : "You are offline. This page goes on by itself once you are back."}
         </p>
       )}

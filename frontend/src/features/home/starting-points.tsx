@@ -1,9 +1,12 @@
+import { Link } from "react-router";
 import { Address } from "@/components/address";
 import { AssetLink } from "@/components/asset-link";
+import { PlaceIcon } from "@/components/place-icon";
+import { indexerAvailable } from "@/lib/indexer/client";
 import { useLabels } from "@/lib/labels";
 import { USDC, XLM } from "@/lib/market";
 import { hasMarket } from "@/lib/market-queries";
-import { ACTIVE_NETWORK } from "@/lib/network";
+import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 
 const ADDRESSES = [
   "GA5XIGA5C7QTPTWXQHY6MCJRMTRZDOSHR6EFIBNDQTCQHG262N4GGKTM", // Kraken
@@ -25,6 +28,16 @@ export function StartingPoints() {
       {ADDRESSES.filter((address) => names.has(address)).map((address) => (
         <Address key={address} value={address} byName />
       ))}
+      {/* wider screens have it in the header */}
+      {indexerAvailable(ACTIVE_NETWORK) ? (
+        <Link
+          to={appPath("/contracts")}
+          className="flex items-center gap-1.5 text-link transition-colors hover:text-link-hover sm:hidden"
+        >
+          <PlaceIcon place="contract" className="size-3.5" />
+          Contracts
+        </Link>
+      ) : null}
     </p>
   );
 }

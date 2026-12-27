@@ -2,18 +2,28 @@ import { Link } from "react-router";
 import { Tip } from "@/components/tip";
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
 import { useExactTimes } from "@/lib/exact-times";
-import { formatAgo, formatTimestamp } from "@/lib/format";
+import { formatAgo, formatMoment, formatTimestamp } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 
 /**
  * When something happened: how long ago, or to the second for a reader who
  * asked for that. The other one of the two is in the tooltip.
  */
-export function When({ at, to }: { at: string; to?: string }) {
+export function When({
+  at,
+  to,
+  isShort = false,
+}: {
+  at: string;
+  to?: string;
+  /** leaves the year and the seconds to the tooltip, where room is scarce */
+  isShort?: boolean;
+}) {
   const now = useNow();
   const [isExact] = useExactTimes();
   const [exact, ago] = [formatTimestamp(at), formatAgo(at, now)];
-  const time = <time dateTime={at}>{isExact ? exact : ago}</time>;
+  const shownExact = isShort ? formatMoment(Date.parse(at)) : exact;
+  const time = <time dateTime={at}>{isExact ? shownExact : ago}</time>;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -28,7 +38,7 @@ export function When({ at, to }: { at: string; to?: string }) {
           </Link>
         )}
       </TooltipTrigger>
-      <Tip>{isExact ? ago : exact}</Tip>
+      <Tip>{isExact && !isShort ? ago : exact}</Tip>
     </Tooltip>
   );
 }

@@ -39,6 +39,14 @@ test("words stay as far apart as they look", () => {
   ).toBe("called swap\n0.00182 XLM");
 });
 
+test("the open one of several tabs is told apart", () => {
+  const tab = (name: string, isOpen: boolean) =>
+    `<button role="tab" aria-selected="${isOpen}">${name}</button>`;
+  expect(
+    textOf(`<p>${tab("24 hours", false)} ${tab("7 days", true)}</p>`),
+  ).toBe("24 hours 7 days (open)");
+});
+
 test("rows stay apart, and what nobody sees is left out", () => {
   expect(
     textOf(`<h1>Contract</h1>

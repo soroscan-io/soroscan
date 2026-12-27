@@ -214,6 +214,150 @@ export async function fetchBusiestContracts(
   };
 }
 
+/** How far back calls are counted: 24 hours, 7 days, 30 days or 52 weeks. */
+export type ActivityPeriod = "day" | "week" | "month" | "year";
+
+/** How often one contract was called within a period. */
+export interface ActiveContract {
+  contract: string;
+  /** what it was called for the most */
+  functionName: string;
+  calls: number;
+  /** in the same length of time before, unless the index begins later */
+  callsBefore?: number;
+  /** when it was called for the first time, if that was within the period */
+  firstCalledAt?: string;
+  /** its calls in each step of the period, oldest first */
+  steps: number[];
+}
+
+interface NewContract extends ActiveContract {
+  firstCalledAt: string;
+}
+
+/** The totals are of all contracts, also of those that no list names. */
+export interface ContractActivity {
+  period: ActivityPeriod;
+  from: string;
+  /** what happened at this moment or later is not in it */
+  to: string;
+  stepSeconds: number;
+  calls: number;
+  callsBefore?: number;
+  contracts: number;
+  newContracts: number;
+  steps: number[];
+  /** the most called first */
+  busiest: ActiveContract[];
+  /** not new and called more than before, the largest gain first */
+  rising: ActiveContract[];
+  /** called for the first time, the most called first */
+  newcomers: NewContract[];
+  /** called less than before or not at all any more, the largest fall first */
+  falling: ActiveContract[];
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+function isMoment(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+function isListOfCounts(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every(isCount);
+}
+
+function readActiveContract(
+  entry: Record<string, unknown>,
+  stepCount: number,
+): ActiveContract {
+  const { contract, calls, steps } = entry;
+  const callsBefore = entry.calls_before ?? undefined;
+  const firstCalledAt = entry.first_called_at ?? undefined;
+  if (
+    typeof contract !== "string" ||
+    typeof entry.function !== "string" ||
+    !isCount(calls) ||
+    !(callsBefore === undefined || isCount(callsBefore)) ||
+    !(firstCalledAt === undefined || isMoment(firstCalledAt)) ||
+    !isListOfCounts(steps) ||
+    steps.length !== stepCount
+  ) {
+    throw new UpstreamError("indexer: malformed entry");
+  }
+  return {
+    contract,
+    functionName: entry.function,
+    calls,
+    callsBefore,
+    firstCalledAt,
+    steps,
+  };
+}
+
+/** Which contracts transactions called, and how that changed. */
+export async function fetchContractActivity(
+  network: NetworkId,
+  period: ActivityPeriod,
+  signal?: AbortSignal,
+): Promise<ContractActivity> {
+  const body = await indexerGet<Record<string, unknown>>(
+    network,
+    `/contracts/activity?period=${period}`,
+    signal,
+  );
+  const { from, to, step_seconds: stepSeconds, calls, contracts, steps } = body;
+  const callsBefore = body.calls_before ?? undefined;
+  const newContracts = body.new_contracts;
+  if (
+    !isMoment(from) ||
+    !isMoment(to) ||
+    !isCount(stepSeconds) ||
+    !isCount(calls) ||
+    !(callsBefore === undefined || isCount(callsBefore)) ||
+    !isCount(contracts) ||
+    !isCount(newContracts) ||
+    !isListOfCounts(steps) ||
+    steps.length === 0 ||
+    Date.parse(from) + steps.length * stepSeconds * 1000 !== Date.parse(to)
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  const [busiest, rising, newcomers, falling] = [
+    body.busiest,
+    body.rising,
+    body.new,
+    body.falling,
+  ].map((list) => {
+    if (!Array.isArray(list)) {
+      throw new UpstreamError("indexer: malformed response body");
+    }
+    return list.map((entry) => readActiveContract(entry, steps.length));
+  });
+  return {
+    period,
+    from,
+    to,
+    stepSeconds,
+    calls,
+    callsBefore,
+    contracts,
+    newContracts,
+    steps,
+    busiest,
+    rising,
+    newcomers: newcomers.map(({ firstCalledAt, ...entry }) => {
+      if (firstCalledAt === undefined) {
+        throw new UpstreamError("indexer: malformed entry");
+      }
+      return { ...entry, firstCalledAt };
+    }),
+    falling,
+  };
+}
+
 export interface LedgerSorobanStats {
   invocations: number;
   contracts: number;

@@ -55,6 +55,24 @@ export function formatTimestamp(iso: string): string {
   }).format(parsed);
 }
 
+const DATE = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+const HOUR = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export const formatDate = (at: number) => DATE.format(at);
+export const formatHour = (at: number) => HOUR.format(at);
+
+/** A moment within the last year, in the reader's own time. */
+export function formatMoment(at: number): string {
+  return `${formatDate(at)}, ${formatHour(at)}`;
+}
+
 export function formatAgo(iso: string, nowMs: number): string {
   const parsed = Date.parse(iso);
   if (Number.isNaN(parsed)) {

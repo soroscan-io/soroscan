@@ -14,7 +14,8 @@ export function StatRow({
   return (
     <dl
       className={cn(
-        "grid grid-cols-2 gap-x-6 gap-y-5 border-y border-border/60 py-5 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none",
+        // with large text a phone has no room for two of them
+        "grid gap-x-6 gap-y-5 border-y border-border/60 py-5 min-[18rem]:grid-cols-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none",
         className,
       )}
     >
@@ -69,8 +70,13 @@ export function Stat({
 /** A number that is on its way, with room for the lines below it. */
 export function StatSkeleton({
   lines = 1,
+  sub,
   ...name
-}: StatName & { lines?: number }) {
+}: StatName & {
+  lines?: number;
+  /** in place of plain lines, where their number depends on the room */
+  sub?: ReactNode;
+}) {
   return (
     <Stat
       {...name}
@@ -79,11 +85,14 @@ export function StatSkeleton({
           <Skeleton className="h-6 w-28" />
         </span>
       }
-      sub={Array.from({ length: lines }, (_, line) => (
-        <span key={line} className="flex h-[1lh] items-center">
-          <Skeleton className="h-4 w-36 max-w-full" />
-        </span>
-      ))}
+      sub={
+        sub ??
+        Array.from({ length: lines }, (_, line) => (
+          <span key={line} className="flex h-[1lh] items-center">
+            <Skeleton className="h-4 w-36 max-w-full" />
+          </span>
+        ))
+      }
     />
   );
 }

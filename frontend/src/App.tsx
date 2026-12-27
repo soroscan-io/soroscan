@@ -4,6 +4,7 @@ import { Layout } from "@/components/layout";
 import { AccountPage } from "@/features/account/page";
 import { AssetPage } from "@/features/asset/page";
 import { ContractPage } from "@/features/contract/page";
+import { ContractsPage } from "@/features/contracts/page";
 import { HomePage } from "@/features/home/page";
 import { LedgerPage } from "@/features/ledger/page";
 import { NotFoundPage } from "@/features/not-found";
@@ -23,6 +24,7 @@ const router = createBrowserRouter([
           { path: "account/:address", element: <AccountPage /> },
           { path: "asset/:asset", element: <AssetPage /> },
           { path: "contract/:contractId", element: <ContractPage /> },
+          { path: "contracts", element: <ContractsPage /> },
           { path: "ledger/:sequence", element: <LedgerPage /> },
           {
             path: "secret-key",

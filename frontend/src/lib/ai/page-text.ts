@@ -3,6 +3,14 @@ const MAX_CHARS = 6000;
 const TX_LINK = /\/tx\/([0-9a-f]{64})$/;
 const ASSET_LINK = /\/asset\/([A-Za-z0-9]{1,12}-G[A-Z2-7]{55})$/;
 
+// what is on the page depends on it, and it is only told by its color
+function isOpenTab(node: HTMLElement): boolean {
+  return (
+    node.getAttribute("role") === "tab" &&
+    node.getAttribute("aria-selected") === "true"
+  );
+}
+
 /**
  * What a page shows, as plain text. The page shortens ids to fit, so they are
  * written out in full here: a question about them needs the whole id.
@@ -45,7 +53,9 @@ export function readPageText(root: Element): string {
     // the space between flex and grid items is drawn, not written
     const gap = /flex|grid/.test(display) ? " " : "";
     const text =
-      Array.from(node.childNodes, textOf).join(gap) + linkTarget(node);
+      Array.from(node.childNodes, textOf).join(gap) +
+      linkTarget(node) +
+      (isOpenTab(node) ? " (open)" : "");
     if (display === "table-cell") {
       return `${text} | `;
     }

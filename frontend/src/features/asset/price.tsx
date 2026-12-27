@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { TrendingDown, TrendingUp } from "lucide-react";
+import { Change } from "@/components/change";
 import { PartNotLoaded } from "@/components/explanation";
 import { LineChart } from "@/components/line-chart";
 import { Panel } from "@/components/panel";
@@ -45,19 +45,16 @@ function momentOf(at: number, range: PriceRange): string {
 
 /** How a price moved, told by an arrow and a sign as well as by color. */
 export function PriceChange({ change }: { change: bigint }) {
-  const Icon = change < 0n ? TrendingDown : TrendingUp;
-  return (
-    <span
-      className={cn(
-        "inline-flex items-baseline gap-1.5",
-        change > 0n && "text-emerald-800 dark:text-emerald-400",
-      )}
-    >
-      {change === 0n ? null : (
-        <Icon className="size-4 self-center" aria-hidden="true" />
-      )}
-      {formatChange(change)}
-    </span>
+  const text = formatChange(change);
+  if (change === 0n) {
+    return <Change direction="same">{text}</Change>;
+  }
+  return change > 0n ? (
+    <Change direction="up" className="text-emerald-800 dark:text-emerald-400">
+      {text}
+    </Change>
+  ) : (
+    <Change direction="down">{text}</Change>
   );
 }
 

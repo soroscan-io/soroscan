@@ -1,11 +1,14 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   blockLiveHosts,
+  comeBackAfter,
   fulfillPrices,
   HORIZON_PROVIDERS,
   INDEXER,
   labelWith,
   RPC_PROVIDERS,
+  sideways,
+  wait,
   type Markets,
 } from "./hermetic";
 
@@ -371,13 +374,21 @@ test("says when the count of calls is late, empty, or missing", async ({
   page,
 }) => {
   const contracts = panel(page, "Most used contracts");
-  await page.route(INDEXER, (route) =>
-    route.fulfill({
-      json: busiest(125, [{ contract: C1, calls: 7, function: "transfer" }]),
-    }),
-  );
-  await page.goto("/");
-  await expect(contracts).toContainText("24 hours up to 2h ago");
+  // an hour is counted once it is over, and that takes a while as well
+  for (const [minutesAgo, said] of [
+    [115, "in 24 hours"],
+    [125, "24 hours up to 2h ago"],
+  ] as const) {
+    await page.route(INDEXER, (route) =>
+      route.fulfill({
+        json: busiest(minutesAgo, [
+          { contract: C1, calls: 7, function: "transfer" },
+        ]),
+      }),
+    );
+    await page.goto("/");
+    await expect(contracts).toContainText(said);
+  }
 
   await page.route(INDEXER, (route) => route.fulfill({ json: busiest(5, []) }));
   await page.reload();
@@ -396,6 +407,59 @@ test("says when the count of calls is late, empty, or missing", async ({
   await expect(contracts).toContainText("Nobody called a contract.");
 });
 
+test("whoever comes back is told that the count is late once that is known", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const answer = busiest(5, [{ contract: C1, calls: 7, function: "transfer" }]);
+  let [isCounted, count] = wait();
+  let asked = 0;
+  await page.route(INDEXER.replace("**", "**/busiest"), async (route) => {
+    asked += 1;
+    await isCounted;
+    await route.fulfill({ json: answer });
+  });
+  const contracts = panel(page, "Most used contracts");
+  count();
+  await page.goto("/");
+  await expect(contracts).toContainText("in 24 hours");
+
+  [isCounted, count] = wait();
+  await comeBackAfter(page, "05:00:00");
+  await expect.poll(() => asked).toBe(2);
+  await expect(contracts).toContainText("in 24 hours");
+  count();
+  await expect(contracts).toContainText("24 hours up to 5h ago");
+
+  // nothing changes by itself on a page that was stopped
+  await page.getByRole("button", { name: "Pause" }).click();
+  await comeBackAfter(page, "05:00:00");
+  await page.clock.runFor(60_000);
+  expect(asked).toBe(2);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect.poll(() => asked).toBe(3);
+});
+
+test("lists fit a phone while they load", async ({ page }) => {
+  for (const pattern of [...HORIZON_PROVIDERS, INDEXER]) {
+    await page.route(pattern, () => {}); // no answer
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  for (const title of ["Latest ledgers", "Most used contracts"]) {
+    await expect(panel(page, title).getByRole("table")).toBeVisible();
+  }
+  expect(await sideways(page)).toEqual([]);
+
+  // what is stacked here has bars to be seen as well
+  const row = panel(page, "What is happening").locator("tbody tr").first();
+  const bars = await row.locator("[data-slot=skeleton]").all();
+  expect(bars).toHaveLength(3);
+  for (const bar of bars) {
+    await expect(bar).toBeVisible();
+  }
+});
+
 test("offers somewhere to begin, by names from the list only", async ({
   page,
 }) => {
@@ -409,6 +473,25 @@ test("offers somewhere to begin, by names from the list only", async ({
   await expect(start.getByRole("link")).toHaveText(["XLM", "USDC", "Kraken"]);
   await start.getByRole("link", { name: "Kraken" }).click();
   await expect(page).toHaveURL(`/account/${KRAKEN}`);
+});
+
+test("leads to the page about contracts, on a phone without the header", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "See more contracts" }).click();
+  await expect(page).toHaveURL("/contracts");
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  const start = page.getByText("Take a look at").locator("..");
+  await expect(start.getByRole("link")).toHaveText([
+    "XLM",
+    "USDC",
+    "Contracts",
+  ]);
+  await start.getByRole("link", { name: "Contracts" }).click();
+  await expect(page).toHaveURL("/contracts");
 });
 
 test("without prices the page still says everything else", async ({ page }) => {
@@ -639,6 +722,7 @@ test.describe("on a network where hardly anything happens", () => {
     for (const missing of ["XLM price", "Tokens", "Most used contracts"]) {
       await expect(page.getByText(missing)).toHaveCount(0);
     }
+    await expect(page.locator('a[href^="/contracts"]')).toHaveCount(0);
   });
 
   test("and when there is none at all, that is said", async ({ page }) => {

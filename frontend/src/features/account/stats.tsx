@@ -26,13 +26,13 @@ const STAT = {
     index: 0,
     label: "XLM balance",
     hint: "What the account holds. The network keeps some of it reserved for the entries of the account, and XLM promised in offers cannot be spent either.",
-    className: "max-sm:col-span-2",
+    className: "max-sm:col-span-full",
   },
   opened: {
     index: 1,
     label: "Opened",
     hint: "Whoever sends the first XLM opens an account. That can be its owner, or a service such as an exchange that somebody withdrew from.",
-    className: "max-sm:col-span-2",
+    className: "max-sm:col-span-full",
   },
   activity: {
     index: 2,

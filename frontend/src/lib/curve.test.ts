@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { curveOf, nearestSpot, place, pulseOf } from "./curve";
+import { curveOf, nearestSpot, place, pulseOf, slotsOf } from "./curve";
 
 const HOUR = 3_600_000;
 const period = { start: 0, end: 10 * HOUR, step: HOUR };
@@ -45,6 +45,16 @@ test("amounts stand on the ground and reach as high as the largest", () => {
   expect(pulseOf([0, 0]).map(({ y }) => y)).toEqual([1, 1]);
   expect(pulseOf([3])).toEqual([{ x: 0, y: 0 }]);
   expect(pulseOf([])).toEqual([]);
+});
+
+test("bars stand in the middle of slots of the same width", () => {
+  expect(slotsOf([5, 0, 10, 10])).toEqual([
+    { x: 0.125, y: 0.5 },
+    { x: 0.375, y: 1 },
+    { x: 0.625, y: 0 },
+    { x: 0.875, y: 0 },
+  ]);
+  expect(slotsOf([0, 0]).map(({ y }) => y)).toEqual([1, 1]);
 });
 
 test("a place on the canvas is written without an exponent", () => {

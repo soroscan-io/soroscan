@@ -14,6 +14,8 @@ import {
 const WASM_CONTRACT =
   "CBGSBKYMYO6OMGHQXXNOBRGVUDFUDVC2XLC3SXON5R2SNXILR7XCKKY3";
 const SAC_CONTRACT = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
+const LATE_EVENT_CONTRACT =
+  "CDG43TONZXG43TONZXG43TONZXG43TONZXG43TONZXG43TONZXG42EVB";
 // a well-formed contract strkey (StrKey.encodeContract of 32 x 0xab) that
 // simply has no ledger entry behind it, standing in for "never deployed
 // or since archived" rather than "malformed address"
@@ -134,12 +136,16 @@ const ENTRY_BY_KEY: Record<
     lastModifiedLedgerSeq: SAC_INSTANCE_LAST_MODIFIED,
     liveUntilLedgerSeq: SAC_INSTANCE_LIVE_UNTIL,
   },
+  // it was last called long ago, but whatever was once deployed is still there
+  [instanceKeyOf(LATE_EVENT_CONTRACT)]: {
+    xdr: WASM_INSTANCE_XDR,
+    lastModifiedLedgerSeq: WASM_INSTANCE_LAST_MODIFIED,
+    liveUntilLedgerSeq: WASM_INSTANCE_LIVE_UNTIL,
+  },
   // MISSING_CONTRACT deliberately has no entry: getLedgerEntries answers
   // with an empty array, a valid response, not a provider failure
 };
 
-const LATE_EVENT_CONTRACT =
-  "CDG43TONZXG43TONZXG43TONZXG43TONZXG43TONZXG43TONZXG42EVB";
 const LATE_EVENT_HASH = "bbcc".repeat(16);
 
 // one indexed invocation per fixture contract; the SAC has none, which is

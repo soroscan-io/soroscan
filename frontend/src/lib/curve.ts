@@ -67,3 +67,15 @@ export function pulseOf(amounts: number[]): Spot[] {
     y: 1 - amount / most,
   }));
 }
+
+/**
+ * Spreads amounts over slots of the same width, each in the middle of its own,
+ * between nothing and the largest of them.
+ */
+export function slotsOf(amounts: number[]): Spot[] {
+  const most = Math.max(1, ...amounts);
+  return amounts.map((amount, index) => ({
+    x: (index + 0.5) / amounts.length,
+    y: 1 - amount / most,
+  }));
+}

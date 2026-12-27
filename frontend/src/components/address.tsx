@@ -79,7 +79,9 @@ export function AddressMarks({
             className="size-3.5 shrink-0 self-center text-destructive"
             aria-hidden="true"
           />
-          <span className="-ms-0.5 font-sans font-medium text-destructive">
+          {/* in a place too narrow for the word and the address, the sign
+              warns alone */}
+          <span className="-ms-0.5 font-sans font-medium text-destructive @max-[13.5rem]:sr-only">
             Reported
           </span>
         </>
@@ -153,7 +155,7 @@ export function Address({
     <span
       data-address={clean}
       data-known={known || undefined}
-      data-boxed={known === "" || name ? undefined : ""}
+      data-boxed={isReported || (known && !name) ? "" : undefined}
       data-reported={isReported ? "" : undefined}
       onMouseEnter={() => highlightAddress(clean)}
       onMouseLeave={() => highlightAddress(null)}
@@ -175,9 +177,12 @@ export function Address({
         bare={!showIdenticon}
         hasName={name === undefined}
       />
-      {/* where there is too little room, both go to the next line */}
-      <span className="inline-flex items-baseline gap-1.5">
-        <span onCopy={copyFullValue}>
+      {/* where there is too little room, both go to the next line, but a name
+          alone stays on its own and is cut short */}
+      <span
+        className={cn("inline-flex items-baseline gap-1.5", name && "min-w-0")}
+      >
+        <span onCopy={copyFullValue} className={name && "min-w-0"}>
           {/* an entity with a page of its own reads as a link and is
               coloured like one; a transaction hash rendered here is the
               page's own subject, so it stays plain text */}
@@ -185,7 +190,10 @@ export function Address({
             <Link
               to={destination}
               aria-label={name ? undefined : clean}
-              className="text-link transition-colors hover:text-link-hover"
+              className={cn(
+                "text-link transition-colors hover:text-link-hover",
+                name && "block truncate",
+              )}
             >
               {label}
             </Link>

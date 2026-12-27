@@ -41,7 +41,10 @@ export function formatWorth(stroops: bigint): string {
 
 export function formatShare(share: number): string {
   const percent = Math.round(share * 100);
-  return percent === 0 ? "<1%" : `${percent}%`;
+  if (percent === 0) {
+    return "<1%";
+  }
+  return percent === 100 && share < 1 ? ">99%" : `${percent}%`;
 }
 
 export function codeOf(asset: string): string {
