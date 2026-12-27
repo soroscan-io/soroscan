@@ -15,6 +15,7 @@ import { Address } from "@/components/address";
 import { Panel } from "@/components/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
+import { useReportedWebsite } from "@/features/asset/use-reported-website";
 import { isLocked } from "@/lib/account";
 import { assetContract } from "@/lib/asset-contract";
 import { assetMetaQuery, assetPath } from "@/lib/asset-meta";
@@ -92,6 +93,7 @@ function useTokenFacts(
     enabled: account.isSuccess,
   });
   const website = useQuery(assetMetaQuery(ACTIVE_NETWORK, code, issuer));
+  const reportedWebsite = useReportedWebsite({ code, issuer });
   const sameCode = useQuery(sameCodeQuery(ACTIVE_NETWORK, code));
   const roundTrip = useQuery(roundTripQuery(ACTIVE_NETWORK, { code, issuer }));
   const isIssuerLocked = account.isSuccess && isLocked(account.data);
@@ -123,6 +125,7 @@ function useTokenFacts(
     issuer: isGone ? null : account.data,
     openedAt: opening.data?.at,
     website: website.data === null ? null : website.data?.domain,
+    reportedWebsite: reportedWebsite?.domain,
     rival:
       list && sameCode.data && rivalOf({ code, issuer }, sameCode.data, list),
     namesakes: sameCode.data && sameCode.data.length - 1,

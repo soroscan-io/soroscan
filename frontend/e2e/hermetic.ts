@@ -18,7 +18,7 @@ export const LEDGER_ARCHIVE =
 export const INDEXER = "https://api.soroscan.io/**";
 export const COUNTS = "https://api.soroscan.io/contracts/counts?*";
 
-// soroscan's own list of known names, projects and reported addresses
+// soroscan's own list of known names, projects and what was reported
 export const LABELS = "https://soroscan-io.github.io/**";
 
 // knows which code it built from which source
@@ -253,7 +253,12 @@ const DOT = Buffer.from(
 /** Serves a list with these entries in place of the public one, and a logo. */
 export async function labelWith(
   page: Page,
-  list: { names?: object[]; reports?: object[]; projects?: object[] },
+  list: {
+    names?: object[];
+    reports?: object[];
+    domains?: object[];
+    projects?: object[];
+  },
 ) {
   await page.route(LABELS, (route) =>
     route.request().url() === LOGO

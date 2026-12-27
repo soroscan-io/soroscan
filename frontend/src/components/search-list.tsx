@@ -10,6 +10,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { UntrustedText } from "@/components/untrusted-text";
+import { WebsiteNotice } from "@/components/website";
 import { truncateMiddle } from "@/lib/format";
 import { kindOf, markOf, useLabels } from "@/lib/labels";
 import { NETWORKS } from "@/lib/network";
@@ -165,7 +166,7 @@ export function SearchList({
   className?: string;
 }) {
   const { projects } = useLabels();
-  const { text, options, problem, go } = search;
+  const { text, options, problem, website, go } = search;
   const isEmpty = text.trim() === "" && problem === undefined;
   const recents = (isEmpty ? loadRecents() : []).filter(
     ({ type, value }) => type !== "project" || projects?.has(value),
@@ -183,6 +184,11 @@ export function SearchList({
   }
   return (
     <div className={className}>
+      {website === undefined ? null : (
+        <div role="status" className="p-1">
+          <WebsiteNotice website={website} className="rounded-md px-3" />
+        </div>
+      )}
       <CommandList className="max-h-[min(26rem,60svh)]">
         {options.length === 0 ? null : (
           <CommandGroup>{list(options)}</CommandGroup>

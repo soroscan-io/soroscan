@@ -1,8 +1,11 @@
 import { SearchBox } from "@/components/search-box";
 import { UntrustedText } from "@/components/untrusted-text";
+import { WebsiteNotice } from "@/components/website";
 import { EntityShell } from "@/features/entity-shell";
 import { GoTo } from "@/features/go-to";
+import { useLabels } from "@/lib/labels";
 import { UNKNOWN } from "@/lib/pixel-drawings";
+import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { classifySearch, isExact, type Place } from "@/lib/search";
 import { explain, problemOf } from "@/lib/search-problem";
 import { useSeo } from "@/lib/seo";
@@ -35,9 +38,12 @@ const EXPECTED: Record<Place, { name: string; shape: string }> = {
 function Invalid({ expected, value }: { expected: Place; value: string }) {
   const { name, shape } = EXPECTED[expected];
   const title = `Not a valid ${name}`;
+  const website = reportedWebsiteIn(useLabels(), value);
   const problem = problemOf(value);
   const { title: reason, text } =
-    problem.kind === "unknown" ? { title, text: shape } : explain(problem);
+    problem.kind === "unknown" || website !== undefined
+      ? { title, text: shape }
+      : explain(problem);
   useSeo({ title: `${title} - Soroscan`, noindex: true });
   return (
     <EntityShell
@@ -50,6 +56,7 @@ function Invalid({ expected, value }: { expected: Place; value: string }) {
           className="font-mono break-all text-muted-foreground"
         />
       }
+      notice={website && <WebsiteNotice website={website} />}
     >
       <div className="flex max-w-2xl flex-col gap-5">
         <p className="text-pretty">{text}</p>

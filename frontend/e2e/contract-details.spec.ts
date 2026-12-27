@@ -416,6 +416,35 @@ test("a proof that GitHub refused can be asked for again", async ({ page }) => {
   await expect(stat(page, "Source code")).toContainText("Proven");
 });
 
+test("a contract warns about the reported website that its author names", async ({
+  page,
+}) => {
+  const source = "https://github.com/soroscan-io/address-labels/issues/8";
+  await labelWith(page, {
+    domains: [
+      {
+        domain: "farm.example",
+        note: "Asks its visitors for their recovery phrase.",
+        source,
+      },
+    ],
+  });
+  const named = notes({ desc: "Lend at https://app.farm.example/join today." });
+  await keepInLedger(page, withCode([named]));
+  await page.goto(PAGE);
+
+  await expect(
+    page.getByText(
+      "The website that its author names, farm.example, was reported: Asks its visitors for their recovery phrase.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Read the report" }),
+  ).toHaveAttribute("href", source);
+  await expect(behind(page, "Its author says")).toContainText("Lend at");
+  await expect(page.locator('a[href*="farm.example"]')).toHaveCount(0);
+});
+
 test("a contract that names nobody has no list of who is behind it", async ({
   page,
 }) => {

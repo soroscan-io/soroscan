@@ -7,6 +7,7 @@ import { AssetLogo } from "@/components/asset-icon";
 import { NotLoaded } from "@/components/explanation";
 import { Columns } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
+import { Website, WebsiteNotice } from "@/components/website";
 import { AboutToken, AboutXlm } from "@/features/asset/about";
 import { Price } from "@/features/asset/price";
 import { TokensNamed } from "@/features/asset/same-name";
@@ -14,6 +15,7 @@ import { Spread } from "@/features/asset/spread";
 import { TokenStats, XlmStats } from "@/features/asset/stats";
 import { TokenCheck } from "@/features/asset/token-check";
 import { Trades } from "@/features/asset/trades";
+import { useReportedWebsite } from "@/features/asset/use-reported-website";
 import { EntityShell } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
@@ -63,14 +65,7 @@ function AssetShell({
             <UntrustedText value={name} maxLength={64} />
           )}
           {meta === undefined ? null : (
-            <a
-              href={`https://${meta.domain}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-link transition-colors hover:text-link-hover"
-            >
-              <UntrustedText value={meta.domain} maxLength={40} />
-            </a>
+            <Website name={meta.domain} maxLength={40} isLink />
           )}
           {issuer === undefined ? null : (
             <span className="inline-flex items-baseline gap-1.5 text-muted-foreground">
@@ -146,12 +141,21 @@ function NoHolders({ code, issuer }: Required<AssetRef>) {
 function TokenPage({ asset }: { asset: Required<AssetRef> }) {
   const stat = useQuery(assetStatQuery(ACTIVE_NETWORK, asset));
   const mark = markOf(useLabels(), asset.issuer);
-  const isReported = mark.report !== undefined;
+  const website = useReportedWebsite(asset);
+  const reported = mark.report ? "issuer" : website && "website";
+  const isReported = reported !== undefined;
   const isTraded = hasMarket(ACTIVE_NETWORK);
   const shell = {
     asset,
-    hasWarning: warningOf(mark) !== undefined,
-    notice: <WarningNotice mark={mark} subject="token" />,
+    hasWarning: isReported || warningOf(mark) !== undefined,
+    notice: (
+      <>
+        <WarningNotice mark={mark} subject="token" />
+        {mark.report === undefined && website !== undefined ? (
+          <WebsiteNotice website={website} whose="of this token" />
+        ) : null}
+      </>
+    ),
   };
   const isUnheld = stat.error instanceof NotFoundError;
   useAssetSeo(asset.code, isUnheld);
@@ -173,9 +177,7 @@ function TokenPage({ asset }: { asset: Required<AssetRef> }) {
   return (
     <AssetShell
       {...shell}
-      stats={
-        <TokenStats asset={asset} stat={stat.data} isReported={isReported} />
-      }
+      stats={<TokenStats asset={asset} stat={stat.data} reported={reported} />}
     >
       {stat.isPending ? null : (
         <Columns

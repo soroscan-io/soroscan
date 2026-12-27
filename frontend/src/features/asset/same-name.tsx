@@ -15,10 +15,11 @@ import {
 import { Explanation, NotLoaded } from "@/components/explanation";
 import { Panel } from "@/components/panel";
 import { ShowMore } from "@/components/show-more";
-import { UntrustedText } from "@/components/untrusted-text";
+import { Website } from "@/components/website";
 import { EntityShell, ValueBar } from "@/features/entity-shell";
 import { useAssetMeta } from "@/lib/asset-meta";
 import type { AssetStatRecord } from "@/lib/horizon/client";
+import { reportOfWebsite, useLabels } from "@/lib/labels";
 import { wellKnownAs } from "@/lib/market";
 import { hasMarket, sameCodeQuery } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath, NETWORKS } from "@/lib/network";
@@ -41,6 +42,7 @@ const MORE = 25;
 function Token({ token }: { token: AssetStatRecord }) {
   const { asset_code: code, asset_issuer: issuer } = token;
   const website = useAssetMeta(code, issuer)?.domain;
+  const isReported = reportOfWebsite(useLabels(), website ?? "") !== undefined;
   return (
     <DataRow>
       <DataCell>
@@ -49,11 +51,15 @@ function Token({ token }: { token: AssetStatRecord }) {
       <DataCell below>
         <Address value={issuer} />
       </DataCell>
-      <DataCell className="stacked:hidden">
+      {/* where there is no room for it, only a warning gets a line */}
+      <DataCell
+        below={isReported}
+        className={isReported ? undefined : "stacked:hidden"}
+      >
         {website === undefined ? (
           <NoValue />
         ) : (
-          <UntrustedText value={website} maxLength={40} />
+          <Website name={website} maxLength={40} />
         )}
       </DataCell>
       <DataCell numeric tight className="font-mono">

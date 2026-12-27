@@ -542,6 +542,32 @@ test("an asset of a reported issuer warns, and shows no price", async ({
   ).toHaveCount(0);
 });
 
+/** Lets the ledger know the issuer of the token, with these things about it. */
+async function answerIssuer(page: Page, facts: { home_domain?: string } = {}) {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().endsWith(`/accounts/${ISSUER}`)
+        ? route.fulfill({
+            json: {
+              account_id: ISSUER,
+              sequence: "1",
+              subentry_count: 0,
+              flags: {},
+              signers: [{ key: ISSUER, weight: 1, type: "ed25519_public_key" }],
+              thresholds: {
+                low_threshold: 0,
+                med_threshold: 0,
+                high_threshold: 0,
+              },
+              balances: [],
+              ...facts,
+            },
+          })
+        : route.fallback(),
+    );
+  }
+}
+
 test("a token whose issuer is not to be used any more says so", async ({
   page,
 }) => {
@@ -556,23 +582,7 @@ test("a token whose issuer is not to be used any more says so", async ({
       },
     ],
   });
-  for (const pattern of HORIZON_PROVIDERS) {
-    await page.route(pattern, (route) =>
-      route.request().url().endsWith(`/accounts/${ISSUER}`)
-        ? route.fulfill({
-            json: {
-              account_id: ISSUER,
-              sequence: "1",
-              subentry_count: 0,
-              flags: {},
-              signers: [{ key: ISSUER, weight: 1, type: "ed25519_public_key" }],
-              thresholds: {},
-              balances: [],
-            },
-          })
-        : route.fallback(),
-    );
-  }
+  await answerIssuer(page);
   await page.goto(`/asset/USDC-${ISSUER}`);
   await expect(
     page.getByText("Do not use this token. Its own project warns about it."),
@@ -581,6 +591,87 @@ test("a token whose issuer is not to be used any more says so", async ({
     "Old Dollar is the issuer, and its own project says not to use it.",
   );
   await expect(page.getByText(/was reported/)).toHaveCount(0);
+});
+
+const BAD_WEBSITE = {
+  domain: "centre.io",
+  note: "Asks its visitors for their recovery phrase.",
+  source: "https://github.com/soroscan-io/address-labels/issues/8",
+};
+
+/** What a token page looks like when its website was reported. */
+async function expectWebsiteWarning(page: Page) {
+  await expect(
+    page.getByText(
+      "The website of this token, centre.io, was reported: Asks its visitors for their recovery phrase.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Read the report" }),
+  ).toHaveAttribute("href", BAD_WEBSITE.source);
+  await expect(page.locator('a[href*="centre.io"]')).toHaveCount(0);
+  await expect(stat(page, "Price")).toContainText(
+    "Not shownbecause its website was reported",
+  );
+  const check = panel(page, "Token check");
+  await expect(check).toContainText("There are danger signs");
+  await expect(check).toContainText(
+    "Its website, centre.io, is on the public list of reported websites",
+  );
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Latest trades" }),
+  ).toHaveCount(0);
+}
+
+test("an asset of a reported website warns, and no link leads there", async ({
+  page,
+}) => {
+  await labelWith(page, { domains: [BAD_WEBSITE] });
+  await page.goto(`/asset/USDC-${ISSUER}`);
+
+  await expectWebsiteWarning(page);
+  await expect(page.getByText("USD Coin").locator("..")).toContainText(
+    "Reported website: centre.io",
+  );
+});
+
+test("a website that does not list the asset warns when its issuer names it", async ({
+  page,
+}) => {
+  await labelWith(page, { domains: [BAD_WEBSITE] });
+  await page.route(INDEXER, (route) =>
+    route.fulfill({ status: 404, json: { error: "no meta" } }),
+  );
+  await answerIssuer(page, { home_domain: "wallet.centre.io" });
+  await page.goto(`/asset/USDC-${ISSUER}`);
+
+  await expectWebsiteWarning(page);
+});
+
+test("a list of assets has room for a website on a phone only to warn", async ({
+  page,
+}) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      return pathname === "/assets" && !searchParams.has("cursor")
+        ? route.fulfill({ json: assetStat() })
+        : route.fallback();
+    });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/asset/USDC");
+  const website = page.getByRole("row").getByText("centre.io");
+  await expect(website).toBeAttached();
+  await expect(website).toBeHidden();
+
+  await labelWith(page, { domains: [BAD_WEBSITE] });
+  await page.reload();
+  await expect(website).toBeVisible();
+  await expect(page.getByRole("row").last()).toContainText(
+    "Reported website: centre.io",
+  );
 });
 
 test("an asset nobody holds says so instead of showing numbers", async ({

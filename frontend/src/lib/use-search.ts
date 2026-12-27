@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
-import { useLabels } from "@/lib/labels";
+import { useLabels, type ReportedWebsite } from "@/lib/labels";
 import { WELL_KNOWN } from "@/lib/market";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath, networkUrl } from "@/lib/network";
@@ -18,6 +18,7 @@ export interface Search {
   type: (text: string) => void;
   options: Destination[];
   problem?: Problem;
+  website?: ReportedWebsite;
   go: (found: Destination) => void;
 }
 
@@ -40,7 +41,7 @@ export function useSearch({
   const labels = useLabels();
   const [text, setText] = useState(start);
   const [removed, setRemoved] = useState<Problem>();
-  const { options, problem } = useMemo(
+  const { options, problem, website } = useMemo(
     () => optionsFor(text, labels, hasMarket(ACTIVE_NETWORK) ? WELL_KNOWN : []),
     [text, labels],
   );
@@ -74,6 +75,7 @@ export function useSearch({
     type,
     options: text.trim() === "" ? [] : options,
     problem: removed ?? (text.trim() === "" ? undefined : problem),
+    website,
     go,
   };
 }

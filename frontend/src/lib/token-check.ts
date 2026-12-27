@@ -39,6 +39,8 @@ export interface TokenFacts {
   openedAt?: string;
   /** the website that lists the token as its own; null when none does */
   website?: string | null;
+  /** that website or the one the issuer names, when it was reported */
+  reportedWebsite?: string;
   /** the token with this code that most accounts hold, when it is another */
   rival?: { issuer: string; holders: number; name?: string } | null;
   /** how many other tokens have the same code */
@@ -109,10 +111,11 @@ function isIssuerLocked({ issuer: account }: TokenFacts): boolean {
 
 /** Powers of an issuer are normal for a large, old and confirmed token. */
 function isEstablished(facts: TokenFacts): boolean {
-  const { mark, website, holders, roundTrip } = facts;
+  const { mark, website, reportedWebsite, holders, roundTrip } = facts;
   return (
     (mark?.known !== undefined || typeof website === "string") &&
     warningOf(mark ?? {}) === undefined &&
+    reportedWebsite === undefined &&
     holders >= MANY_HOLDERS &&
     (daysOpen(facts) ?? 0) >= OLD_DAYS &&
     typeof roundTrip === "bigint" &&
@@ -120,7 +123,7 @@ function isEstablished(facts: TokenFacts): boolean {
   );
 }
 
-function reports({ mark }: TokenFacts): Finding {
+function reports({ mark, reportedWebsite }: TokenFacts): Finding {
   const base = { id: "reports", title: "Reports" };
   if (mark === undefined) {
     return {
@@ -129,7 +132,14 @@ function reports({ mark }: TokenFacts): Finding {
       text: "The list of reported addresses cannot be read right now.",
     };
   }
-  return mark.report === undefined
+  if (mark.report !== undefined) {
+    return {
+      ...base,
+      level: "bad",
+      text: "The issuer is on the public list of reported addresses, with evidence.",
+    };
+  }
+  return reportedWebsite === undefined
     ? {
         ...base,
         level: "note",
@@ -138,11 +148,12 @@ function reports({ mark }: TokenFacts): Finding {
     : {
         ...base,
         level: "bad",
-        text: "The issuer is on the public list of reported addresses, with evidence.",
+        text: `Its website, ${reportedWebsite}, is on the public list of reported websites, with evidence.`,
       };
 }
 
-function issuer({ issuer: account, mark, website }: TokenFacts): Finding {
+function issuer(facts: TokenFacts): Finding {
+  const { issuer: account, mark, website, reportedWebsite } = facts;
   const base = { id: "issuer", title: "Issuer" };
   if (account === null) {
     return {
@@ -163,6 +174,13 @@ function issuer({ issuer: account, mark, website }: TokenFacts): Finding {
       ...base,
       level: "ok",
       text: `It is issued by ${mark.known.name}, which is proven.`,
+    };
+  }
+  if (reportedWebsite !== undefined) {
+    return {
+      ...base,
+      level: "warn",
+      text: "Its website was reported, so it is unclear who made this token.",
     };
   }
   if (typeof website === "string") {

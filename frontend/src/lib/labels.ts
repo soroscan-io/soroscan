@@ -71,6 +71,12 @@ export interface Report {
   source: string;
 }
 
+/** A report about a website, which goes for everything below it too. */
+export interface ReportedWebsite extends Report {
+  /** its name on the list, such as example.com */
+  domain: string;
+}
+
 /** A token that somebody issued, which is every one but XLM. */
 export type IssuedToken = Required<AssetRef>;
 
@@ -99,10 +105,13 @@ export interface Project {
   addresses: string[];
 }
 
-/** Soroscan's public list of known names, projects and reported addresses. */
+/** Soroscan's public list of known names, projects, and what was reported. */
 export interface Labels {
   names: ReadonlyMap<string, KnownName>;
+  /** by the address */
   reports: ReadonlyMap<string, Report>;
+  /** by the name of the website; missing when the list has none */
+  domains?: ReadonlyMap<string, Report>;
   /** by their id; missing when the list has none */
   projects?: ReadonlyMap<string, Project>;
 }
@@ -122,16 +131,21 @@ function isLink(value: unknown): value is string {
 type Entry<Field extends string> = Record<Field | "source", string> &
   Record<string, unknown>;
 
-function byAddress<Field extends string>(entries: unknown[], fields: Field[]) {
+/** The entries that are complete, by what each of them is about. */
+function entriesBy<Field extends string>(
+  key: "address" | "domain",
+  entries: unknown[],
+  fields: Field[],
+) {
   const found = new Map<string, Entry<Field>>();
   for (const entry of entries) {
     const record = (entry ?? {}) as Record<string, unknown>;
-    const isComplete = ["address", ...fields].every(
+    const isComplete = [key, ...fields].every(
       (field) => typeof record[field] === "string",
     );
     if (isComplete && isLink(record.source)) {
-      const { address, ...rest } = record as Entry<Field | "address">;
-      found.set(address, rest as Entry<Field>);
+      const { [key]: subject, ...rest } = record as Entry<Field | typeof key>;
+      found.set(subject, rest as Entry<Field>);
     }
   }
   return found;
@@ -299,12 +313,13 @@ export async function fetchLabels(
   const { ok, status, body } = await fetchJsonWithFailover<{
     names?: unknown;
     reports?: unknown;
+    domains?: unknown;
     projects?: unknown;
   }>(labelUrls, "/labels.json", undefined, signal);
   if (!ok || !Array.isArray(body.names) || !Array.isArray(body.reports)) {
     throw new UpstreamError(`labels ${status}`, status);
   }
-  const named = byAddress(body.names, ["name", "kind"]);
+  const named = entriesBy("address", body.names, ["name", "kind"]);
   const projects = projectsById(body.projects, named, labelUrls);
   return {
     names: new Map(
@@ -313,7 +328,10 @@ export async function fetchLabels(
         readName(entry, projects),
       ]),
     ),
-    reports: byAddress(body.reports, ["note"]),
+    reports: entriesBy("address", body.reports, ["note"]),
+    domains: Array.isArray(body.domains)
+      ? entriesBy("domain", body.domains, ["note"])
+      : undefined,
     projects: projects.size === 0 ? undefined : projects,
   };
 }
@@ -362,6 +380,31 @@ export function warningOf({
     return "Reported";
   }
   return known?.tags?.includes("do-not-use") ? "Do not use" : undefined;
+}
+
+/** The host of a website in the form that a browser gives it. */
+function hostOf(website: string): string {
+  const link = website.includes("://") ? website : `https://${website}`;
+  return URL.canParse(link) ? new URL(link).hostname.replace(/\.+$/, "") : "";
+}
+
+/**
+ * The report about a website, however its name is written. One about
+ * example.com also covers pay.example.com, but never notexample.com.
+ */
+export function reportOfWebsite(
+  { domains }: Labels,
+  website: string,
+): ReportedWebsite | undefined {
+  let domain = hostOf(website);
+  while (domain.includes(".")) {
+    const report = domains?.get(domain);
+    if (report !== undefined) {
+      return { domain, ...report };
+    }
+    domain = domain.slice(domain.indexOf(".") + 1);
+  }
+  return undefined;
 }
 
 /** Whose an address is, when that is known. */

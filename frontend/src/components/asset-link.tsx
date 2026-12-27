@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { AssetIcon } from "@/components/asset-icon";
 import { UntrustedText } from "@/components/untrusted-text";
+import { Website } from "@/components/website";
 import { assetKey, highlightAsset } from "@/lib/asset-highlight";
 import { assetPath, isNativeAsset, useAssetMeta } from "@/lib/asset-meta";
 import { truncateMiddle } from "@/lib/format";
@@ -62,7 +63,7 @@ export function AssetLink({
   );
 }
 
-// the domain is issuer-authored text and goes through UntrustedText; the
+// the domain is issuer-authored text, which Website takes care of; the
 // issuer address is a strkey from a fixed alphabet and renders as is
 function AssetOrigin({ code, issuer }: { code: string; issuer?: string }) {
   const { reports } = useLabels();
@@ -74,7 +75,7 @@ function AssetOrigin({ code, issuer }: { code: string; issuer?: string }) {
     return (
       <>
         {" "}
-        <UntrustedText value={domain} maxLength={30} className={ORIGIN_CLASS} />
+        <Website name={domain} maxLength={30} className={ORIGIN_CLASS} />
       </>
     );
   }
