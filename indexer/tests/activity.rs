@@ -438,6 +438,11 @@ struct Entry {
   is_new: bool,
 }
 
+fn text(second: i64) -> String {
+  let moment = Timestamp::from_second(second).unwrap();
+  moment.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
 // the answer read literally: every number is counted from the single calls.
 // `calls` is all that is stored, each call once
 fn by_hand(
@@ -450,10 +455,6 @@ fn by_hand(
   let to = reached.as_second() / unit * unit;
   let from = to - step * steps;
   let before = from - step * steps;
-  let text = |second: i64| {
-    let moment = Timestamp::from_second(second).unwrap();
-    moment.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
-  };
   let oldest = calls.iter().map(|call| call.closed_at.as_second()).min();
   let reaches = oldest.unwrap() < before; // a later start may have missed calls
   let number = |count: usize| reaches.then_some(count);
@@ -552,6 +553,102 @@ async fn check_answers(kept: &Activities, pool: &Pool, calls: &[Row], reached: T
   }
 }
 
+fn address(contract: u8) -> String {
+  format!("{}", Contract([contract; 32]))
+}
+
+fn asking(period: &str, contracts: &[String]) -> String {
+  let contracts = contracts.join(",");
+  format!("/contracts/counts?period={period}&contracts={contracts}")
+}
+
+// the counts of certain contracts read just as literally, one after the other
+fn asked_by_hand(
+  calls: &[Row],
+  indexed: &Indexed,
+  period: (Period, i64, i64, i64),
+  reached: Timestamp,
+  asked: &[u8],
+) -> Value {
+  let (_, step, steps, unit) = period;
+  let to = reached.as_second() / unit * unit;
+  let from = to - step * steps;
+  let before = from - step * steps;
+  let second = |call: &Row| call.closed_at.as_second();
+  let reaches = calls.iter().any(|call| second(call) < before);
+  let entry = |contract: &u8| {
+    let own = || calls.iter().filter(|call| call.contract == [*contract; 32]);
+    let within = |start: i64, end: i64| -> Vec<&Row> {
+      own()
+        .filter(|call| (start..end).contains(&second(call)))
+        .collect()
+    };
+    let (now, earlier) = (within(from, to), within(before, from));
+    let step_calls = |place| within(from + place * step, from + (place + 1) * step).len();
+    let mut json = json!({
+      "contract": address(*contract),
+      "calls": now.len(),
+      "calls_before": reaches.then_some(earlier.len()),
+      "steps": (0..steps).map(step_calls).collect::<Vec<_>>(),
+    });
+    let told_by = if now.is_empty() { earlier } else { now };
+    let top = told_by.iter().min_by_key(|call| {
+      let same = told_by
+        .iter()
+        .filter(|other| other.function == call.function);
+      (Reverse(same.count()), indexed.functions[&call.function])
+    });
+    if let Some(call) = top {
+      json["function"] = json!(call.function);
+    }
+    if let Some(first) = own().map(second).min() {
+      json["first_hour"] = json!(text(first / 3600 * 3600));
+    }
+    json
+  };
+  let contracts: Vec<Value> = asked.iter().map(entry).collect();
+  json!({"from": text(from), "to": text(to), "step_seconds": step, "contracts": contracts})
+}
+
+// all but the first call, which the two answers tell in different ways
+fn without_first(entries: &Value) -> Vec<Value> {
+  let mut entries = entries.as_array().unwrap().clone();
+  for entry in &mut entries {
+    let fields = entry.as_object_mut().unwrap();
+    fields.retain(|name, _| !name.starts_with("first_"));
+  }
+  entries
+}
+
+async fn check_counts(store: &Store, calls: &[Row], reached: Timestamp, asked: &[u8]) {
+  let (api, indexed) = (api(store), indexed(store.pool()).await);
+  let addresses: Vec<String> = asked.iter().copied().map(address).collect();
+  for period in PERIODS {
+    let name = format!("{:?}", period.0).to_lowercase();
+    let (status, _, counts) = ask(&api, &asking(&name, &addresses)).await;
+    let wanted = asked_by_hand(calls, &indexed, period, reached, asked);
+    assert_eq!((status, counts), (200, wanted), "{name}");
+  }
+}
+
+async fn check_listed_contracts(store: &Store) {
+  let api = api(store);
+  for name in ["day", "week", "month", "year"] {
+    let activity = format!("/contracts/activity?period={name}");
+    let (_, _, activity) = ask(&api, &activity).await;
+    for list in ["busiest", "rising", "new", "falling"] {
+      let listed = without_first(&activity[list]);
+      let contract = |entry: &Value| entry["contract"].as_str().unwrap().to_owned();
+      let addresses: Vec<String> = listed.iter().map(contract).collect();
+      if !addresses.is_empty() {
+        let (_, _, counts) = ask(&api, &asking(name, &addresses)).await;
+        let counted = without_first(&counts["contracts"]);
+        assert_eq!(counted, listed, "{list} of the {name}");
+      }
+    }
+  }
+}
+
 #[test]
 fn every_period_answers_what_the_single_calls_say() {
   const LAST: u32 = 14_000_000; // more than two years of ledgers
@@ -566,11 +663,17 @@ fn every_period_answers_what_the_single_calls_say() {
   .prop_map(|back| LAST - back);
   let kind = prop_oneof![(0..6_u8, 0..3_u8), (0..200_u8, 0..3_u8)];
   let calls = prop::collection::btree_map((ledger, 0..200_u8), kind, 1..500);
+  // the ones called most, or any of them and others that were never called
+  let asked = prop_oneof![
+    prop::sample::subsequence((0..10).collect::<Vec<u8>>(), 1..=10),
+    prop::sample::subsequence((0..=255).collect::<Vec<u8>>(), 1..=100),
+  ]
+  .prop_shuffle();
   let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::with_cases(16));
   runner
     .run(
-      &(calls, 15..200_usize, 0..50_usize),
-      |(calls, size, share)| {
+      &(calls, 15..200_usize, 0..50_usize, asked),
+      |(calls, size, share, asked)| {
         runtime.block_on(with_store(|store| async move {
           let calls: Vec<Row> = calls
             .iter()
@@ -589,11 +692,14 @@ fn every_period_answers_what_the_single_calls_say() {
             let reached = newest.closed_at;
             check_answers(&kept, store.pool(), &saved, reached).await;
             check_answers(&Activities::default(), store.pool(), &saved, reached).await;
+            check_counts(&store, &saved, reached, &asked).await;
           }
           let reached = newer.last().unwrap().closed_at;
           store.save(older, piece(1, 9, 9)).await.unwrap();
           saved.extend_from_slice(older);
           check_answers(&Activities::default(), store.pool(), &saved, reached).await;
+          check_counts(&store, &saved, reached, &asked).await;
+          check_listed_contracts(&store).await;
         }));
         Ok(())
       },
@@ -633,6 +739,9 @@ async fn long_lists_end_at_their_limit() {
     assert_eq!((day.contracts, day.new_contracts), (240, 120));
     let lists = [&day.busiest, &day.rising, &day.new, &day.falling].map(Vec::len);
     assert_eq!(lists, [100, 50, 50, 50]);
+    let asked: Vec<u8> = (150..250).rev().collect();
+    check_counts(&store, &calls, reached, &asked).await;
+    check_listed_contracts(&store).await;
   })
   .await;
 }
@@ -761,6 +870,84 @@ async fn a_day_ends_with_the_last_full_hour() {
       assert_eq!((status, headers), (400, [None, everybody.clone()]));
       assert!(body["error"].is_string());
     }
+  })
+  .await;
+}
+
+// at the edges of the day, for contracts that are listed and for others
+#[tokio::test]
+async fn every_contract_that_is_asked_for_is_answered_in_its_place() {
+  with_store(|store| async move {
+    let api = api(&store);
+    let (steady, gone, old, fresh, late, idle, never) = (7, 6, 5, 4, 3, 2, 1);
+    let asked = [never, late, steady, old, idle, fresh, gone].map(address);
+    let everybody = Some("*".to_owned());
+    let (status, headers, body) = ask(&api, &asking("day", &asked)).await;
+    assert_eq!((status, headers), (503, [None, everybody.clone()]));
+    assert!(body["error"].is_string());
+
+    let calls = [
+      at("2027-03-01T07:08:09Z", old, "plant"),
+      at("2027-03-08T11:59:59Z", gone, "plant"),
+      at("2027-03-08T12:00:00Z", steady, "plant"), // the first moment of the day before
+      at("2027-03-08T20:00:00Z", gone, "harvest"),
+      at("2027-03-09T11:59:59Z", steady, "plant"),
+      at("2027-03-09T12:00:00Z", steady, "work"), // the first moment of the day
+      at("2027-03-10T09:30:00Z", fresh, "swap"),
+      at("2027-03-10T11:59:59Z", steady, "work"),
+      at("2027-03-10T12:00:00Z", steady, "plant"), // in an hour that is not over
+      at("2027-03-10T12:34:56Z", late, "swap"),
+    ];
+    for call in &calls {
+      let progress = Progress::Follow(call.ledger);
+      store.save(std::slice::from_ref(call), progress).await.unwrap();
+    }
+    let client = store.pool().get().await.unwrap();
+    let without_a_call = "INSERT INTO contracts (contract_id) VALUES ($1)";
+    client
+      .execute(without_a_call, &[&[idle; 32].as_slice()])
+      .await
+      .unwrap();
+    let steps = |called: &[usize]| {
+      let mut steps = vec![0; 24];
+      called.iter().for_each(|place| steps[*place] = 1);
+      steps
+    };
+    let wanted = json!({
+      "from": "2027-03-09T12:00:00Z",
+      "to": "2027-03-10T12:00:00Z",
+      "step_seconds": 3600,
+      "contracts": [
+        {"contract": address(never), "calls": 0, "calls_before": 0, "steps": steps(&[])},
+        {"contract": address(late), "calls": 0, "calls_before": 0, "first_hour": "2027-03-10T12:00:00Z", "steps": steps(&[])},
+        {"contract": address(steady), "function": "work", "calls": 2, "calls_before": 2, "first_hour": "2027-03-08T12:00:00Z", "steps": steps(&[0, 23])},
+        {"contract": address(old), "calls": 0, "calls_before": 0, "first_hour": "2027-03-01T07:00:00Z", "steps": steps(&[])},
+        {"contract": address(idle), "calls": 0, "calls_before": 0, "steps": steps(&[])},
+        {"contract": address(fresh), "function": "swap", "calls": 1, "calls_before": 0, "first_hour": "2027-03-10T09:00:00Z", "steps": steps(&[21])},
+        {"contract": address(gone), "function": "harvest", "calls": 0, "calls_before": 1, "first_hour": "2027-03-08T11:00:00Z", "steps": steps(&[])},
+      ],
+    });
+    for query in [
+      format!("period=day&contracts={}", asked.join(",")),
+      format!("contracts={}&period=", asked.join("%2C")),
+      format!("limit=1&contracts={}&else", asked.join(",")),
+    ] {
+      let (status, headers, body) = ask(&api, &format!("/contracts/counts?{query}")).await;
+      let minute = Some("public, max-age=60".to_owned());
+      assert_eq!((status, headers), (200, [minute, everybody.clone()]));
+      assert_eq!(body, wanted, "{query}");
+    }
+
+    let (_, _, week) = ask(&api, &asking("week", &asked)).await;
+    for entry in week["contracts"].as_array().unwrap() {
+      let before = entry.get("calls_before");
+      assert_eq!(before, Some(&Value::Null), "the index is too young");
+    }
+
+    let forget = "DELETE FROM functions WHERE name = 'work'";
+    client.batch_execute(forget).await.unwrap();
+    let (status, headers, _) = ask(&api, &asking("day", &asked)).await;
+    assert_eq!((status, headers), (500, [None, everybody]), "a name is gone");
   })
   .await;
 }
@@ -1044,6 +1231,22 @@ async fn a_count_is_finished_after_its_client_has_left() {
     let reached = calls.last().unwrap().closed_at;
     let wanted = by_hand(&calls, &indexed, PERIODS[3], reached);
     assert_eq!((status, year), (200, wanted));
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_count_of_certain_contracts_ends_with_its_client() {
+  with_store(|store| async move {
+    let calls = [call(1, 1, 1, 1)];
+    store.save(&calls, Progress::Follow(1)).await.unwrap();
+    let client = store.pool().get().await.unwrap();
+    hold_counts(&client).await;
+
+    let (api, path) = (api(&store), asking("day", &[address(1)]));
+    let asked = timeout(Duration::from_secs(1), ask(&api, &path)).await;
+    assert!(asked.is_err(), "it was not slow");
+    until_held(&client, 0).await;
   })
   .await;
 }
