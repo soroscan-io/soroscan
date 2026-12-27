@@ -49,7 +49,13 @@ const STAT = {
 function Balance({ account }: { account: AccountRecord }) {
   const breakdown = xlmBreakdown(account);
   const { data: worth } = useQuery({
-    ...worthQuery(ACTIVE_NETWORK, XLM, breakdown?.total ?? 0n, true),
+    ...worthQuery(
+      ACTIVE_NETWORK,
+      XLM,
+      breakdown?.total ?? 0n,
+      true,
+      account.id,
+    ),
     enabled: hasMarket(ACTIVE_NETWORK) && breakdown !== undefined,
   });
   if (breakdown === undefined) {

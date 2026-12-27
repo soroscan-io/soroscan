@@ -123,7 +123,7 @@ test("a known token is worth its price, down to the smallest amount", async () =
   });
   const worthOf = (stroops: bigint, isKnown = true) =>
     new QueryClient().fetchQuery(
-      worthQuery("mainnet", TOKEN, stroops, isKnown),
+      worthQuery("mainnet", TOKEN, stroops, isKnown, "a holder"),
     );
 
   // 0.0000999, which is less than a thousand of the smallest parts
@@ -138,3 +138,37 @@ test("a known token is worth its price, down to the smallest amount", async () =
   await worthOf(50_000_000_000n, false);
   expect(sold).toEqual(["5000"]);
 });
+
+const USDC_MAKER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+const EURC_MAKER = "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
+
+test.each([
+  ["USDC of its own making", TOKEN, [], USDC_MAKER, null],
+  ["another token of its own", TOKEN, [EURC_MAKER], EURC_MAKER, null],
+  ["a token of somebody else", TOKEN, [EURC_MAKER], USDC_MAKER, 10_000_000n],
+  // everybody buys XLM, so the maker of USDC is not its only buyer
+  ["USDC for its XLM", { code: "XLM" }, [], USDC_MAKER, 10_000_000n],
+])(
+  "an account that pays with %s",
+  async (_, asset, makers, holder, expected) => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        _embedded: {
+          records: [
+            {
+              destination_amount: "1.0000000",
+              path: makers.map((asset_issuer) => ({ asset_issuer })),
+            },
+          ],
+        },
+      }),
+    );
+    for (const isWellKnown of [false, true]) {
+      await expect(
+        new QueryClient().fetchQuery(
+          worthQuery("mainnet", asset, 1n, isWellKnown, holder),
+        ),
+      ).resolves.toBe(expected);
+    }
+  },
+);

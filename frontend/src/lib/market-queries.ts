@@ -141,12 +141,16 @@ export function tradesQuery(
  * all of it brings there at once, so that nobody can make a balance look
  * valuable with one small trade. A well known one has buyers elsewhere too,
  * so for that the price of a small part holds for all of it.
+ *
+ * @param holder - who has it. Paying with a token of its own making, it would
+ * only buy from itself, so that is no price.
  */
 export function worthQuery(
   network: NetworkId,
   asset: AssetRef,
   amount: bigint,
   isWellKnown: boolean,
+  holder: string,
 ) {
   const precise = amount / LEAST_PRECISE;
   const parts =
@@ -163,19 +167,24 @@ export function worthQuery(
       keyOf(asset),
       String(amount),
       isWellKnown,
+      holder,
     ],
     queryFn: async ({ signal }) => {
       if (amount === 0n || isSameAsset(asset, USDC)) {
         return amount;
       }
-      const paid = await fetchBestSale(
+      const sale = await fetchBestSale(
         network,
         asset,
         stroopsToDecimal(amount / parts),
         USDC,
         signal,
       );
-      return paid === null ? null : (decimalToStroops(paid) ?? 0n) * parts;
+      const isOwnBuyer =
+        asset.issuer !== undefined && sale?.paidWithTokenOf === holder;
+      return sale === null || isOwnBuyer
+        ? null
+        : (decimalToStroops(sale.amount) ?? 0n) * parts;
     },
     staleTime: FRESH,
   });
@@ -199,9 +208,17 @@ export function roundTripQuery(network: NetworkId, asset: AssetRef) {
         asset,
         signal,
       );
-      return bought === null
-        ? null
-        : fetchBestSale(network, asset, bought, USDC, signal);
+      if (bought === null) {
+        return null;
+      }
+      const sold = await fetchBestSale(
+        network,
+        asset,
+        bought.amount,
+        USDC,
+        signal,
+      );
+      return sold && sold.amount;
     },
     staleTime: FRESH,
   });

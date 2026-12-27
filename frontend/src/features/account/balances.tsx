@@ -123,6 +123,7 @@ export function Balances({ account }: { account: AccountRecord }) {
         },
         decimalToStroops(balance.balance) ?? 0n,
         balance.asset_issuer === undefined || names.has(balance.asset_issuer),
+        account.id,
       ),
       enabled:
         hasMarket(ACTIVE_NETWORK) && isPriced(balance) && !labels.isPending,

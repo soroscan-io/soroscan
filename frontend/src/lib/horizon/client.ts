@@ -829,6 +829,13 @@ export function fetchTrades(
   );
 }
 
+/** What a sale brings, and who made the token that its first buyer pays with. */
+export interface Sale {
+  amount: string;
+  /** undefined for XLM */
+  paidWithTokenOf: string | undefined;
+}
+
 /**
  * The most the network's own exchange pays for all of an amount right now.
  * Null when nobody there would take that much.
@@ -839,8 +846,11 @@ export async function fetchBestSale(
   amount: string,
   wanted: AssetRef,
   signal?: AbortSignal,
-): Promise<string | null> {
-  const page = await horizonPage<{ destination_amount: string }>(
+): Promise<Sale | null> {
+  const page = await horizonPage<{
+    destination_amount: string;
+    path: { asset_issuer?: string }[];
+  }>(
     network,
     "/paths/strict-send",
     {
@@ -853,12 +863,14 @@ export async function fetchBestSale(
     },
     signal,
   );
-  let best: string | null = null;
+  let best: Sale | null = null;
   let most = 0n;
-  for (const { destination_amount: offered } of page._embedded.records) {
+  for (const { destination_amount: offered, path } of page._embedded.records) {
     const stroops = decimalToStroops(offered) ?? 0n;
     if (stroops > most) {
-      [best, most] = [offered, stroops];
+      const [first = { asset_issuer: wanted.issuer }] = path;
+      best = { amount: offered, paidWithTokenOf: first.asset_issuer };
+      most = stroops;
     }
   }
   return best;
