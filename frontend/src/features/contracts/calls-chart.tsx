@@ -15,9 +15,10 @@ export function Amount({ word, calls }: { word: string; calls: number }) {
   return (
     <span className="text-muted-foreground">
       {word}{" "}
-      {/* two fonts in one line sit a pixel apart on some systems, and a full
-          line height would make the line taller by it */}
-      <span className="font-mono leading-none text-foreground">
+      <span
+        // on the baseline, another font can make the line higher
+        className="align-top font-mono text-foreground"
+      >
         {calls.toLocaleString("en-US")}
       </span>
     </span>
