@@ -16,8 +16,13 @@ use crate::error::{Error, Result, ledger_error};
 use crate::remote::CheckedLedger;
 
 // the names stay as they were first recorded, so existing databases skip them
-const MIGRATIONS: [(&str, &str); 1] =
-  [("0001_init.sql", include_str!("../migrations/0001_init.sql"))];
+const MIGRATIONS: [(&str, &str); 2] = [
+  ("0001_init.sql", include_str!("../migrations/0001_init.sql")),
+  (
+    "0002_contract_hours.sql",
+    include_str!("../migrations/0002_contract_hours.sql"),
+  ),
+];
 
 const MIGRATION_LOCK: i64 = 7_640_891; // any number no other program locks
 
@@ -165,6 +170,7 @@ impl Store {
         .query_opt("SELECT 1 FROM schema_migrations WHERE name = $1", &[&name])
         .await?;
       if recorded.is_none() {
+        eprintln!("migrate: applying {name}");
         transaction.batch_execute(sql).await?;
         transaction
           .execute("INSERT INTO schema_migrations (name) VALUES ($1)", &[&name])
@@ -286,12 +292,24 @@ async fn insert_rows(transaction: &Transaction<'_>, rows: &[Row]) -> Result<()> 
   let hashes: Vec<&[u8]> = rows.iter().map(|row| row.tx_hash.as_slice()).collect();
   let closed: Vec<Timestamp> = rows.iter().map(|row| row.closed_at).collect();
   let fees: Vec<i64> = rows.iter().map(|row| row.fee_charged).collect();
+  // a call that was stored before is not returned, so it is not counted again.
+  // Both orders are the same for every writer, so two of them cannot deadlock
   transaction
     .execute(
-      "INSERT INTO contract_transactions (contract_id, tx_hash, ledger, ledger_closed_at, function, args, fee_charged)
-       SELECT c, h, l, t, f, a::jsonb, fee
-       FROM unnest($1::int[], $2::bytea[], $3::int[], $4::timestamptz[], $5::int[], $6::text[], $7::bigint[]) AS r(c, h, l, t, f, a, fee)
-       ON CONFLICT (tx_hash, ledger_closed_at) DO NOTHING",
+      "WITH stored AS (
+         INSERT INTO contract_transactions (contract_id, tx_hash, ledger, ledger_closed_at, function, args, fee_charged)
+         SELECT c, h, l, t, f, a::jsonb, fee
+         FROM unnest($1::int[], $2::bytea[], $3::int[], $4::timestamptz[], $5::int[], $6::text[], $7::bigint[]) AS r(c, h, l, t, f, a, fee)
+         ORDER BY t, h
+         ON CONFLICT (tx_hash, ledger_closed_at) DO NOTHING
+         RETURNING ledger_closed_at, contract_id, function
+       )
+       INSERT INTO contract_hours AS counted (hour, contract_id, function, calls)
+       SELECT date_bin('1 hour', ledger_closed_at, 'epoch'), contract_id, function, count(*)
+       FROM stored
+       GROUP BY 1, 2, 3
+       ORDER BY 1, 2, 3
+       ON CONFLICT (hour, contract_id, function) DO UPDATE SET calls = counted.calls + EXCLUDED.calls",
       &[&contract_ids, &hashes, &ledgers, &closed, &function_ids, &args, &fees],
     )
     .await?;

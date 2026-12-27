@@ -14,21 +14,21 @@ use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{Value, json};
 use stellar_strkey::Contract;
-use tokio::sync::Mutex;
 
+use crate::activity::{Activities, Activity, Called, Period};
 use crate::args::hex;
-use crate::busiest::Busiest;
 use crate::error::{Error, Result};
 use crate::icons::{Icons, Web};
 use crate::query::{Cursor, Filter, StoredCall, freshness, ledger_stats, transactions};
 
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 50;
+const RANKED: usize = 20;
 
 struct App<W> {
   pool: Pool,
   icons: Icons<W>,
-  busiest: Mutex<Busiest>,
+  activities: Activities,
 }
 
 pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
@@ -37,6 +37,7 @@ pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
       "/contracts/{id}/transactions",
       get(contract_transactions::<W>),
     )
+    .route("/contracts/activity", get(contract_activity::<W>))
     .route("/contracts/busiest", get(busiest_contracts::<W>))
     .route("/ledgers/{sequence}/soroban", get(ledger_soroban::<W>))
     .route("/status", get(status::<W>))
@@ -46,7 +47,7 @@ pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
     .with_state(Arc::new(App {
       pool,
       icons,
-      busiest: Mutex::default(),
+      activities: Activities::default(),
     }))
 }
 
@@ -278,14 +279,40 @@ fn parse_hash(raw: &str) -> Option<[u8; 32]> {
   Some(out)
 }
 
+async fn contract_activity<W: Web>(
+  State(app): State<Arc<App<W>>>,
+  Query(params): Query<HashMap<String, String>>,
+) -> Response {
+  let period = params.get("period").filter(|name| !name.is_empty());
+  let Some(period) = Period::named(period.map_or("day", String::as_str)) else {
+    return refuse(
+      StatusCode::BAD_REQUEST,
+      "period must be day, week, month or year",
+    );
+  };
+  match app.activities.of(&app.pool, period).await {
+    Ok(Some(activity)) => counted(&*activity),
+    Ok(None) => refuse(StatusCode::SERVICE_UNAVAILABLE, "nothing indexed yet"),
+    Err(error) => failed(&format!("activity {period:?}"), &error),
+  }
+}
+
 async fn busiest_contracts<W: Web>(State(app): State<Arc<App<W>>>) -> Response {
-  // one request counts while the others wait for its result
-  let ranking = app.busiest.lock().await.ranking(&app.pool).await;
-  match ranking {
-    Ok(Some(ranking)) => cached(reply(StatusCode::OK, &ranking), "public, max-age=60"),
+  match app.activities.of(&app.pool, Period::Day).await {
+    Ok(Some(day)) => counted(&ranking(&day)),
     Ok(None) => refuse(StatusCode::SERVICE_UNAVAILABLE, "nothing indexed yet"),
     Err(error) => failed("busiest contracts", &error),
   }
+}
+
+fn counted(body: &impl Serialize) -> Response {
+  cached(reply(StatusCode::OK, body), "public, max-age=60")
+}
+
+fn ranking(day: &Activity) -> Value {
+  let busy = |called: &Called| json!({"contract": called.contract, "calls": called.calls, "function": called.function});
+  let contracts: Vec<Value> = day.busiest.iter().take(RANKED).map(busy).collect();
+  json!({"from": day.from, "to": day.to, "calls": day.calls, "contracts": contracts})
 }
 
 async fn ledger_soroban<W: Web>(
