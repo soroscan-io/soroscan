@@ -627,13 +627,39 @@ test("an account leads to the project that it is part of", async ({ page }) => {
     ],
   });
   await page.goto(`/account/${G}`);
-  const summary = page.getByText("Exchange account").locator("..");
-  await summary.getByRole("link", { name: "Big Exchange Group" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Big Exchange Group" })
+    .click();
   await expect(page).toHaveURL("/project/big-exchange");
   await expect(title(page)).toHaveText("Big Exchange Group");
 });
 
-test("whoever wants to pay an account is told first that it needs a memo", async ({
+test("an account with the name of its project says it once, and the title leads there", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    names: [{ ...EXCHANGE, project: "big-exchange" }],
+    projects: [
+      {
+        id: "big-exchange",
+        name: EXCHANGE.name,
+        kind: "exchange",
+        about: "People buy and sell coins here.",
+      },
+    ],
+  });
+  await page.goto(`/account/${G}?tab=history`);
+  await expect(title(page)).toHaveText("Big Exchange");
+  const link = page
+    .getByRole("main")
+    .getByRole("link", { name: "Big Exchange", exact: true });
+  await expect(link).toHaveCount(1);
+  await title(page).getByRole("link").click();
+  await expect(page).toHaveURL("/project/big-exchange");
+});
+
+test("whoever copies the address of an account sees that it needs a memo", async ({
   page,
 }) => {
   await labelWith(page, {
@@ -645,12 +671,14 @@ test("whoever wants to pay an account is told first that it needs a memo", async
       "Payments to this address need a memo. Without it the money may not arrive.",
     );
     await expect(warning).toBeVisible();
-    const { y, height } = (await warning.boundingBox())!;
-    const copied = await page
+    const above = await page
       .locator(`main [data-address="${address}"]`)
       .first()
       .boundingBox();
-    expect(copied!.y).toBeGreaterThanOrEqual(y + height);
+    const { y } = (await warning.boundingBox())!;
+    const below = await page.getByRole("tablist").boundingBox();
+    expect(y).toBeGreaterThanOrEqual(above!.y + above!.height);
+    expect(y).toBeLessThan(below!.y);
   }
 });
 
