@@ -7,7 +7,7 @@ import { WarningNotice } from "./address-label";
 type Subject = ComponentProps<typeof WarningNotice>["subject"];
 
 test("why to stay away from an address, and where that is proven", () => {
-  const source = "https://github.com/soroscan-io/address-labels/issues/7";
+  const source = "https://github.com/soroscan-io/directory/issues/7";
   const given: KnownName = {
     name: "Blend pool",
     kind: "protocol",

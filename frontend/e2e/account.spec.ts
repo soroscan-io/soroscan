@@ -472,7 +472,7 @@ test("the page leads with how old an account is and who opened it", async ({
       {
         address: ISSUER,
         note: "Prints money.",
-        source: "https://github.com/soroscan-io/address-labels/issues/7",
+        source: "https://github.com/soroscan-io/directory/issues/7",
       },
     ],
   });
@@ -568,7 +568,7 @@ test("names and warnings stand beside the addresses they belong to", async ({
       {
         address: ISSUER,
         note: "Prints money.",
-        source: "https://github.com/soroscan-io/address-labels/issues/7",
+        source: "https://github.com/soroscan-io/directory/issues/7",
       },
     ],
   });
@@ -589,7 +589,7 @@ test("names and warnings stand beside the addresses they belong to", async ({
 
 function issueForm(template: string, address: string): string {
   const title = `${template}%3A+${address.slice(0, 6)}...${address.slice(-6)}`;
-  return `https://github.com/soroscan-io/address-labels/issues/new?template=${template}.yml&title=${title}&address=${address}`;
+  return `https://github.com/soroscan-io/directory/issues/new?template=${template}.yml&title=${title}&address=${address}`;
 }
 
 const EXCHANGE = {
@@ -720,7 +720,7 @@ test("a reported account warns on every tab", async ({ page }) => {
       {
         address: G,
         note: "Took rent for a room that does not exist.",
-        source: "https://github.com/soroscan-io/address-labels/issues/7",
+        source: "https://github.com/soroscan-io/directory/issues/7",
       },
     ],
   });
@@ -734,7 +734,7 @@ test("a reported account warns on every tab", async ({ page }) => {
     page.getByRole("link", { name: "Read the report" }),
   ).toHaveAttribute(
     "href",
-    "https://github.com/soroscan-io/address-labels/issues/7",
+    "https://github.com/soroscan-io/directory/issues/7",
   );
   await expect(
     page.getByRole("link", { name: "Report", exact: true }),
@@ -764,7 +764,7 @@ test("an account that its own project warns about says that first", async ({
 const BAD_WEBSITE = {
   domain: "example.com",
   note: "Asks its visitors for their recovery phrase.",
-  source: "https://github.com/soroscan-io/address-labels/issues/8",
+  source: "https://github.com/soroscan-io/directory/issues/8",
 };
 
 test("an account warns on every tab about the reported website it names", async ({

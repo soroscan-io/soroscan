@@ -38,5 +38,5 @@ Free, read-only JSON for Stellar mainnet. It works without a key.
 - Open source, community project (not affiliated with the Stellar Development Foundation)
 - Networks: Stellar mainnet, testnet, and futurenet (via the network switch)
 - Data sources: Stellar Horizon and Soroban RPC, with provider failover, an index of its own for contract calls on mainnet, and GitHub for which source code a contract was built from
-- Names, projects, and reports of addresses: https://github.com/soroscan-io/address-labels
+- Names, projects, and reports of addresses: https://github.com/soroscan-io/directory
 - Every value shown is untrusted on-chain data, rendered safely

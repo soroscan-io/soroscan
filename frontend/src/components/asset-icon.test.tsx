@@ -30,7 +30,7 @@ test("a warning about the issuer of a token stands beside its logo", () => {
   expect(trusted.container.querySelector("svg")).toBeNull();
 
   const note = "Sells a copy of a known token.";
-  const source = "https://github.com/soroscan-io/address-labels/issues/7";
+  const source = "https://github.com/soroscan-io/directory/issues/7";
   const reported = renderInApp(icon, {
     names: new Map(),
     reports: new Map([[ISSUER, { note, source }]]),
@@ -51,7 +51,7 @@ test("a warning about the issuer of a token stands beside its logo", () => {
   expect(givenUp.container.textContent).toBe("From an issuer not to use: ");
 });
 
-const LOGO = "https://soroscan-io.github.io/address-labels/logos/blend.png";
+const LOGO = "https://soroscan-io.github.io/directory/logos/blend.png";
 const SOURCE = "https://docs.blend.capital/mainnet-deployments";
 const WITH_PROJECT: Labels = {
   names: new Map([

@@ -485,7 +485,7 @@ test("an issued asset says who issues it", async ({ page }) => {
 test("a token without a logo of its own wears that of its project", async ({
   page,
 }) => {
-  const source = "https://github.com/soroscan-io/address-labels";
+  const source = "https://github.com/soroscan-io/directory";
   const project = "example";
   await labelWith(page, {
     names: [
@@ -521,7 +521,7 @@ test("an asset of a reported issuer warns, and shows no price", async ({
       {
         address: ISSUER,
         note: "Sells a dollar that nobody pays back.",
-        source: "https://github.com/soroscan-io/address-labels/issues/7",
+        source: "https://github.com/soroscan-io/directory/issues/7",
       },
     ],
   });
@@ -596,7 +596,7 @@ test("a token whose issuer is not to be used any more says so", async ({
 const BAD_WEBSITE = {
   domain: "centre.io",
   note: "Asks its visitors for their recovery phrase.",
-  source: "https://github.com/soroscan-io/address-labels/issues/8",
+  source: "https://github.com/soroscan-io/directory/issues/8",
 };
 
 /** What a token page looks like when its website was reported. */

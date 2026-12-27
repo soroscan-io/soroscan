@@ -7,7 +7,7 @@ import { ACTIVE_NETWORK, NETWORKS, type NetworkId } from "@/lib/network";
 import { readId } from "@/lib/search";
 
 /** Where everybody can suggest a name or report an address. */
-export const LABELS_REPO = "https://github.com/soroscan-io/address-labels";
+export const LABELS_REPO = "https://github.com/soroscan-io/directory";
 
 /** The form for it there, with what is known already filled in. */
 export function listForm(

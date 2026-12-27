@@ -21,7 +21,7 @@ const [ROUTER, LENDER] = [1, 2].map(contractOf);
 const POOLS = Array.from({ length: 11 }, (_, index) => contractOf(20 + index));
 const [ISSUER, TREASURY, DESK, POCKET, BANK] = [1, 2, 3, 4, 5].map(accountOf);
 
-const SOURCE = "https://github.com/soroscan-io/address-labels";
+const SOURCE = "https://github.com/soroscan-io/directory";
 const known = (
   address: string,
   name: string,

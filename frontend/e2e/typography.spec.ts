@@ -155,7 +155,7 @@ const CONTRACT = [
 const USED = [{ contract: C1, name: "transfer", calls: 600, before: 300 }];
 
 const KNOWN = {
-  source: "https://github.com/soroscan-io/address-labels",
+  source: "https://github.com/soroscan-io/directory",
   project: "farm",
 };
 const LIST = {

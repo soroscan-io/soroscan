@@ -32,7 +32,11 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
       "https://stellar.api.onfinality.io/public",
     ],
     indexerUrls: ["https://api.soroscan.io"],
-    labelUrls: ["https://soroscan-io.github.io/address-labels"],
+    labelUrls: [
+      "https://soroscan-io.github.io/directory",
+      // where the list was before, as long as it still is
+      "https://soroscan-io.github.io/address-labels",
+    ],
     xlmContract: "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
   },
   testnet: {

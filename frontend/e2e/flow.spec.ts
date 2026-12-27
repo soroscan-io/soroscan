@@ -167,7 +167,7 @@ test.beforeEach(async ({ page }) => {
       {
         address: LANDLORD,
         note: "Took rent for a room that does not exist.",
-        source: "https://github.com/soroscan-io/address-labels/issues/7",
+        source: "https://github.com/soroscan-io/directory/issues/7",
       },
     ],
   });

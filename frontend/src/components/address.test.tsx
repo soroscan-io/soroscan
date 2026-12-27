@@ -9,7 +9,7 @@ import { UntrustedText } from "./untrusted-text";
 
 const FULL = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
 
-const source = "https://github.com/soroscan-io/address-labels/issues/7";
+const source = "https://github.com/soroscan-io/directory/issues/7";
 const NAMED: Labels = {
   names: new Map([[FULL, { name: "Big Exchange", kind: "exchange", source }]]),
   reports: new Map(),

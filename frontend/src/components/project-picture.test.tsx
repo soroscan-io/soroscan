@@ -6,7 +6,7 @@ import { renderInApp } from "@/test-app";
 import { ProjectPicture } from "./project-picture";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-const LOGO = "https://soroscan-io.github.io/address-labels/logos/blend.png";
+const LOGO = "https://soroscan-io.github.io/directory/logos/blend.png";
 const TOKEN = { code: "BLND", issuer: ISSUER };
 
 const PROJECT: Project = {

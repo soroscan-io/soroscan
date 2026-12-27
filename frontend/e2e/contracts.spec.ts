@@ -29,7 +29,7 @@ const LABELS = {
       address: SWAP,
       name: "Swap router",
       kind: "service",
-      source: "https://github.com/soroscan-io/address-labels",
+      source: "https://github.com/soroscan-io/directory",
     },
   ],
 };
@@ -677,7 +677,7 @@ for (const width of [320, 390]) {
         {
           address: REPORTED,
           note: "Takes everything.",
-          source: "https://github.com/soroscan-io/address-labels/issues/7",
+          source: "https://github.com/soroscan-io/directory/issues/7",
         },
       ],
     });
