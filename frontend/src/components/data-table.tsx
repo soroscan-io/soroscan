@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFits } from "@/lib/use-fits";
 import { cn } from "@/lib/utils";
@@ -119,11 +119,14 @@ export function DataTable({
   );
 }
 
-export function DataRow({ children }: { children: ReactNode }) {
+export function DataRow(
+  props: Pick<ComponentProps<"tr">, "ref" | "tabIndex" | "children">,
+) {
   return (
-    <tr className="transition-colors hover:bg-muted/40 last:[&>td]:border-b-0 [&>td]:border-b [&>td]:border-border/50">
-      {children}
-    </tr>
+    <tr
+      {...props}
+      className="transition-colors hover:bg-muted/40 last:[&>td]:border-b-0 [&>td]:border-b [&>td]:border-border/50"
+    />
   );
 }
 
@@ -185,12 +188,19 @@ export function TableSkeleton({
               numeric={column.numeric}
               tight={column.tight}
               below={column.below}
-              className={column.className}
+              className={cn(
+                // or the bars would keep the table wider than a phone
+                !column.tight && "max-w-0",
+                stacks && "stacked:max-w-none",
+                column.className,
+              )}
             >
               <Skeleton
                 className={cn(
                   "h-5 max-w-full",
-                  CELL_WIDTHS[(row + index) % CELL_WIDTHS.length],
+                  column.tight
+                    ? "w-14"
+                    : CELL_WIDTHS[(row + index) % CELL_WIDTHS.length],
                   column.numeric && "ms-auto",
                 )}
               />

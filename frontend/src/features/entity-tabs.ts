@@ -2,7 +2,7 @@ import { useState, type FocusEvent } from "react";
 import { useSearchParams } from "react-router";
 
 export const TAB_PILL =
-  "flex-none rounded-lg px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none in-data-pressed:focus-visible:border-transparent in-data-pressed:focus-visible:outline-none in-data-pressed:focus-visible:ring-0";
+  "flex-none rounded-lg px-3 py-1.5 max-[22rem]:px-2 text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background data-[state=active]:shadow-none forced-colors:data-[state=active]:forced-color-adjust-none forced-colors:data-[state=active]:bg-[Highlight]! forced-colors:data-[state=active]:text-[HighlightText]! in-data-pressed:focus-visible:border-transparent in-data-pressed:focus-visible:outline-none in-data-pressed:focus-visible:ring-0";
 
 /**
  * For the list around the tabs. A tab gives itself the focus when it is

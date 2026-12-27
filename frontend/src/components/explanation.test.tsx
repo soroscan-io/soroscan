@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { UpstreamError } from "@/lib/failover";
 import { NotFoundError } from "@/lib/horizon/client";
 import { renderInApp } from "@/test-app";
-import { PartNotLoaded } from "./explanation";
+import { NotLoaded, PartNotLoaded } from "./explanation";
 
 const nextTurn = () => new Promise((done) => setTimeout(done));
 
@@ -92,4 +93,25 @@ test("what is on screen stays when only its refresh failed", async () => {
   await part.press("Refresh");
   await part.fail(new NotFoundError("/calls"));
   expect(part.text()).toContain("It is gone.");
+});
+
+test("a failure is put down to the servers that were asked", () => {
+  const reasonOf = (error: Error, isOwnCount: boolean) => {
+    const query = { error, refetch: () => undefined };
+    const { container, unmount } = renderInApp(
+      <NotLoaded what="the calls" isOwnCount={isOwnCount} query={query} />,
+    );
+    const reason = container.querySelector("p")?.textContent;
+    unmount();
+    return reason;
+  };
+  const refused = new UpstreamError("too many requests", 429);
+
+  expect(reasonOf(new Error("down"), false)).toMatch(
+    /public servers, and none/,
+  );
+  expect(reasonOf(refused, false)).toMatch(/public servers, and they refuse/);
+  expect(reasonOf(new Error("down"), true)).toMatch(/its server gave no/);
+  expect(reasonOf(refused, true)).toMatch(/its server refuses/);
+  expect(reasonOf(refused, true)).not.toContain("public");
 });

@@ -18,6 +18,11 @@ test("a share is a whole percent, and never none", () => {
   expect(formatShare(0.0004)).toBe("<1%");
 });
 
+test("a share is not all of it as long as anything is missing", () => {
+  expect(formatShare(0.994)).toBe("99%");
+  expect(formatShare(0.9996)).toBe(">99%");
+});
+
 test("a span reads in minutes, then in hours, days and years", () => {
   const minute = 60_000;
   expect(formatSpan(4_000)).toBe("1 minute");

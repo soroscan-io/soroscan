@@ -3,6 +3,7 @@ import {
   queryOptions,
   type Query,
   type QueryCache,
+  type QueryFunctionContext,
   type QueryState,
 } from "@tanstack/react-query";
 import {
@@ -33,9 +34,11 @@ import {
 import { groupByTransaction, type HistoryEntry } from "@/lib/history";
 import {
   fetchBusiestContracts,
+  fetchContractActivity,
   fetchContractTransactions,
   fetchIndexStatus,
   fetchLedgerSoroban,
+  type ActivityPeriod,
   type IndexedTransaction,
   type IndexStatus,
   type TransactionsQuery,
@@ -55,6 +58,7 @@ import { fetchAccountOpening, openingLedger } from "@/lib/account-opening";
 import { decodeReturnValue } from "@/lib/tx-meta";
 import { fetchArchivedMeta } from "@/lib/ledger-lake";
 import { builtInError } from "@/lib/failure-text";
+import { UpstreamError } from "@/lib/failover";
 import { hexOf } from "@/lib/hex";
 import {
   decodeHostError,
@@ -78,6 +82,22 @@ function isAnswer(error: Error | null): boolean {
 /** Whether the last try failed, also where an earlier one did not. */
 function hasFailed(state: QueryState<unknown>): boolean {
   return state.errorUpdatedAt > state.dataUpdatedAt && !isAnswer(state.error);
+}
+
+const LATELY_MS = 10 * 60_000;
+
+/**
+ * Whether there was an answer or a failure just now. Otherwise old numbers may
+ * only be old because nobody has asked, as in a tab that was hidden for hours.
+ */
+export function wasAskedLately(
+  {
+    dataUpdatedAt,
+    errorUpdatedAt,
+  }: Pick<QueryState<unknown>, "dataUpdatedAt" | "errorUpdatedAt">,
+  now: number,
+): boolean {
+  return now - Math.max(dataUpdatedAt, errorUpdatedAt) < LATELY_MS;
 }
 
 /** When to ask again for what could not be loaded, while it is on screen. */
@@ -651,10 +671,49 @@ export function latestOperationsQuery(network: NetworkId) {
   });
 }
 
+const COUNT_FAILED = 500;
+const COUNT_REST_MS = 5000;
+const restsUntil = new WeakMap<Query, number>();
+
+/** Asks for a count. The index takes a rest after one that failed. */
+function askForCount<Count>(ask: (signal: AbortSignal) => Promise<Count>) {
+  return async ({ client, queryKey, signal }: QueryFunctionContext) => {
+    const query = client.getQueryCache().find({ queryKey })!;
+    const rest = (restsUntil.get(query) ?? 0) - Date.now();
+    if (rest > 0) {
+      await new Promise((isOver) => setTimeout(isOver, rest));
+    }
+    try {
+      return await ask(signal);
+    } catch (error) {
+      if (error instanceof UpstreamError && error.status === COUNT_FAILED) {
+        restsUntil.set(query, Date.now() + COUNT_REST_MS);
+      }
+      throw error;
+    }
+  };
+}
+
 export function busiestContractsQuery(network: NetworkId) {
   return queryOptions({
     queryKey: [network, "indexer", "busiest-contracts"],
-    queryFn: ({ signal }) => fetchBusiestContracts(network, signal),
+    queryFn: askForCount((signal) => fetchBusiestContracts(network, signal)),
+    staleTime: 60_000,
+  });
+}
+
+/** Which contracts are called, over a period. */
+export function contractActivityQuery(
+  network: NetworkId,
+  period: ActivityPeriod,
+) {
+  return queryOptions({
+    queryKey: [network, "indexer", "contract-activity", period],
+    queryFn: askForCount((signal) =>
+      fetchContractActivity(network, period, signal),
+    ),
+    refetchInterval: refreshEvery(5 * 60_000, false),
+    refetchOnWindowFocus: true,
     staleTime: 60_000,
   });
 }

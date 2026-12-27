@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { blockLiveHosts } from "./hermetic";
+import { activityOf, blockLiveHosts } from "./hermetic";
 
 const ASSISTANT = "https://api.soroscan.io/ai/v1/ask";
 const CONTRACT = "CDL74RF5BLYR2YBLCCI7F5FB6TPSCLKEJUBSD2RSVWZ4YHF3VMFAIGWA";
@@ -81,6 +81,37 @@ test("an answer is about the open page and links into it", async ({ page }) => {
       question: "What does this contract do?",
       context: { kind: "contract", id: CONTRACT },
       page_text: expect.stringContaining(CONTRACT) as string,
+    },
+  ]);
+});
+
+test("a page about many things is sent as what can be read on it", async ({
+  page,
+}) => {
+  const asked = await answerWith(page, [saying({ summary: "The farm." })]);
+  await page.route("https://api.soroscan.io/contracts/activity*", (route) =>
+    route.fulfill({
+      json: activityOf("week", [
+        { contract: CONTRACT, name: "plant", calls: 900, before: 300 },
+      ]),
+    }),
+  );
+  await page.goto("/contracts?tab=7d");
+  await expect(page.getByText("each at least once")).toBeVisible();
+  await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
+  await ask(page, "Which contract is used the most?");
+
+  await expect(page.getByText("The farm.")).toBeVisible();
+  expect(asked).toEqual([
+    {
+      network: "mainnet",
+      question: "Which contract is used the most?",
+      page_text: expect.stringMatching(
+        new RegExp(
+          `^Contracts\n.*7 days \\(open\\).*${CONTRACT}.*plant.*6,300`,
+          "s",
+        ),
+      ),
     },
   ]);
 });

@@ -106,6 +106,15 @@ test("a pointer to a known address is its name alone", () => {
   ).toBe(`/account/${FULL}`);
   unmount();
 
+  // one that was reported gets the box of the warning
+  const { container: both } = renderInApp(<Address value={FULL} byName />, {
+    ...NAMED,
+    reports: REPORTED.reports,
+  });
+  expect(both.textContent).toBe("ReportedBig Exchange");
+  expect(both.querySelector("[data-boxed]")).not.toBeNull();
+  cleanup();
+
   // nobody knows this one, so it stays an address, and a warning always shows
   const { container: plain } = renderInApp(<Address value={FULL} byName />);
   expect(plain.textContent).toBe("GAAZ...CWN7");

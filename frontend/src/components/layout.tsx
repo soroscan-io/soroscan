@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Outlet, useLocation } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { CheckIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import { Tip } from "@/components/tip";
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
@@ -14,6 +14,7 @@ import { ConnectionNotice } from "@/components/connection-notice";
 import { LogoMark } from "@/components/logo";
 import { Omnibox } from "@/components/omnibox";
 import { SiteFooter } from "@/components/site-footer";
+import { indexerAvailable } from "@/lib/indexer/client";
 import {
   ACTIVE_NETWORK,
   appPath,
@@ -157,12 +158,25 @@ export function Layout() {
           read as a rendering fault rather than as depth */}
       <header className="sticky top-0 z-40 bg-background">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
-          <Link to={appPath("/")} className="me-auto flex items-center gap-2.5">
-            <LogoMark size={26} />
-            <span className="-translate-y-[1.5px] text-xl font-semibold tracking-tight max-[359px]:sr-only">
-              soroscan
-            </span>
-          </Link>
+          <div className="me-auto flex items-center gap-5">
+            <Link to={appPath("/")} className="flex items-center gap-2.5">
+              <LogoMark size={26} />
+              <span className="-translate-y-[1.5px] text-xl font-semibold tracking-tight max-[359px]:sr-only">
+                soroscan
+              </span>
+            </Link>
+            {indexerAvailable(ACTIVE_NETWORK) ? (
+              // a phone has no room for it, so the start page leads there
+              <nav aria-label="Pages" className="max-sm:hidden">
+                <NavLink
+                  to={appPath("/contracts")}
+                  className="flex h-8 items-center rounded-md px-2.5 font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+                >
+                  Contracts
+                </NavLink>
+              </nav>
+            ) : null}
+          </div>
           <Button
             variant="outline"
             onClick={() => setSearchOpen(true)}

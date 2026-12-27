@@ -2,12 +2,15 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { BeforeHistoryError, NotFoundError } from "@/lib/horizon/client";
 import {
+  busiestContractsQuery,
+  contractActivityQuery,
   createQueryClient,
   ERROR_BACKOFF_MS,
   latestOperationsQuery,
   nextHealthPollDelay,
   refreshEvery,
   txSorobanQuery,
+  wasAskedLately,
 } from "./queries";
 
 const NOW = 1_756_000_000_000;
@@ -95,6 +98,57 @@ test("what moves is asked for at its pace, later after a failure, never while pa
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+test("after a count that failed the index has its rest before it is asked again", async () => {
+  vi.useFakeTimers();
+  const ask = vi.fn(async () => new Response("{}", { status: 500 }));
+  vi.stubGlobal("fetch", ask);
+  const client = createQueryClient();
+  const [ofStart, ofDay, ofWeek] = [
+    () => client.fetchQuery(busiestContractsQuery("mainnet")),
+    () => client.fetchQuery(contractActivityQuery("mainnet", "day")),
+    () => client.fetchQuery(contractActivityQuery("mainnet", "week")),
+  ].map((fetch) => () => expect(fetch()).rejects.toThrow("500"));
+
+  await ofStart();
+  await ofDay();
+  expect(ask).toHaveBeenCalledTimes(2);
+
+  const again = [ofStart(), ofDay()];
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(ask).toHaveBeenCalledTimes(2);
+  // each period is counted apart from the others
+  await ofWeek();
+  expect(ask).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(1);
+  await Promise.all(again);
+  expect(ask).toHaveBeenCalledTimes(5);
+});
+
+test("a count that could not be reached is asked for again at once", async () => {
+  const ask = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+  vi.stubGlobal("fetch", ask);
+  const client = createQueryClient();
+  for (const times of [1, 2]) {
+    await expect(
+      client.fetchQuery(contractActivityQuery("mainnet", "day")),
+    ).rejects.toThrow("Failed to fetch");
+    expect(ask).toHaveBeenCalledTimes(times);
+  }
+});
+
+test("an answer and a failure both count as asked, for ten minutes", () => {
+  const long = NOW - 5 * 3_600_000;
+  const almost = NOW - 10 * 60_000 + 1;
+  const asked = (dataUpdatedAt: number, errorUpdatedAt: number) =>
+    wasAskedLately({ dataUpdatedAt, errorUpdatedAt }, NOW);
+
+  expect(asked(long, 0)).toBe(false);
+  expect(asked(almost, 0)).toBe(true);
+  expect(asked(long, almost)).toBe(true);
+  expect(asked(almost - 1, almost - 1)).toBe(false);
 });
 
 test("the latest transactions come newest first, each named after its first step", async () => {

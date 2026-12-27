@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   fetchAssetMeta,
   fetchBusiestContracts,
+  fetchContractActivity,
   fetchContractTransactions,
   fetchIndexStatus,
   indexerAvailable,
@@ -153,6 +154,149 @@ test("names the contracts that were called the most", async () => {
   stubIndexer(200, { to: "2026-12-26T13:00:00Z", contracts: [{ calls: 1 }] });
   await expect(fetchBusiestContracts("mainnet")).rejects.toThrow("malformed");
   await expect(fetchBusiestContracts("testnet")).rejects.toThrow("no indexer");
+});
+
+const OTHER = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+
+const WIRE_ACTIVITY = {
+  from: "2026-12-25T19:00:00Z",
+  to: "2026-12-26T19:00:00Z",
+  step_seconds: 43_200,
+  calls: 1050,
+  calls_before: 800,
+  contracts: 9,
+  new_contracts: 1,
+  steps: [420, 630],
+  busiest: [
+    {
+      contract: CONTRACT,
+      function: "plant",
+      calls: 1000,
+      calls_before: 700,
+      steps: [400, 600],
+    },
+  ],
+  rising: [],
+  new: [
+    {
+      contract: OTHER,
+      function: "swap",
+      calls: 5,
+      calls_before: 0,
+      first_called_at: "2026-12-26T09:14:08Z",
+      steps: [0, 5],
+    },
+  ],
+  falling: [
+    {
+      contract: OTHER,
+      function: "burn",
+      calls: 0,
+      calls_before: 60,
+      steps: [0, 0],
+    },
+  ],
+};
+
+test("reads how often contracts were called within a period", async () => {
+  const fetchMock = stubIndexer(200, WIRE_ACTIVITY);
+
+  expect(await fetchContractActivity("mainnet", "week")).toEqual({
+    period: "week",
+    from: "2026-12-25T19:00:00Z",
+    to: "2026-12-26T19:00:00Z",
+    stepSeconds: 43_200,
+    calls: 1050,
+    callsBefore: 800,
+    contracts: 9,
+    newContracts: 1,
+    steps: [420, 630],
+    busiest: [
+      {
+        contract: CONTRACT,
+        functionName: "plant",
+        calls: 1000,
+        callsBefore: 700,
+        firstCalledAt: undefined,
+        steps: [400, 600],
+      },
+    ],
+    rising: [],
+    newcomers: [
+      {
+        contract: OTHER,
+        functionName: "swap",
+        calls: 5,
+        callsBefore: 0,
+        firstCalledAt: "2026-12-26T09:14:08Z",
+        steps: [0, 5],
+      },
+    ],
+    falling: [
+      {
+        contract: OTHER,
+        functionName: "burn",
+        calls: 0,
+        callsBefore: 60,
+        firstCalledAt: undefined,
+        steps: [0, 0],
+      },
+    ],
+  });
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(
+    /\/contracts\/activity\?period=week$/,
+  );
+});
+
+test("calls from before the index begins are unknown, not none", async () => {
+  const [busiest] = WIRE_ACTIVITY.busiest;
+  stubIndexer(200, {
+    ...WIRE_ACTIVITY,
+    calls_before: null,
+    busiest: [{ ...busiest, calls_before: null }],
+  });
+
+  const activity = await fetchContractActivity("mainnet", "year");
+  expect(activity.callsBefore).toBeUndefined();
+  expect(activity.busiest[0].callsBefore).toBeUndefined();
+});
+
+const [WIRE_BUSIEST] = WIRE_ACTIVITY.busiest;
+const [WIRE_NEW] = WIRE_ACTIVITY.new;
+
+test.each([
+  ["nothing", { ...WIRE_ACTIVITY, calls: undefined }],
+  ["a count in words", { ...WIRE_ACTIVITY, contracts: "9" }],
+  ["less than none", { ...WIRE_ACTIVITY, new_contracts: -1 }],
+  ["no moment", { ...WIRE_ACTIVITY, to: "soon" }],
+  ["no step", { ...WIRE_ACTIVITY, steps: [], from: WIRE_ACTIVITY.to }],
+  ["a step too few", { ...WIRE_ACTIVITY, steps: [1050] }],
+  ["steps of another length", { ...WIRE_ACTIVITY, step_seconds: 3600 }],
+  ["half a call", { ...WIRE_ACTIVITY, steps: [420.5, 629.5] }],
+  ["no list", { ...WIRE_ACTIVITY, rising: undefined }],
+  ["no list of what fell", { ...WIRE_ACTIVITY, falling: undefined }],
+  ["a list of nothing", { ...WIRE_ACTIVITY, busiest: [{}] }],
+  [
+    "a contract with a step too few",
+    { ...WIRE_ACTIVITY, busiest: [{ ...WIRE_BUSIEST, steps: [1000] }] },
+  ],
+  [
+    "less than no calls before",
+    {
+      ...WIRE_ACTIVITY,
+      falling: [{ ...WIRE_ACTIVITY.falling[0], calls_before: -1 }],
+    },
+  ],
+  [
+    "a new contract without its first call",
+    { ...WIRE_ACTIVITY, new: [{ ...WIRE_NEW, first_called_at: null }] },
+  ],
+])("an answer with %s is no answer", async (_, body) => {
+  stubIndexer(200, body);
+
+  await expect(fetchContractActivity("mainnet", "day")).rejects.toThrowError(
+    /malformed/,
+  );
 });
 
 test("maps asset meta and treats a 404 as a plain no", async () => {

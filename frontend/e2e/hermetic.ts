@@ -39,6 +39,30 @@ export async function blockLiveHosts(page: Page) {
   }
 }
 
+/** Something to wait for, and what ends the wait. */
+export function wait(): [Promise<void>, () => void] {
+  let end = () => {};
+  const isOver = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  return [isOver, () => end()];
+}
+
+/** Hides the tab, and comes back to it after a while on its installed clock. */
+export async function comeBackAfter(page: Page, time: string) {
+  const turn = (state: string) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value,
+      });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }, state);
+  await turn("hidden");
+  await page.clock.fastForward(time);
+  await turn("visible");
+}
+
 /** What one unit cost in each of the last hours, oldest first, by market. */
 export type Markets = Record<string, number[]>;
 
@@ -74,6 +98,71 @@ export function fulfillPrices(route: Route, markets: Markets, aheadMs = 0) {
     close_r: { n: String(Math.round(price * 1e7)), d: "10000000" },
   }));
   return route.fulfill({ headers, json: { _embedded: { records } } });
+}
+
+/** A contract that is called, with its calls on an ordinary day. */
+export interface CalledContract {
+  contract: string;
+  name: string;
+  calls: number;
+  /** on a day of the period before */
+  before: number;
+  firstCalledAt?: string;
+}
+
+const PERIODS = {
+  day: { days: 1, steps: 24, to: "2026-12-26T19:00:00Z" },
+  week: { days: 7, steps: 7, to: "2026-12-26T00:00:00Z" },
+  month: { days: 30, steps: 30, to: "2026-12-26T00:00:00Z" },
+  year: { days: 364, steps: 52, to: "2026-12-26T00:00:00Z" },
+};
+export type Period = keyof typeof PERIODS;
+
+const sum = (amounts: number[]) =>
+  amounts.reduce((total, amount) => total + amount, 0);
+
+/** Spreads calls over a period, each of its steps with more than the last. */
+function spread(calls: number, steps: number): number[] {
+  const share = calls / ((steps * (steps + 1)) / 2);
+  const amounts = Array.from({ length: steps }, (_, index) =>
+    Math.floor(share * (index + 1)),
+  );
+  amounts[steps - 1] += calls - sum(amounts);
+  return amounts;
+}
+
+/** What the index says about a period when only these were ever called. */
+export function activityOf(period: Period, known: CalledContract[]) {
+  const { days, steps, to } = PERIODS[period];
+  const length = days * 24 * HOUR;
+  const contracts = known.map((entry) => ({
+    contract: entry.contract,
+    function: entry.name,
+    calls: entry.calls * days,
+    calls_before: entry.before * days,
+    first_called_at: entry.firstCalledAt,
+    steps: spread(entry.calls * days, steps),
+  }));
+  const called = contracts.filter(({ calls }) => calls > 0);
+  const newcomers = called.filter((entry) => entry.first_called_at);
+  return {
+    from: new Date(Date.parse(to) - length).toISOString(),
+    to,
+    step_seconds: length / steps / 1000,
+    calls: sum(contracts.map(({ calls }) => calls)),
+    calls_before: sum(contracts.map((entry) => entry.calls_before)),
+    contracts: called.length,
+    new_contracts: newcomers.length,
+    steps: Array.from({ length: steps }, (_, index) =>
+      sum(contracts.map((entry) => entry.steps[index])),
+    ),
+    busiest: called,
+    rising: called.filter(
+      (entry) => !entry.first_called_at && entry.calls > entry.calls_before,
+    ),
+    new: newcomers,
+    falling: contracts.filter((entry) => entry.calls < entry.calls_before),
+  };
 }
 
 /** Serves a list with these names and reports in place of the public one. */

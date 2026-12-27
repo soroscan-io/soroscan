@@ -81,6 +81,17 @@ export const ENTRIES = drawn([
   "##.##..",
 ]);
 
+/** Amounts beside each other, for what is counted over time. */
+export const BARS = drawn([
+  "......#",
+  "..#...#",
+  "..#.#.#",
+  "#.#.#.#",
+  "#.#.#.#",
+  "#.#.#.#",
+  "#.#.#.#",
+]);
+
 export const WAITING = drawn([
   ".......",
   ".......",

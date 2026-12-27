@@ -30,6 +30,7 @@ const LEADS_ON = [
   [`/${G}`, `/account/${G}`],
   ["/64000123", "/ledger/64000123"],
   [`/transactions/${HASH}`, `/tx/${HASH}`],
+  [`/contracts/${C}`, `/contract/${C}`],
   [`/explorer/public/account/${G}`, `/account/${G}`],
   [`/explorer/testnet/contract/${C}`, `/contract/${C}?network=testnet`],
   // the right thing in another spelling

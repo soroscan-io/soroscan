@@ -1,8 +1,10 @@
 import { expect, test, type Route } from "@playwright/test";
 import {
+  activityOf,
   blockLiveHosts,
   fulfillPrices,
   HORIZON_PROVIDERS,
+  INDEXER,
   RPC_PROVIDERS,
 } from "./hermetic";
 
@@ -184,6 +186,15 @@ test.beforeEach(async ({ page }) => {
   for (const pattern of RPC_PROVIDERS) {
     await page.route(pattern, rpcHandler);
   }
+  await page.route(INDEXER, (route) =>
+    route.request().url().includes("/contracts/activity")
+      ? route.fulfill({
+          json: activityOf("day", [
+            { contract: C1, name: "transfer", calls: 600, before: 300 },
+          ]),
+        })
+      : route.fallback(),
+  );
 });
 
 // the last column is on the page only once its data has arrived
@@ -192,6 +203,7 @@ const ROUTES: Array<[string, string, string]> = [
   ["transaction", `/tx/${HASH}`, "0.00002 XLM"],
   ["account", `/account/${G1}`, "example.com"],
   ["contract", `/contract/${C1}`, "There is no contract at this address"],
+  ["contracts", "/contracts", "each at least once"],
   ["ledger", "/ledger/64000123", "sent"],
   ["XLM", "/asset/XLM", "Highest"],
   ["token", `/asset/ABC-${G1}`, "Nobody traded it for"],

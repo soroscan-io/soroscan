@@ -13,6 +13,7 @@ Stellar operations.
 ## Core pages
 
 - [Home](https://soroscan.io/): the price of XLM, latest ledgers, tokens, most used contracts, what is happening on the network, and search
+- [Contracts](https://soroscan.io/contracts): which contracts on mainnet are called the most, which are rising, and which are new, over 24 hours, 7 days, 30 days, and a year
 
 ## Entity pages (open by identifier)
 

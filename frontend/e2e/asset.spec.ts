@@ -8,6 +8,7 @@ import {
   labelWith,
   RPC_PROVIDERS,
   sideways,
+  wait,
 } from "./hermetic";
 
 const ISSUER = "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S";
@@ -298,6 +299,33 @@ test("a word without an end does not widen the page", async ({ page }) => {
   await page.goto(`/asset/USDC-${ISSUER}`);
   await expect(page.getByText("W".repeat(400))).toBeVisible();
   expect(await sideways(page)).toEqual([]);
+});
+
+test("the trades fit a phone while they load, and their columns stay", async ({
+  page,
+}) => {
+  const [isAnswered, answer] = wait();
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, async (route) => {
+      if (new URL(route.request().url()).pathname === "/trades") {
+        await isAnswered;
+      }
+      await route.fallback();
+    });
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/asset/USDC-${ISSUER}`);
+  const trades = panel(page, "Latest trades");
+  const age = trades.getByRole("columnheader").last();
+  await expect(age).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+  const before = await age.boundingBox();
+
+  answer();
+  await expect(trades.getByText("bought").first()).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+  const after = await age.boundingBox();
+  expect(Math.abs(after!.x - before!.x)).toBeLessThan(16);
 });
 
 test("trades that cannot be read are not waited for", async ({ page }) => {

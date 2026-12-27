@@ -39,6 +39,24 @@ test("one switch turns every age into a time, and the choice is kept", () => {
   expect(localStorage.length).toBe(0);
 });
 
+test("where room is scarce, an exact time leaves the rest to the tooltip", async () => {
+  renderInApp(
+    <>
+      <WhenSwitch />
+      <When at={AT} isShort />
+    </>,
+  );
+  expect(screen.getByRole("time").textContent).toBe("2m ago");
+
+  fireEvent.click(screen.getByRole("button", { name: "Age" }));
+  expect(screen.getByRole("time").textContent).toBe("Dec 26, 11:58");
+  fireEvent.focus(screen.getByRole("time"));
+  expect(screen.getByRole("tooltip").textContent).toContain(
+    "Dec 26, 2026, 11:58:00",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Time" }));
+});
+
 test("ages grow by themselves, but not on a page that is paused", () => {
   const { unmount } = renderInApp(<When at={AT} />);
   act(() => vi.advanceTimersByTime(61_000));

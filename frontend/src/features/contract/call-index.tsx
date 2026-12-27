@@ -1,3 +1,4 @@
+import { Notice } from "@/components/notice";
 import { isLate, type IndexStatus } from "@/lib/indexer/client";
 import type { ContractInvocations } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -5,10 +6,10 @@ import { cn } from "@/lib/utils";
 /** Says that a list of calls does not reach the present, when that is so. */
 export function LateNotice({ status }: { status?: IndexStatus }) {
   return isLate(status) ? (
-    <p className="rounded-lg bg-amber-500/10 px-4 py-3 text-amber-800 dark:text-amber-400">
+    <Notice>
       This list is running late, so the newest calls are missing. They will show
       up once it has caught up.
-    </p>
+    </Notice>
   ) : null;
 }
 
