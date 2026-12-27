@@ -13,6 +13,8 @@ export interface Column {
   tight?: boolean;
   /** gets a line of its own where the rows are stacked */
   below?: boolean;
+  /** which way it puts the rows in order, if it does */
+  sorted?: "ascending" | "descending";
   /** for a column with a width of its own, or one that is not always there */
   className?: string;
 }
@@ -101,6 +103,7 @@ export function DataTable({
               <th
                 key={column.label}
                 scope="col"
+                aria-sort={column.sorted}
                 className={cn(
                   "px-3 py-2 font-normal",
                   index === 0 && "rounded-ss-md",

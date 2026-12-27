@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { classifySearch, isExact, readId, searchTargetPath } from "./search";
+import {
+  classifySearch,
+  isExact,
+  readId,
+  searchTargetPath,
+  secretIn,
+} from "./search";
 
 const G = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
 const M =
@@ -136,6 +142,15 @@ test("a secret key leads nowhere and is not handed on", () => {
       value: "",
       problem: { kind: "secret" },
     });
+  }
+});
+
+test("only what nobody may ever see counts as a secret", () => {
+  const phrase = Array.from({ length: 12 }, () => "abandon").join(" ");
+  expect(secretIn(`my key is ${SECRET}`)).toEqual({ kind: "secret" });
+  expect(secretIn(phrase)).toEqual({ kind: "phrase" });
+  for (const text of [G, G.slice(1), POOL, "abandon", ""]) {
+    expect(secretIn(text)).toBeUndefined();
   }
 });
 

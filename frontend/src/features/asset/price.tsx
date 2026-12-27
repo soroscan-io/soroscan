@@ -5,7 +5,7 @@ import { PartNotLoaded } from "@/components/explanation";
 import { LineChart } from "@/components/line-chart";
 import { Panel } from "@/components/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TAB_PILL } from "@/features/entity-tabs";
+import { PeriodPicker } from "@/features/period-picker";
 import { chainNow } from "@/lib/clock";
 import { count } from "@/lib/flow/text";
 import type { AssetRef } from "@/lib/horizon/client";
@@ -22,7 +22,10 @@ import { curveOf } from "@/lib/curve";
 import { changeBetween, formatChange, formatRate } from "@/lib/rate";
 import { cn } from "@/lib/utils";
 
-const RANGES = Object.keys(PRICE_RANGES) as PriceRange[];
+const RANGES = (Object.keys(PRICE_RANGES) as PriceRange[]).map((range) => ({
+  value: range,
+  label: PRICE_RANGES[range].label,
+}));
 const HEIGHT = "h-52 sm:h-60";
 const FEW_TRADES = 20;
 
@@ -55,31 +58,6 @@ export function PriceChange({ change }: { change: bigint }) {
     </Change>
   ) : (
     <Change direction="down">{text}</Change>
-  );
-}
-
-function RangePicker({
-  range,
-  onPick,
-}: {
-  range: PriceRange;
-  onPick: (range: PriceRange) => void;
-}) {
-  return (
-    <div role="group" aria-label="Period" className="flex gap-1">
-      {RANGES.map((key) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={key === range}
-          data-state={key === range ? "active" : undefined}
-          onClick={() => onPick(key)}
-          className={cn(TAB_PILL, "font-medium transition-colors")}
-        >
-          {PRICE_RANGES[key].label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -144,7 +122,9 @@ export function Price({ asset }: { asset: AssetRef }) {
     <Panel
       title="Price"
       hint="What people paid on average on the exchange built into the network. Other exchanges can differ a little."
-      action={<RangePicker range={range} onPick={setRange} />}
+      action={
+        <PeriodPicker periods={RANGES} picked={range} onPick={setRange} />
+      }
     >
       {price.isPending ? (
         <div className="pt-8 pb-14">

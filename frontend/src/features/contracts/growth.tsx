@@ -9,6 +9,9 @@ import type { ActivityPeriod, ContractUse } from "@/lib/indexer/client";
 export const CALLS_HINT =
   "Every transaction that called a contract directly, also one that failed. What one contract asks of another is not counted.";
 
+/** The same for those of a week. */
+export const WEEK_HINT = `${CALLS_HINT} Only full days count, so today is not in it yet.`;
+
 interface Growing {
   calls: number;
   callsBefore: number;

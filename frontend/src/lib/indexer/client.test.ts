@@ -326,8 +326,18 @@ test("reads how often certain contracts were called, also if never", async () =>
     contracts: [WIRE_SWAPPED, WIRE_UNCALLED],
   });
 
-  const counts = await fetchContractCounts("mainnet", [CONTRACT, OTHER]);
-  expect([...counts]).toEqual([
+  const counts = await fetchContractCounts(
+    "mainnet",
+    [CONTRACT, OTHER],
+    "week",
+  );
+  expect(counts).toMatchObject({
+    period: "week",
+    from: WEEK.from,
+    to: WEEK.to,
+    stepSeconds: 86_400,
+  });
+  expect([...counts.contracts]).toEqual([
     [
       CONTRACT,
       {
@@ -369,9 +379,13 @@ test("a contract is new when its first call ever was within the week", async () 
     ],
   });
 
-  const counts = await fetchContractCounts("mainnet", [CONTRACT, OTHER]);
-  expect(counts.get(CONTRACT)!.firstCalledAt).toBe("2026-12-20T00:00:00Z");
-  expect(counts.get(OTHER)!.firstCalledAt).toBeUndefined();
+  const { contracts } = await fetchContractCounts(
+    "mainnet",
+    [CONTRACT, OTHER],
+    "week",
+  );
+  expect(contracts.get(CONTRACT)!.firstCalledAt).toBe("2026-12-20T00:00:00Z");
+  expect(contracts.get(OTHER)!.firstCalledAt).toBeUndefined();
 });
 
 test("what a contract was called for before the week says nothing about it", async () => {
@@ -383,13 +397,17 @@ test("what a contract was called for before the week says nothing about it", asy
     ],
   });
 
-  const counts = await fetchContractCounts("mainnet", [OTHER, CONTRACT]);
-  expect(counts.get(OTHER)).toMatchObject({ calls: 0, callsBefore: 3 });
-  expect(counts.get(OTHER)!.functionName).toBeUndefined();
-  expect(counts.get(CONTRACT)!.callsBefore).toBeUndefined();
+  const { contracts } = await fetchContractCounts(
+    "mainnet",
+    [OTHER, CONTRACT],
+    "week",
+  );
+  expect(contracts.get(OTHER)).toMatchObject({ calls: 0, callsBefore: 3 });
+  expect(contracts.get(OTHER)!.functionName).toBeUndefined();
+  expect(contracts.get(CONTRACT)!.callsBefore).toBeUndefined();
 });
 
-test("asks for at most 100 contracts at once, and for none not at all", async () => {
+test("asks for at most 100 contracts at once", async () => {
   const asked: string[][] = [];
   vi.stubGlobal("fetch", async (url: string) => {
     const contracts = url.split("contracts=")[1].split(",");
@@ -402,13 +420,55 @@ test("asks for at most 100 contracts at once, and for none not at all", async ()
   });
   const many = Array.from({ length: 201 }, (_, index) => `C${index}`);
 
-  const counts = await fetchContractCounts("mainnet", many);
+  const { contracts } = await fetchContractCounts("mainnet", many, "week");
   expect(asked.map(({ length }) => length)).toEqual([100, 100, 1]);
   expect(asked.flat()).toEqual(many);
-  expect([...counts.keys()]).toEqual(many);
+  expect([...contracts.keys()]).toEqual(many);
+});
 
-  expect(await fetchContractCounts("mainnet", [])).toEqual(new Map());
-  expect(asked).toHaveLength(3);
+test("counts that end at different moments are not put together", async () => {
+  vi.stubGlobal("fetch", async (url: string) => {
+    const contracts = url.split("contracts=")[1].split(",");
+    // midnight comes between the two requests
+    const days =
+      contracts.length === 100
+        ? WEEK
+        : {
+            ...WEEK,
+            from: "2026-12-21T00:00:00Z",
+            to: "2026-12-28T00:00:00Z",
+          };
+    return Response.json({
+      ...days,
+      contracts: contracts.map((contract) => ({ ...WIRE_UNCALLED, contract })),
+    });
+  });
+  const many = Array.from({ length: 101 }, (_, index) => `C${index}`);
+
+  await expect(
+    fetchContractCounts("mainnet", many, "week"),
+  ).rejects.toThrowError(/different times/);
+});
+
+test("counts each hour of a day, and what is new within it", async () => {
+  const fetchMock = stubIndexer(200, {
+    from: "2026-12-26T19:00:00Z",
+    to: "2026-12-27T19:00:00Z",
+    step_seconds: 3600,
+    contracts: [
+      {
+        ...WIRE_SWAPPED,
+        first_hour: "2026-12-26T18:00:00Z",
+        steps: Array.from({ length: 24 }, (_, hour) => hour),
+      },
+    ],
+  });
+
+  const day = await fetchContractCounts("mainnet", [CONTRACT], "day");
+  expect(String(fetchMock.mock.calls[0][0])).toContain("?period=day&");
+  expect(day).toMatchObject({ period: "day", stepSeconds: 3600 });
+  expect(day.contracts.get(CONTRACT)!.steps).toHaveLength(24);
+  expect(day.contracts.get(CONTRACT)!.firstCalledAt).toBeUndefined();
 });
 
 test("counts are all there or not at all", async () => {
@@ -426,7 +486,7 @@ test("counts are all there or not at all", async () => {
   });
   const many = Array.from({ length: 101 }, (_, index) => `C${index}`);
 
-  await expect(fetchContractCounts("mainnet", many)).rejects.toThrow();
+  await expect(fetchContractCounts("mainnet", many, "week")).rejects.toThrow();
 });
 
 test.each([
@@ -462,9 +522,9 @@ test.each([
 ])("counts with %s are no counts", async (_, body) => {
   stubIndexer(200, body);
 
-  await expect(fetchContractCounts("mainnet", [CONTRACT])).rejects.toThrowError(
-    /malformed/,
-  );
+  await expect(
+    fetchContractCounts("mainnet", [CONTRACT], "week"),
+  ).rejects.toThrowError(/malformed/);
 });
 
 test("maps asset meta and treats a 404 as a plain no", async () => {

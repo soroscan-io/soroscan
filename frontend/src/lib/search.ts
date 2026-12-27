@@ -1,6 +1,11 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type { NetworkId } from "@/lib/network";
-import { hasSecret, problemOf, type Problem } from "@/lib/search-problem";
+import {
+  hasSecret,
+  PAGE_WITHOUT_IT,
+  problemOf,
+  type Problem,
+} from "@/lib/search-problem";
 
 /** What has a page of its own. */
 export type Place = "account" | "contract" | "tx" | "ledger" | "asset";
@@ -135,6 +140,14 @@ export function classifySearch(raw: string): SearchTarget {
   return code === undefined || NUMBER.test(text)
     ? { type: "unknown", value: text, problem: problemOf(text) }
     : { type: "asset", value: code };
+}
+
+/** What a text is that nobody may ever see, and nothing for any other. */
+export function secretIn(text: string): Problem | undefined {
+  const target = classifySearch(text);
+  return target.type === "unknown" && target.problem.kind in PAGE_WITHOUT_IT
+    ? target.problem
+    : undefined;
 }
 
 /** What an identifier names when it is written exactly as it has to be. */

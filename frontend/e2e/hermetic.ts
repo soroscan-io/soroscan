@@ -205,9 +205,13 @@ export function activityOf(period: Period, known: CalledContract[]) {
 }
 
 /** What the index says about these contracts, which nobody has to have called. */
-export function countsOf(contracts: string[], known: CalledContract[]) {
-  const { from, to, step_seconds } = activityOf("week", []);
-  const { days, steps } = PERIODS.week;
+export function countsOf(
+  contracts: string[],
+  known: CalledContract[],
+  period: Period = "week",
+) {
+  const { from, to, step_seconds } = activityOf(period, []);
+  const { days, steps } = PERIODS[period];
   return {
     from,
     to,
@@ -227,18 +231,18 @@ export function countsOf(contracts: string[], known: CalledContract[]) {
   };
 }
 
-/** Lets the index count contracts, and keeps which ones it was asked for. */
+/** Lets the index count contracts, and keeps what it was asked for. */
 export async function countCalls(
   page: Page,
-  answerTo: (contracts: string[]) => object | Promise<object>,
-): Promise<string[][]> {
-  const asked: string[][] = [];
+  answerTo: (contracts: string[], period: Period) => object | Promise<object>,
+): Promise<[Period, string[]][]> {
+  const asked: [Period, string[]][] = [];
   await page.route(COUNTS, async (route) => {
     const { searchParams } = new URL(route.request().url());
-    expect(searchParams.get("period")).toBe("week");
+    const period = searchParams.get("period") as Period;
     const contracts = searchParams.get("contracts")!.split(",");
-    asked.push(contracts);
-    await route.fulfill({ json: await answerTo(contracts) });
+    asked.push([period, contracts]);
+    await route.fulfill({ json: await answerTo(contracts, period) });
   });
   return asked;
 }
@@ -250,7 +254,7 @@ const DOT = Buffer.from(
   "base64",
 );
 
-/** Serves a list with these entries in place of the public one, and a logo. */
+/** Serves a list with these entries in place of the public one, and any logo. */
 export async function labelWith(
   page: Page,
   list: {
@@ -261,7 +265,7 @@ export async function labelWith(
   },
 ) {
   await page.route(LABELS, (route) =>
-    route.request().url() === LOGO
+    route.request().url().endsWith(".png")
       ? route.fulfill({ contentType: "image/png", body: DOT })
       : route.fulfill({ json: { names: [], reports: [], ...list } }),
   );

@@ -12,6 +12,8 @@ export interface ProjectGroup {
   about: string;
   /** missing for the group that has all of them */
   kinds?: string[];
+  /** what to search for in it, each of which finds a few */
+  words: string[];
   /** what a search engine shows of the tab */
   seo: { title: string; description: string };
 }
@@ -21,6 +23,7 @@ const ALL: ProjectGroup = {
   title: "All",
   about:
     "Who builds on Stellar, what they offer, and which contracts are theirs.",
+  words: ["swap", "lend", "interest", "euro", "wallet", "game"],
   seo: {
     title: "Projects on Stellar - Soroscan",
     description:
@@ -34,6 +37,7 @@ const REST: ProjectGroup = {
   title: "More",
   about: "Games, foundations and everything else.",
   kinds: ["game", "foundation"],
+  words: ["game", "foundation"],
   seo: {
     title: "More projects on Stellar - Soroscan",
     description:
@@ -48,6 +52,7 @@ export const GROUPS: ProjectGroup[] = [
     title: "DeFi",
     about: "Lend, borrow, swap and save, with contracts in place of a bank.",
     kinds: ["defi"],
+    words: ["swap", "lend", "interest"],
     seo: {
       title: "DeFi projects on Stellar - Soroscan",
       description:
@@ -59,6 +64,7 @@ export const GROUPS: ProjectGroup[] = [
     title: "Stablecoins",
     about: "Tokens that follow the price of a currency, such as the US dollar.",
     kinds: ["stablecoin"],
+    words: ["dollar", "euro"],
     seo: {
       title: "Stablecoins on Stellar - Soroscan",
       description:
@@ -70,6 +76,7 @@ export const GROUPS: ProjectGroup[] = [
     title: "Payments",
     about: "Hold money, send it, and turn it into cash and back.",
     kinds: ["payments", "wallet", "exchange"],
+    words: ["wallet", "exchange", "bank"],
     seo: {
       title: "Wallets, exchanges and payments on Stellar - Soroscan",
       description:
@@ -82,6 +89,7 @@ export const GROUPS: ProjectGroup[] = [
     about:
       "Shares of funds, bonds and other things from outside the network, as tokens.",
     kinds: ["rwa"],
+    words: ["fund", "bond", "euro"],
     seo: {
       title: "Real-world assets on Stellar - Soroscan",
       description:
@@ -94,6 +102,7 @@ export const GROUPS: ProjectGroup[] = [
     about:
       "What other projects build on: ways to other networks, prices from outside, tools.",
     kinds: ["bridge", "oracle", "tool"],
+    words: ["bridge", "price", "tool"],
     seo: {
       title: "Bridges, oracles and tools on Stellar - Soroscan",
       description:
@@ -107,9 +116,21 @@ export function projectPath({ id }: Pick<Project, "id">): string {
   return appPath(`/project/${id}`);
 }
 
-export function isIn(group: ProjectGroup, { kind }: Project): boolean {
-  const own = GROUPS.find(({ kinds }) => kinds?.includes(kind)) ?? REST;
-  return group === ALL || group === own;
+/** The one that it shares with projects of the same sort. */
+export function groupOf({ kind }: Project): ProjectGroup {
+  return GROUPS.find(({ kinds }) => kinds?.includes(kind)) ?? REST;
+}
+
+/** Where all of the same kind are. */
+export function kindPath(project: Project): string {
+  const { tab, kinds = [] } = groupOf(project);
+  const { kind } = project;
+  const only = kinds.length === 1 ? undefined : { q: kind };
+  return appPath(`/projects?${new URLSearchParams({ tab, ...only })}`);
+}
+
+export function isIn(group: ProjectGroup, project: Project): boolean {
+  return group === ALL || group === groupOf(project);
 }
 
 /** Those that any of the projects is in, the one of all of them first. */
@@ -146,7 +167,7 @@ export function accountsOf(
   );
 }
 
-/** How much several contracts were used within a week, all taken together. */
+/** How much several contracts were used within a period, taken together. */
 export interface TotalUse extends Pick<
   CountedContract,
   "calls" | "callsBefore" | "firstCalledAt" | "inUseSince" | "steps"
@@ -182,12 +203,20 @@ export function addUp(
   };
 }
 
+interface Called {
+  name: string;
+  calls?: number;
+  /** something newer took its place */
+  isOld?: boolean;
+}
+
 /** Whoever nobody called stands by name, as all do before they are counted. */
-export function mostCalledFirst<Row extends { name: string; calls?: number }>(
-  rows: Row[],
-): Row[] {
+export function mostCalledFirst<Row extends Called>(rows: Row[]): Row[] {
   return rows.toSorted(
-    (a, b) => (b.calls ?? 0) - (a.calls ?? 0) || a.name.localeCompare(b.name),
+    (a, b) =>
+      (b.calls ?? 0) - (a.calls ?? 0) ||
+      Number(a.isOld ?? false) - Number(b.isOld ?? false) ||
+      a.name.localeCompare(b.name),
   );
 }
 

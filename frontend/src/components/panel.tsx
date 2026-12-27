@@ -57,7 +57,12 @@ export function Columns({
   children: ReactNode;
 }) {
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:gap-x-12">
+    <div
+      className={cn(
+        "grid gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-12",
+        lead && "lg:grid-rows-[auto_1fr]",
+      )}
+    >
       {lead ? <div className="min-w-0 lg:col-start-2">{lead}</div> : null}
       <div
         className={cn(

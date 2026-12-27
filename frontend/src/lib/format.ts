@@ -10,6 +10,9 @@ export function sanitizeChainText(value: string): string {
   return value.replace(HOSTILE_CHARS, REPLACEMENT_CHAR);
 }
 
+/** Where a part of a text begins and ends. */
+export type Span = [number, number];
+
 export function truncateMiddle(value: string, visible = 4): string {
   if (value.length <= visible * 2 + 3) {
     return value;

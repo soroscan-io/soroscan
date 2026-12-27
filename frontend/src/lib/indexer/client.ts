@@ -378,16 +378,26 @@ export async function fetchContractActivity(
   };
 }
 
+/** How often certain contracts were called within a period. */
+export interface ContractCounts extends Pick<
+  ContractActivity,
+  "period" | "from" | "to" | "stepSeconds"
+> {
+  /** by their address, also those that nobody called */
+  contracts: ReadonlyMap<string, CountedContract>;
+}
+
 const MOST_COUNTED = 100; // the API takes no more contracts at once
 
 async function fetchCountsOf(
   network: NetworkId,
   contracts: string[],
+  period: ActivityPeriod,
   signal?: AbortSignal,
-): Promise<CountedContract[]> {
+) {
   const body = await indexerGet<Record<string, unknown>>(
     network,
-    `/contracts/counts?period=week&contracts=${contracts.join(",")}`,
+    `/contracts/counts?period=${period}&contracts=${contracts.join(",")}`,
     signal,
   );
   const { from, to, step_seconds: stepSeconds, contracts: entries } = body;
@@ -403,7 +413,7 @@ async function fetchCountsOf(
   }
   const start = Date.parse(from);
   const stepCount = (Date.parse(to) - start) / (stepSeconds * 1000);
-  return entries.map((entry, index) => {
+  const counted = entries.map((entry, index): CountedContract => {
     const { firstCalledAt: inUseSince, ...use } = readUse(
       entry,
       entry.first_hour,
@@ -415,30 +425,41 @@ async function fetchCountsOf(
     const isNew = inUseSince !== undefined && Date.parse(inUseSince) >= start;
     return {
       ...use,
-      // the API names one also for calls of the week before
+      // the API names one also for calls of the period before
       functionName: use.calls === 0 ? undefined : use.functionName,
       firstCalledAt: isNew ? inUseSince : undefined,
       inUseSince,
     };
   });
+  return { from, to, stepSeconds, counted };
 }
 
-/**
- * How often certain contracts were called within 7 days, by their address,
- * also those that nobody called.
- */
+/** Counts at least one contract, and all of them up to the same moment. */
 export async function fetchContractCounts(
   network: NetworkId,
   contracts: string[],
+  period: ActivityPeriod,
   signal?: AbortSignal,
-): Promise<Map<string, CountedContract>> {
+): Promise<ContractCounts> {
   const requests = [];
   for (let start = 0; start < contracts.length; start += MOST_COUNTED) {
     const some = contracts.slice(start, start + MOST_COUNTED);
-    requests.push(fetchCountsOf(network, some, signal));
+    requests.push(fetchCountsOf(network, some, period, signal));
   }
-  const counted = (await Promise.all(requests)).flat();
-  return new Map(counted.map((entry) => [entry.contract, entry]));
+  const answers = await Promise.all(requests);
+  const [{ from, to, stepSeconds }] = answers;
+  if (answers.some((answer) => answer.to !== to)) {
+    // the index went on between two of them, and their steps do not add up
+    throw new UpstreamError("indexer: counts of different times");
+  }
+  const counted = answers.flatMap((answer) => answer.counted);
+  return {
+    period,
+    from,
+    to,
+    stepSeconds,
+    contracts: new Map(counted.map((entry) => [entry.contract, entry])),
+  };
 }
 
 export interface LedgerSorobanStats {

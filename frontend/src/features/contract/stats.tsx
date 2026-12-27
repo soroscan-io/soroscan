@@ -121,7 +121,7 @@ function UseStats({ contractId }: { contractId: string }) {
   const { indexed = [], indexStatus } = calls.data ?? {};
   const isCurrent = calls.isSuccess && !isLate(indexStatus);
 
-  let use = counts.data && addUp([contractId], counts.data);
+  let use = counts.data && addUp([contractId], counts.data.contracts);
   if (use !== undefined && use.inUseSince === undefined) {
     // the calls are asked for more often, so the first one can be there already
     const first = indexed.at(-1)?.closedAt;

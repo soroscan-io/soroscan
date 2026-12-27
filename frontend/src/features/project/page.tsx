@@ -1,4 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { LayoutGrid } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
 import { Explanation, PartNotLoaded } from "@/components/explanation";
 import { OutsideLink } from "@/components/outside-link";
@@ -8,15 +10,18 @@ import {
   ProjectPictureSkeleton,
 } from "@/components/project-picture";
 import { UntrustedText } from "@/components/untrusted-text";
+import { WebsiteNotice, WithWarning } from "@/components/website";
 import { ContractList } from "@/features/contracts/contract-list";
 import { CallGrowth } from "@/features/contracts/growth";
 import { EntityShell, ValueBar } from "@/features/entity-shell";
-import { AboutProject, AboutProjectSkeleton } from "@/features/project/about";
 import { Accounts } from "@/features/project/accounts";
-import { linksOf } from "@/features/project/links";
+import { Calls } from "@/features/project/calls";
+import { linksOf, type ProjectLink } from "@/features/project/links";
+import { MoreProjects, MoreProjectsSkeleton } from "@/features/project/more";
 import { ProjectStats, ProjectStatsSkeleton } from "@/features/project/stats";
 import { Tokens } from "@/features/project/tokens";
 import { NoProjects } from "@/features/projects/no-projects";
+import { useCounted } from "@/features/projects/use-counted";
 import { sanitizeChainText } from "@/lib/format";
 import { identiconFace } from "@/lib/identicon";
 import type { ContractUse } from "@/lib/indexer/client";
@@ -24,6 +29,7 @@ import {
   labelsQuery,
   listForm,
   useHasProjects,
+  useLabels,
   type Labels,
   type Project,
 } from "@/lib/labels";
@@ -33,43 +39,42 @@ import {
   accountsOf,
   addUp,
   contractsOf,
+  kindPath,
+  kindWord,
   mostCalledFirst,
   projectPath,
 } from "@/lib/projects";
-import { contractCountsQuery } from "@/lib/queries";
+import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { useSeo } from "@/lib/seo";
 
-/** Whoever comes from the page with all projects brings the counts along. */
-function useCounts(contracts: string[], projects: Project[]) {
-  const client = useQueryClient();
-  const { queryKey } = contractCountsQuery(
-    ACTIVE_NETWORK,
-    projects.flatMap(contractsOf),
-  );
-  return useQuery({
-    ...contractCountsQuery(ACTIVE_NETWORK, contracts),
-    initialData: () => {
-      const all = client.getQueryData(queryKey);
-      return (
-        all &&
-        new Map(contracts.map((contract) => [contract, all.get(contract)!]))
-      );
-    },
-    initialDataUpdatedAt: () => client.getQueryState(queryKey)?.dataUpdatedAt,
-  });
-}
-
-function Links({ project }: { project: Project }) {
+/** What it is, with the way to all of those, and where it speaks for itself. */
+function Links({ project, links }: { project: Project; links: ProjectLink[] }) {
+  const { kind, website } = project;
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1">
-      {linksOf(project).map(({ icon: Picture, label, href, place }) => (
-        <OutsideLink key={label} href={href}>
-          <span className="flex items-center gap-1.5">
-            <Picture className="size-3.5 shrink-0" aria-hidden="true" />
-            {href === project.website ? <UntrustedText value={place} /> : label}
-          </span>
-        </OutsideLink>
-      ))}
+      <Link
+        to={kindPath(project)}
+        className="text-link transition-colors hover:text-link-hover"
+      >
+        <span className="flex items-center gap-1.5">
+          <LayoutGrid className="size-3.5 shrink-0" aria-hidden="true" />
+          <UntrustedText value={kindWord(kind)} maxLength={30} />
+        </span>
+      </Link>
+      {links.map(({ icon: Picture, label, href, place, report }) =>
+        report === undefined ? (
+          <OutsideLink key={label} href={href}>
+            <span className="flex items-center gap-1.5">
+              <Picture className="size-3.5 shrink-0" aria-hidden="true" />
+              {href === website ? <UntrustedText value={place} /> : label}
+            </span>
+          </OutsideLink>
+        ) : (
+          <WithWarning key={label}>
+            <UntrustedText value={place} />
+          </WithWarning>
+        ),
+      )}
     </p>
   );
 }
@@ -89,6 +94,35 @@ const CONTRACTS = {
   atFirst: 10,
 };
 
+function Contracts({
+  contracts,
+  names,
+  counts,
+  isUncounted,
+}: {
+  contracts: string[];
+  names: Labels["names"];
+  /** missing while they load, and where they could not be */
+  counts?: ReadonlyMap<string, ContractUse>;
+  isUncounted: boolean;
+}) {
+  const rows = contracts.map((contract) => {
+    const { name, tags } = names.get(contract)!;
+    return {
+      name,
+      isOld: tags?.includes("old"),
+      ...(counts?.get(contract) ?? { contract }),
+    };
+  });
+  return (
+    <ContractList
+      {...CONTRACTS}
+      hasNumbers={!isUncounted}
+      rows={mostCalledFirst(rows)}
+    />
+  );
+}
+
 function KnownProject({
   project,
   names,
@@ -99,10 +133,28 @@ function KnownProject({
   projects: Project[];
 }) {
   const { tokens } = project;
-  const contracts = contractsOf(project);
+  const contracts = useMemo(() => contractsOf(project), [project]);
   const accounts = accountsOf(project, names);
-  const counts = useCounts(contracts, projects);
+  const { entries, query, isCounting, isUncounted } = useCounted(projects);
+  const links = linksOf(project, useLabels());
+  const reported = links.find(({ report }) => report !== undefined)?.report;
+  const counts = query.data?.contracts;
   const hasContracts = contracts.length > 0;
+  const itsOwn = (
+    <>
+      {tokens.length > 0 ? <Tokens tokens={tokens} /> : null}
+      {accounts.length > 0 ? (
+        <Accounts accounts={accounts} names={names} />
+      ) : null}
+    </>
+  );
+  const others = (
+    <MoreProjects
+      project={project}
+      entries={entries!}
+      isCounting={isCounting}
+    />
+  );
   return (
     <EntityShell
       title={<UntrustedText value={project.name} maxLength={60} />}
@@ -110,13 +162,17 @@ function KnownProject({
         <ProjectPicture project={project} size={size} face={squares} />
       )}
       art={identiconFace(project.addresses[0]) ?? undefined}
+      hasWarning={reported !== undefined}
       summary={
         <>
           <p className="text-pretty text-muted-foreground">
             <UntrustedText value={project.about} />
           </p>
-          <Links project={project} />
+          <Links project={project} links={links} />
         </>
+      }
+      notice={
+        reported && <WebsiteNotice website={reported} whose="of this project" />
       }
       stats={
         // the list of tokens right below would say the same as their number
@@ -124,33 +180,41 @@ function KnownProject({
           <ProjectStats
             contracts={contracts.length}
             tokens={tokens}
-            use={counts.data && addUp(contracts, counts.data)}
-            isFailed={counts.isError}
+            use={counts && addUp(contracts, counts)}
+            isFailed={isUncounted}
           />
         ) : undefined
       }
     >
-      {counts.isError ? (
-        <PartNotLoaded what="how often it is used" query={counts} />
-      ) : null}
-      <Columns aside={<AboutProject project={project} />}>
-        {hasContracts ? (
-          <ContractList
-            {...CONTRACTS}
-            hasNumbers={!counts.isError}
-            rows={mostCalledFirst(
-              contracts.map((contract) => ({
-                name: names.get(contract)!.name,
-                ...(counts.data?.get(contract) ?? { contract }),
-              })),
-            )}
-          />
-        ) : null}
-        {tokens.length > 0 ? <Tokens tokens={tokens} /> : null}
-        {accounts.length > 0 ? (
-          <Accounts accounts={accounts} names={names} />
-        ) : null}
-      </Columns>
+      {hasContracts ? (
+        <>
+          {isUncounted ? (
+            <PartNotLoaded what="how often it is used" query={query} />
+          ) : null}
+          <Columns aside={others}>
+            {isUncounted ? null : <Calls contracts={contracts} />}
+            <Contracts
+              contracts={contracts}
+              names={names}
+              counts={counts}
+              isUncounted={isUncounted}
+            />
+            {itsOwn}
+          </Columns>
+        </>
+      ) : (
+        // too little to stand beside a column of others
+        <>
+          {itsOwn}
+          {others}
+        </>
+      )}
+      <p className="text-muted-foreground">
+        Something is wrong?{" "}
+        <OutsideLink href={listForm("correction", { subject: project.name })}>
+          Tell us
+        </OutsideLink>
+      </p>
     </EntityShell>
   );
 }
@@ -179,7 +243,8 @@ function ProjectSkeleton() {
       }
       stats={<ProjectStatsSkeleton />}
     >
-      <Columns aside={<AboutProjectSkeleton />}>
+      <Columns aside={<MoreProjectsSkeleton />}>
+        <Calls contracts={[]} />
         <ContractList {...CONTRACTS} />
       </Columns>
     </EntityShell>
@@ -187,6 +252,7 @@ function ProjectSkeleton() {
 }
 
 function UnknownProject({ id }: { id: string }) {
+  const website = reportedWebsiteIn(useLabels(), id);
   return (
     <EntityShell
       title="Unknown project"
@@ -198,6 +264,7 @@ function UnknownProject({ id }: { id: string }) {
           className="font-mono text-muted-foreground"
         />
       }
+      notice={website && <WebsiteNotice website={website} />}
     >
       <Explanation
         title="This project is not in the list"
@@ -240,6 +307,7 @@ export function ProjectPage() {
   const labels = useQuery(labelsQuery(ACTIVE_NETWORK));
   const hasProjects = useHasProjects();
   const { names, projects } = labels.data ?? {};
+  const all = useMemo(() => projects && [...projects.values()], [projects]);
   const project = projects?.get(id);
   useSeo({
     title: project
@@ -260,7 +328,7 @@ export function ProjectPage() {
       </EntityShell>
     );
   }
-  if (names === undefined || projects === undefined) {
+  if (names === undefined || projects === undefined || all === undefined) {
     return <ProjectSkeleton />;
   }
   if (project === undefined) {
@@ -272,11 +340,6 @@ export function ProjectPage() {
     );
   }
   return (
-    <KnownProject
-      key={id}
-      project={project}
-      names={names}
-      projects={[...projects.values()]}
-    />
+    <KnownProject key={id} project={project} names={names} projects={all} />
   );
 }
