@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::Router;
@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use stellar_strkey::Contract;
 
-use crate::activity::{Activities, Activity, Called, Period};
+use crate::activity::{Activities, Activity, Called, Period, counts};
 use crate::args::hex;
 use crate::error::{Error, Result};
 use crate::icons::{Icons, Web};
@@ -24,6 +24,7 @@ use crate::query::{Cursor, Filter, StoredCall, freshness, ledger_stats, transact
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 50;
 const RANKED: usize = 20;
+const MAX_CONTRACTS: usize = 100;
 
 struct App<W> {
   pool: Pool,
@@ -39,6 +40,7 @@ pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
     )
     .route("/contracts/activity", get(contract_activity::<W>))
     .route("/contracts/busiest", get(busiest_contracts::<W>))
+    .route("/contracts/counts", get(contract_counts::<W>))
     .route("/ledgers/{sequence}/soroban", get(ledger_soroban::<W>))
     .route("/status", get(status::<W>))
     .route("/assets/{code}/{issuer}/icon", get(asset_icon::<W>))
@@ -283,18 +285,55 @@ async fn contract_activity<W: Web>(
   State(app): State<Arc<App<W>>>,
   Query(params): Query<HashMap<String, String>>,
 ) -> Response {
-  let period = params.get("period").filter(|name| !name.is_empty());
-  let Some(period) = Period::named(period.map_or("day", String::as_str)) else {
-    return refuse(
-      StatusCode::BAD_REQUEST,
-      "period must be day, week, month or year",
-    );
+  let period = match parse_period(&params) {
+    Ok(period) => period,
+    Err(message) => return refuse(StatusCode::BAD_REQUEST, message),
   };
   match app.activities.of(&app.pool, period).await {
     Ok(Some(activity)) => counted(&*activity),
     Ok(None) => refuse(StatusCode::SERVICE_UNAVAILABLE, "nothing indexed yet"),
     Err(error) => failed(&format!("activity {period:?}"), &error),
   }
+}
+
+fn parse_period(params: &HashMap<String, String>) -> std::result::Result<Period, &'static str> {
+  let period = params.get("period").filter(|name| !name.is_empty());
+  Period::named(period.map_or("day", String::as_str))
+    .ok_or("period must be day, week, month or year")
+}
+
+async fn contract_counts<W: Web>(
+  State(app): State<Arc<App<W>>>,
+  Query(params): Query<HashMap<String, String>>,
+) -> Response {
+  let (period, contracts) = match parse_counts(&params) {
+    Ok(request) => request,
+    Err(message) => return refuse(StatusCode::BAD_REQUEST, message),
+  };
+  match counts(&app.pool, period, &contracts).await {
+    Ok(Some(counts)) => counted(&counts),
+    Ok(None) => refuse(StatusCode::SERVICE_UNAVAILABLE, "nothing indexed yet"),
+    Err(error) => failed(&format!("counts {period:?}"), &error),
+  }
+}
+
+fn parse_counts(
+  params: &HashMap<String, String>,
+) -> std::result::Result<(Period, Vec<[u8; 32]>), &'static str> {
+  let period = parse_period(params)?;
+  let listed = params.get("contracts").map_or("", String::as_str);
+  let contracts: Option<Vec<[u8; 32]>> = listed
+    .split(',')
+    .map(|id| Some(Contract::from_string(id).ok()?.0))
+    .collect();
+  let allowed = |contracts: &Vec<_>| {
+    let different: HashSet<&[u8; 32]> = contracts.iter().collect();
+    contracts.len() <= MAX_CONTRACTS && different.len() == contracts.len()
+  };
+  let contracts = contracts
+    .filter(allowed)
+    .ok_or("contracts must be 1 to 100 contract addresses, separated by commas, each one once")?;
+  Ok((period, contracts))
 }
 
 async fn busiest_contracts<W: Web>(State(app): State<Arc<App<W>>>) -> Response {
@@ -520,6 +559,35 @@ mod tests {
     ] {
       let (status, _, _) = answer(FakeWeb::default(), &path).await;
       assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+    }
+  }
+
+  #[tokio::test]
+  async fn refuses_all_but_1_to_100_different_contracts() {
+    let ids: Vec<String> = (0..=100_u8)
+      .map(|byte| format!("{}", Contract([byte; 32])))
+      .collect();
+    let hundred = HashMap::from([("contracts".to_owned(), ids[1..].join(","))]);
+    let (period, contracts) = parse_counts(&hundred).unwrap();
+    assert_eq!((period, contracts.len()), (Period::Day, 100));
+
+    for query in [
+      String::new(),
+      "contracts=".to_owned(),
+      format!("contracts={CONTRACT},"),
+      format!("contracts={CONTRACT},{},{CONTRACT}", ids[0]),
+      format!("contracts={CONTRACT}%20"),
+      format!("contracts={}", CONTRACT.to_lowercase()),
+      format!("contracts={}", &CONTRACT[1..]),
+      format!("contracts={ISSUER}"),
+      format!("contracts={}", ids.join(",")),
+      format!("contracts={CONTRACT}&period=hour"),
+    ] {
+      let path = format!("/contracts/counts?{query}");
+      let (status, headers, body) = answer(FakeWeb::default(), &path).await;
+      assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+      assert_eq!(headers, ["application/json", "", "*"]);
+      assert!(body.starts_with(r#"{"error":"#), "{body}");
     }
   }
 }

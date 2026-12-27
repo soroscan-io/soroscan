@@ -99,6 +99,43 @@ pub struct Called {
   pub steps: Vec<i64>,
 }
 
+/// The same for certain contracts, listed in an `Activity` or not, in the order
+/// in which they were asked for.
+#[derive(Debug, Serialize)]
+pub struct Counts {
+  pub from: Timestamp,
+  pub to: Timestamp,
+  pub step_seconds: i64,
+  pub contracts: Vec<Counted>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Counted {
+  pub contract: String,
+  /// As in `Called`, and None when there were no calls before either.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub function: Option<String>,
+  pub calls: i64,
+  pub calls_before: Option<i64>,
+  /// The start of the hour of the first call, be it before the period, in it or
+  /// after it.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub first_hour: Option<Timestamp>,
+  pub steps: Vec<i64>,
+}
+
+/// None while nothing is indexed. Every caller counts anew, nothing is kept.
+pub async fn counts(pool: &Pool, period: Period, contracts: &[[u8; 32]]) -> Result<Option<Counts>> {
+  let Some(fresh) = freshness(pool).await? else {
+    return Ok(None);
+  };
+  let span = Span::new(period, fresh.closed_at)?;
+  let mut lease = Lease::new(pool).await?;
+  let counts = count_only(lease.client()?, &span, contracts).await;
+  lease.release();
+  counts.map(Some)
+}
+
 /// The last answer for each period. They are counted apart from each other, so
 /// that a slow one does not hold up the rest.
 #[derive(Debug, Default)]
@@ -277,12 +314,18 @@ fn most(
 }
 
 async fn count(client: &mut Object, span: &Span) -> Result<Activity> {
-  let count = Count {
-    transaction: client.transaction().await?,
-    until: deadline(Instant::now(), REQUEST_LIMIT),
-    span,
-  };
-  let (whole, contracts) = count.tallies().await?;
+  let count = Count::new(client, span).await?;
+  let (whole, mut contracts) = count.tallies(None).await?;
+  let called: Vec<i32> = contracts
+    .iter()
+    .filter(|(_, tally)| tally.calls > 0)
+    .map(|(id, _)| *id)
+    .collect();
+  let first_hours = count.first_hours(&called).await?;
+  for (id, tally) in &mut contracts {
+    let first = first_hours.get(id).copied().flatten();
+    tally.first_hour = first.filter(|hour| *hour >= span.from);
+  }
   let new = |tally: &Tally| tally.first_hour.map(|_| tally.calls);
   Ok(Activity {
     from: span.from,
@@ -302,6 +345,48 @@ async fn count(client: &mut Object, span: &Span) -> Result<Activity> {
   })
 }
 
+async fn count_only(client: &mut Object, span: &Span, contracts: &[[u8; 32]]) -> Result<Counts> {
+  let count = Count::new(client, span).await?;
+  let addresses: Vec<&[u8]> = contracts.iter().map(<[u8; 32]>::as_slice).collect();
+  let sql = "SELECT contract_id, id::int FROM contracts WHERE contract_id = ANY($1)";
+  let rows = count.rows(sql, &[&addresses]).await?;
+  let ids = rows
+    .iter()
+    .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+    .collect::<Result<HashMap<&[u8], i32>>>()?;
+  let known: Vec<i32> = ids.values().copied().collect();
+  let (whole, tallies) = count.tallies(Some(&known)).await?;
+  let first_hours = count.first_hours(&known).await?;
+  let functions = count.functions(tallies.values()).await?;
+
+  let uncalled = Tally {
+    before: whole.before.map(|_| 0),
+    ..Tally::default()
+  };
+  let counted = |contract: &[u8; 32]| {
+    let id = ids.get(contract.as_slice());
+    let tally = id.and_then(|id| tallies.get(id)).unwrap_or(&uncalled);
+    let function = tally.top_function().map(|id| {
+      let nameless = || Error::Usage(format!("function {id} is counted, but has no name"));
+      functions.get(&id).cloned().ok_or_else(nameless)
+    });
+    Ok(Counted {
+      contract: format!("{}", Contract(*contract)),
+      function: function.transpose()?,
+      calls: tally.calls,
+      calls_before: tally.before,
+      first_hour: id.and_then(|id| *first_hours.get(id)?),
+      steps: tally.steps(span),
+    })
+  };
+  Ok(Counts {
+    from: span.from,
+    to: span.to,
+    step_seconds: span.step,
+    contracts: contracts.iter().map(counted).collect::<Result<_>>()?,
+  })
+}
+
 // one count: its connection, its deadline and the time it covers
 struct Count<'a> {
   transaction: Transaction<'a>,
@@ -309,7 +394,15 @@ struct Count<'a> {
   span: &'a Span,
 }
 
-impl Count<'_> {
+impl<'a> Count<'a> {
+  async fn new(client: &'a mut Object, span: &'a Span) -> Result<Self> {
+    Ok(Self {
+      transaction: client.transaction().await?,
+      until: deadline(Instant::now(), REQUEST_LIMIT),
+      span,
+    })
+  }
+
   async fn rows(&self, sql: &str, params: &[&(dyn ToSql + Sync)]) -> Result<Vec<Row>> {
     limit_time(&self.transaction, self.until).await?;
     Ok(self.transaction.query(sql, params).await?)
@@ -325,8 +418,8 @@ impl Count<'_> {
   }
 
   // of all contracts together, and of each one that was called in the period or
-  // in the time before
-  async fn tallies(&self) -> Result<(Tally, Tallies)> {
+  // in the time before. With `only`, all others are left out
+  async fn tallies(&self, only: Option<&[i32]>) -> Result<(Tally, Tallies)> {
     let Span {
       before, from, to, ..
     } = self.span;
@@ -338,11 +431,17 @@ impl Count<'_> {
       ..Tally::default()
     };
     let (mut whole, mut contracts) = (empty.clone(), Tallies::new());
+    // planned anew with its values each time, so without `only` it costs nothing
     let sql = "SELECT contract_id, function,
         CASE WHEN hour >= $2 THEN date_bin($4::bigint * interval '1 second', hour, $2) END,
         sum(calls)::bigint
-      FROM contract_hours WHERE hour >= $1 AND hour < $3 GROUP BY 1, 2, 3";
-    for row in self.rows(sql, &[before, from, to, &self.span.step]).await? {
+      FROM contract_hours
+      WHERE hour >= $1 AND hour < $3 AND ($5::int[] IS NULL OR contract_id = ANY($5))
+      GROUP BY 1, 2, 3";
+    for row in self
+      .rows(sql, &[before, from, to, &self.span.step, &only])
+      .await?
+    {
       let (function, step, calls) = (row.try_get(1)?, row.try_get(2)?, row.try_get(3)?);
       whole.add(function, step, calls);
       let contract = contracts.entry(row.try_get(0)?);
@@ -350,32 +449,29 @@ impl Count<'_> {
         .or_insert_with(|| empty.clone())
         .add(function, step, calls);
     }
+    Ok((whole, contracts))
+  }
 
+  async fn first_hours(&self, contracts: &[i32]) -> Result<HashMap<i32, Option<Timestamp>>> {
     let sql =
       "SELECT called.id, (SELECT min(hour) FROM contract_hours WHERE contract_id = called.id)
       FROM unnest($1::int[]) AS called(id)";
-    let called: Vec<i32> = contracts
-      .iter()
-      .filter(|(_, tally)| tally.calls > 0)
-      .map(|(id, _)| *id)
-      .collect();
-    let first_hours = self.by_id(sql, &called).await?;
-    for (id, tally) in &mut contracts {
-      tally.first_hour = first_hours.get(id).copied().filter(|hour| hour >= from);
-    }
-    Ok((whole, contracts))
+    self.by_id(sql, contracts).await
+  }
+
+  // by their ids, the names of the functions that most of the calls went to
+  async fn functions(&self, tallies: impl Iterator<Item = &Tally>) -> Result<HashMap<i32, String>> {
+    let ids: Vec<i32> = tallies.filter_map(Tally::top_function).collect();
+    let sql = "SELECT id::int, name FROM functions WHERE id = ANY($1)";
+    self.by_id(sql, &ids).await
   }
 
   async fn listed(&self, contracts: Vec<(i32, &Tally)>) -> Result<Vec<Called>> {
     let ids: Vec<i32> = contracts.iter().map(|(id, _)| *id).collect();
     let sql = "SELECT id::int, contract_id FROM contracts WHERE id = ANY($1)";
     let addresses: HashMap<i32, Vec<u8>> = self.by_id(sql, &ids).await?;
-    let ids: Vec<i32> = contracts
-      .iter()
-      .filter_map(|(_, tally)| tally.top_function())
-      .collect();
-    let sql = "SELECT id::int, name FROM functions WHERE id = ANY($1)";
-    let functions: HashMap<i32, String> = self.by_id(sql, &ids).await?;
+    let tallies = contracts.iter().map(|(_, tally)| *tally);
+    let functions = self.functions(tallies).await?;
 
     let mut out = Vec::with_capacity(contracts.len());
     for (id, tally) in contracts {
