@@ -22,6 +22,7 @@ import { LogoMark } from "@/components/logo";
 import { Omnibox } from "@/components/omnibox";
 import { SiteFooter } from "@/components/site-footer";
 import { indexerAvailable } from "@/lib/indexer/client";
+import { API_URL } from "@/lib/links";
 import {
   ACTIVE_NETWORK,
   appPath,
@@ -129,6 +130,9 @@ function ThemeToggle() {
   );
 }
 
+const PAGE_LINK =
+  "flex h-8 items-center rounded-md px-2.5 font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
+
 function isTypingTarget(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
@@ -192,13 +196,13 @@ export function Layout() {
             </Link>
             {indexerAvailable(ACTIVE_NETWORK) ? (
               // a phone has no room for it, so the start page leads there
-              <nav aria-label="Pages" className="max-sm:hidden">
-                <NavLink
-                  to={appPath("/contracts")}
-                  className="flex h-8 items-center rounded-md px-2.5 font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
-                >
+              <nav aria-label="Pages" className="flex max-sm:hidden">
+                <NavLink to={appPath("/contracts")} className={PAGE_LINK}>
                   Contracts
                 </NavLink>
+                <a href={API_URL} className={PAGE_LINK}>
+                  API
+                </a>
               </nav>
             ) : null}
           </div>

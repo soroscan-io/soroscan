@@ -1,6 +1,6 @@
-import { BookOpen, Bug, Globe } from "lucide-react";
+import { BookOpen, Braces, Bug, Globe } from "lucide-react";
 import { LogoMark } from "@/components/logo";
-import { REPO_URL } from "@/lib/links";
+import { API_URL, REPO_URL } from "@/lib/links";
 
 // lucide dropped brand icons, so the octicon mark ships locally
 function GithubIcon({ className }: { className?: string }) {
@@ -17,6 +17,7 @@ function GithubIcon({ className }: { className?: string }) {
 }
 
 const LINKS = [
+  { label: "API", href: API_URL, icon: Braces },
   {
     label: "GitHub",
     href: REPO_URL,
