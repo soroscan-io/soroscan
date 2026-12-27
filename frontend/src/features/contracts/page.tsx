@@ -212,7 +212,7 @@ function Counted() {
         <NotLoaded
           what="the calls of contracts"
           about="the contracts"
-          isOwnCount
+          source="count"
           query={query}
         />
       ) : (

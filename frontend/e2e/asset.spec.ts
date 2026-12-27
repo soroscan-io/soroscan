@@ -418,17 +418,60 @@ test("a locked issuer does not hide who can still make more", async ({
   await expect(supply.getByRole("link")).toHaveText("CCOQ...RGRR");
 });
 
+const BANK = {
+  address: ISSUER,
+  name: "Big Bank",
+  kind: "issuer",
+  source: "https://bank.example/.well-known/stellar.toml",
+};
+
+test("nobody trades the share of a fund here, which is no trap", async ({
+  page,
+}) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/paths/strict-send")
+        ? route.fulfill({ json: { _embedded: { records: [] } } })
+        : route.fallback(),
+    );
+  }
+  const openAs = async (kind: string) => {
+    await labelWith(page, {
+      names: [{ ...BANK, project: "big-bank" }],
+      projects: [
+        {
+          id: "big-bank",
+          name: "Big Bank Funds",
+          kind,
+          about: "Shares of a fund that lends to governments.",
+        },
+      ],
+    });
+    await page.goto(`/asset/USDC-${ISSUER}`);
+  };
+  const about = panel(page, "About this token");
+  const check = panel(page, "Token check");
+  const trap = check.getByText("Cannot be sold");
+
+  await openAs("rwa");
+  await expect(
+    about.getByRole("link", { name: "Big Bank Funds" }),
+  ).toHaveAttribute("href", "/project/big-bank");
+  await check.getByRole("group").click();
+  await expect(check.getByText("Not traded here")).toBeVisible();
+  await expect(
+    check.getByText(
+      "Tokens like this are bought from the issuer and given back to it.",
+    ),
+  ).toBeVisible();
+  await expect(trap).toBeHidden();
+
+  await openAs("stablecoin");
+  await expect(trap).toBeVisible();
+});
+
 test("an issued asset says who issues it", async ({ page }) => {
-  await labelWith(page, {
-    names: [
-      {
-        address: ISSUER,
-        name: "Big Bank",
-        kind: "issuer",
-        source: "https://bank.example/.well-known/stellar.toml",
-      },
-    ],
-  });
+  await labelWith(page, { names: [BANK] });
   await page.goto(`/asset/USDC-${ISSUER}`);
 
   // before the address at the top, and with its kind in the facts

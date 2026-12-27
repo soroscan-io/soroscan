@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from "@playwright/test";
+import { StrKey } from "@stellar/stellar-sdk/base";
 
 export const RPC_PROVIDERS = [
   "https://mainnet.sorobanrpc.com/**",
@@ -14,8 +15,9 @@ export const LEDGER_ARCHIVE =
 
 // soroscan's own contract-invocations index
 export const INDEXER = "https://api.soroscan.io/**";
+export const COUNTS = "https://api.soroscan.io/contracts/counts?*";
 
-// soroscan's own list of known names and reported addresses
+// soroscan's own list of known names, projects and reported addresses
 export const LABELS = "https://soroscan-io.github.io/**";
 
 export const HORIZON_PROVIDERS = [
@@ -38,6 +40,12 @@ export async function blockLiveHosts(page: Page) {
     await page.route(pattern, (route) => route.abort());
   }
 }
+
+/** A well-formed address for each number. */
+export const contractOf = (seed: number) =>
+  StrKey.encodeContract(new Uint8Array(32).fill(seed));
+export const accountOf = (seed: number) =>
+  StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(seed));
 
 /** Something to wait for, and what ends the wait. */
 export function wait(): [Promise<void>, () => void] {
@@ -165,13 +173,61 @@ export function activityOf(period: Period, known: CalledContract[]) {
   };
 }
 
-/** Serves a list with these names and reports in place of the public one. */
+/** What the index says about these contracts, which nobody has to have called. */
+export function countsOf(contracts: string[], known: CalledContract[]) {
+  const { from, to, step_seconds } = activityOf("week", []);
+  const { days, steps } = PERIODS.week;
+  return {
+    from,
+    to,
+    step_seconds,
+    contracts: contracts.map((contract) => {
+      const entry = known.find((called) => called.contract === contract);
+      const calls = (entry?.calls ?? 0) * days;
+      return {
+        contract,
+        function: entry?.name,
+        calls,
+        calls_before: (entry?.before ?? 0) * days,
+        first_hour: entry?.firstCalledAt,
+        steps: spread(calls, steps),
+      };
+    }),
+  };
+}
+
+/** Lets the index count contracts, and keeps which ones it was asked for. */
+export async function countCalls(
+  page: Page,
+  answerTo: (contracts: string[]) => object | Promise<object>,
+): Promise<string[][]> {
+  const asked: string[][] = [];
+  await page.route(COUNTS, async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    expect(searchParams.get("period")).toBe("week");
+    const contracts = searchParams.get("contracts")!.split(",");
+    asked.push(contracts);
+    await route.fulfill({ json: await answerTo(contracts) });
+  });
+  return asked;
+}
+
+export const LOGO =
+  "https://soroscan-io.github.io/address-labels/logos/logo.png";
+const DOT = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** Serves a list with these entries in place of the public one, and a logo. */
 export async function labelWith(
   page: Page,
-  list: { names?: object[]; reports?: object[] },
+  list: { names?: object[]; reports?: object[]; projects?: object[] },
 ) {
   await page.route(LABELS, (route) =>
-    route.fulfill({ json: { names: [], reports: [], ...list } }),
+    route.request().url() === LOGO
+      ? route.fulfill({ contentType: "image/png", body: DOT })
+      : route.fulfill({ json: { names: [], reports: [], ...list } }),
   );
 }
 
@@ -192,6 +248,23 @@ export async function expectNoLookup(page: Page, path: string, value: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
   expect(lookups).toEqual([]);
+}
+
+/**
+ * Where the text of each of these begins. All are measured in one go, because
+ * the page can put something else in their place at any moment.
+ */
+export function places(page: Page, elements: string): Promise<number[][]> {
+  return page.evaluate(
+    (wanted) =>
+      [...document.querySelectorAll(wanted)].map((element) => {
+        const content = document.createRange();
+        content.selectNodeContents(element);
+        const { left, top } = content.getBoundingClientRect();
+        return [Math.round(left), Math.round(top)];
+      }),
+    `main :is(${elements})`,
+  );
 }
 
 /** What has to be moved sideways to be read, the page itself included. */

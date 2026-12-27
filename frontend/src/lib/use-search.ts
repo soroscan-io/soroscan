@@ -5,16 +5,20 @@ import { WELL_KNOWN } from "@/lib/market";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath, networkUrl } from "@/lib/network";
 import { saveRecent } from "@/lib/recent-searches";
-import { classifySearch, searchTargetPath, type Found } from "@/lib/search";
+import {
+  classifySearch,
+  searchTargetPath,
+  type Destination,
+} from "@/lib/search";
 import { optionsFor } from "@/lib/search-options";
 import { PAGE_WITHOUT_IT, type Problem } from "@/lib/search-problem";
 
 export interface Search {
   text: string;
   type: (text: string) => void;
-  options: Found[];
+  options: Destination[];
   problem?: Problem;
-  go: (found: Found) => void;
+  go: (found: Destination) => void;
 }
 
 /** For a search field, whose list would take the keys that move the caret. */
@@ -50,7 +54,7 @@ export function useSearch({
     setRemoved(isSecret ? target.problem : undefined);
   }
 
-  function go(found: Found) {
+  function go(found: Destination) {
     const path = searchTargetPath(found);
     setText("");
     onLeave?.();

@@ -12,6 +12,7 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 - **Human-readable transactions** - decoded contract invocations, typed arguments, and events instead of raw XDR
 - **First-class contract pages** - interface, metadata, storage, and every direct invocation across a contract's entire history, filterable by function and date
 - **Most used contracts** - which contracts are called the most, which are rising, and which are new, over a day, a week, a month, or a year
+- **Projects** - who builds on Stellar, what they offer, and which contracts, tokens, and accounts are theirs, with how much each of them is used
 - **Money flow** - follow where an account's money came from and where it went, hop by hop, with every trail shareable as a link
 - **Names and warnings** - who is behind an address or a token, and which ones were reported, from a [public list](https://github.com/soroscan-io/address-labels) that everybody can add to
 - **Token pages** - price and trades on Stellar's own exchange, where the supply is, and a check for danger signs, such as a token that nobody buys back

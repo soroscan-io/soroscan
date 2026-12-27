@@ -27,7 +27,7 @@ import {
   type AssetRef,
   type AssetStatRecord,
 } from "@/lib/horizon/client";
-import { labelsQuery, type Labels } from "@/lib/labels";
+import { labelsQuery, projectOf, type Labels } from "@/lib/labels";
 import { wellKnownAs } from "@/lib/market";
 import {
   ROUND_TRIP,
@@ -127,6 +127,7 @@ function useTokenFacts(
       roundTrip.data == null
         ? roundTrip.data
         : decimalToStroops(roundTrip.data),
+    isBoughtFromIssuer: list && projectOf(list, issuer)?.kind === "rwa",
     now: chainNow(),
   };
 }

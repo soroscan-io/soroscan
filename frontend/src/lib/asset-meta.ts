@@ -1,5 +1,9 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { fetchAssetMeta, indexerAvailable } from "@/lib/indexer/client";
+import {
+  fetchAssetMeta,
+  indexerAvailable,
+  type AssetMeta,
+} from "@/lib/indexer/client";
 import { ACTIVE_NETWORK, appPath, type NetworkId } from "@/lib/network";
 
 // the native asset has no issuer account and no stellar.toml to resolve
@@ -49,4 +53,22 @@ export function useAssetMeta(code: string, issuer?: string) {
     return NATIVE_META;
   }
   return data ?? undefined;
+}
+
+type Said = Pick<AssetMeta, "name" | "description">;
+
+/** What its issuer calls it, unless that only repeats the code. */
+export function assetName(code: string, said?: Said | null) {
+  const name = said?.name;
+  return name?.toUpperCase() === code.toUpperCase() ? undefined : name;
+}
+
+// the dot of a domain or of most abbreviations does not end a sentence
+const SENTENCE = /^.*?[.!?](?=\s+[A-Z]|$)/s;
+
+/** What it is, in as few words of its issuer as there are. */
+export function whatItIs(code: string, said?: Said | null): string | undefined {
+  const { description = "" } = said ?? {};
+  const [sentence] = SENTENCE.exec(description) ?? [description];
+  return assetName(code, said) || sentence || undefined;
 }

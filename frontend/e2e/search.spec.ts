@@ -73,17 +73,15 @@ test("on a test network no token is well known", async ({ page }) => {
   await expect(page.getByRole("option")).toHaveText(["All tokens named USDC"]);
 });
 
+const EXCHANGE = {
+  address: G,
+  name: "Big Exchange",
+  kind: "exchange",
+  source: "https://github.com/soroscan-io/address-labels",
+};
+
 test("finds an account by the name it is known by", async ({ page }) => {
-  await labelWith(page, {
-    names: [
-      {
-        address: G,
-        name: "Big Exchange",
-        kind: "exchange",
-        source: "https://github.com/soroscan-io/address-labels",
-      },
-    ],
-  });
+  await labelWith(page, { names: [EXCHANGE] });
   await page.goto("/");
   await field(page).fill("big ex");
   await expect(page.getByRole("option")).toHaveText([
@@ -91,6 +89,33 @@ test("finds an account by the name it is known by", async ({ page }) => {
   ]);
   await page.getByRole("option").click();
   await expect(page).toHaveURL(`/account/${G}`);
+});
+
+test("a project comes before the addresses of the same name", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    names: [{ ...EXCHANGE, project: "big-exchange" }],
+    projects: [
+      {
+        id: "big-exchange",
+        name: "Big Exchange",
+        kind: "exchange",
+        about: "People buy and sell coins here.",
+      },
+    ],
+  });
+  await page.goto("/");
+  await field(page).fill("big ex");
+  await expect(page.getByRole("option")).toHaveText([
+    /^Big Exchange\s*Project$/,
+    /Big Exchange.*GADQ\.\.\.OZPI.*Exchange/,
+  ]);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/project/big-exchange");
+  await expect(
+    page.getByRole("heading", { name: "Big Exchange", level: 1 }),
+  ).toBeVisible();
 });
 
 test("a link from anywhere leads to what it is about, also elsewhere", async ({

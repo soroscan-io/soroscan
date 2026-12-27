@@ -401,6 +401,40 @@ test("a known contract shows its name", async ({ page }) => {
   await page.goto(`/contract/${WASM_CONTRACT}`);
   await expect(title(page)).toHaveText("Kale tractor");
   await expect(page.getByText("Protocol contract")).toBeVisible();
+  await expect(page.getByText("The project has a newer one")).toBeHidden();
+});
+
+test("a contract that was replaced says so, and leads to its project", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    names: [
+      {
+        address: WASM_CONTRACT,
+        name: "Kale tractor v1",
+        kind: "protocol",
+        source: "https://kale.example/contracts",
+        project: "kale",
+        tags: ["staking", "old"],
+      },
+    ],
+    projects: [
+      {
+        id: "kale",
+        name: "Kale",
+        kind: "game",
+        about: "People grow vegetables here.",
+      },
+    ],
+  });
+  await page.goto(`/contract/${WASM_CONTRACT}`);
+  await expect(
+    page.getByText("The project has a newer one now."),
+  ).toBeVisible();
+  const summary = page.getByText("Staking contract").locator("..");
+  await summary.getByRole("link", { name: "Kale" }).click();
+  await expect(page).toHaveURL("/project/kale");
+  await expect(title(page)).toHaveText("Kale");
 });
 
 test("a stellar asset contract explains itself instead of showing an empty spec", async ({

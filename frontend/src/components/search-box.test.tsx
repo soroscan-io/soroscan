@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { useLocation } from "react-router";
 import { beforeEach, expect, test } from "vitest";
 import type { Labels } from "@/lib/labels";
@@ -17,19 +17,32 @@ const LABELS: Labels = {
     ],
   ]),
   reports: new Map(),
+  projects: new Map([
+    [
+      "sea-monsters",
+      {
+        id: "sea-monsters",
+        name: "Sea Monsters",
+        kind: "game",
+        about: "People raise animals of the deep sea here.",
+        tokens: [],
+        addresses: [EXCHANGE],
+      },
+    ],
+  ]),
 };
 
 function Place() {
   return <output>{useLocation().pathname}</output>;
 }
 
-function open(start?: string) {
+function open(start?: string, labels = LABELS) {
   renderInApp(
     <>
       <SearchBox start={start} />
       <Place />
     </>,
-    LABELS,
+    labels,
   );
   const field = screen.getByRole<HTMLInputElement>("combobox", {
     name: "Search",
@@ -54,6 +67,20 @@ test("a known name leads to its address", () => {
   expect(screen.getAllByRole("option")[0].textContent).toContain("Kraken");
   fireEvent.keyDown(field, { key: "Enter" });
   expect(place()).toBe(`/account/${EXCHANGE}`);
+});
+
+test("a project leads to its page, and is offered again as long as it is listed", () => {
+  const field = open();
+  type(field, "sea mon");
+  expect(screen.getByRole("option").textContent).toBe("Sea MonstersProject");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(place()).toBe("/project/sea-monsters");
+  fireEvent.focus(field);
+  expect(screen.getByRole("option").textContent).toBe("Sea MonstersProject");
+  cleanup();
+
+  open(undefined, { ...LABELS, projects: undefined });
+  expect(screen.queryByRole("option")).toBeNull();
 });
 
 test("the last places are offered before anything is typed", () => {

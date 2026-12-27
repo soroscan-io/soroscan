@@ -5,12 +5,17 @@ import { hasSecret, problemOf, type Problem } from "@/lib/search-problem";
 /** What has a page of its own. */
 export type Place = "account" | "contract" | "tx" | "ledger" | "asset";
 
-export interface Found {
-  type: Place;
+/** Where a search can lead: to one of those, or to a project. */
+export interface Destination {
+  type: Place | "project";
   /** as it stands in the address of the page */
   value: string;
   /** the network that a pasted link is about */
   network?: NetworkId;
+}
+
+export interface Found extends Destination {
+  type: Place;
 }
 
 export type SearchTarget =
@@ -138,12 +143,14 @@ export function readId(id: string): Found | undefined {
 }
 
 /** Whether it is one thing, and not the name that many tokens share. */
-export function isExact({ type, value }: Found): boolean {
+export function isExact({ type, value }: Destination): boolean {
   return type !== "asset" || value === "XLM" || value.includes("-");
 }
 
-export function searchTargetPath(target: Found): string;
+export function searchTargetPath(target: Destination): string;
 export function searchTargetPath(target: SearchTarget): string | null;
-export function searchTargetPath(target: SearchTarget): string | null {
+export function searchTargetPath(
+  target: Destination | SearchTarget,
+): string | null {
   return target.type === "unknown" ? null : `/${target.type}/${target.value}`;
 }

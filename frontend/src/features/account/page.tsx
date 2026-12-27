@@ -3,7 +3,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Address } from "@/components/address";
-import { AddressLabel, ReportNotice } from "@/components/address-label";
+import {
+  AddressLabel,
+  MemoNotice,
+  ReportNotice,
+} from "@/components/address-label";
 import { AssetLink } from "@/components/asset-link";
 import {
   DataCell,
@@ -501,7 +505,12 @@ function Account({ id }: { id: string }) {
       }
       art={identiconFace(ledgerAddress) ?? undefined}
       isReported={report !== undefined}
-      identifier={<Address value={id} full byKind />}
+      identifier={
+        <>
+          {known?.tags?.includes("memo-required") ? <MemoNotice /> : null}
+          <Address value={id} full byKind />
+        </>
+      }
       summary={<AddressLabel address={ledgerAddress} />}
       notice={
         <>

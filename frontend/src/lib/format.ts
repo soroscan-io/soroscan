@@ -68,6 +68,14 @@ const HOUR = new Intl.DateTimeFormat("en-US", {
 export const formatDate = (at: number) => DATE.format(at);
 export const formatHour = (at: number) => HOUR.format(at);
 
+const MONTH = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+});
+
+/** For what began long ago, where the day says little. */
+export const formatMonth = (at: number) => MONTH.format(at);
+
 /** A moment within the last year, in the reader's own time. */
 export function formatMoment(at: number): string {
   return `${formatDate(at)}, ${formatHour(at)}`;

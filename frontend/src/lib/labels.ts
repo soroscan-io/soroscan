@@ -1,11 +1,53 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { fetchJsonWithFailover, UpstreamError } from "@/lib/failover";
+import type { AssetRef } from "@/lib/horizon/client";
 import { resolveMuxed } from "@/lib/muxed";
 import { ACTIVE_NETWORK, NETWORKS, type NetworkId } from "@/lib/network";
+import { readId } from "@/lib/search";
 
 /** Where everybody can suggest a name or report an address. */
 export const LABELS_REPO = "https://github.com/soroscan-io/address-labels";
+
+/** The form for it there, with what is known already filled in. */
+export function listForm(
+  form: "name" | "report" | "correction" | "project",
+  about?: {
+    subject: string;
+    /** left out for a project, which goes by its name there */
+    address?: string;
+  },
+): string {
+  const fields = new URLSearchParams({ template: `${form}.yml` });
+  if (about !== undefined) {
+    const { subject, address = subject } = about;
+    fields.set("title", `${form}: ${subject}`);
+    fields.set("address", address);
+  }
+  return `${LABELS_REPO}/issues/new?${fields}`;
+}
+
+// what an address is for
+const ROLES = [
+  "bridge",
+  "factory",
+  "governance",
+  "issuer",
+  "market",
+  "oracle",
+  "pool",
+  "router",
+  "staking",
+  "strategy",
+  "token",
+  "treasury",
+  "vault",
+] as const;
+
+type Role = (typeof ROLES)[number];
+
+/** What else the list says about an address, as far as this site knows it. */
+export type Tag = Role | "old" | "memo-required";
 
 export interface KnownName {
   name: string;
@@ -13,6 +55,10 @@ export interface KnownName {
   kind: string;
   /** the page that proves the name */
   source: string;
+  /** the id of the project it belongs to, always one of the same list */
+  project?: string;
+  /** what describes it best first */
+  tags?: Tag[];
 }
 
 export interface Report {
@@ -22,36 +68,207 @@ export interface Report {
   source: string;
 }
 
-/** Soroscan's public list of known names and reported addresses. */
+/** A token that somebody issued, which is every one but XLM. */
+export type IssuedToken = Required<AssetRef>;
+
+/** Who builds something on Stellar, and what is known to be theirs. */
+export interface Project {
+  /** its name in the address of its page */
+  id: string;
+  name: string;
+  /** for example "defi"; the list can be ahead of the kinds this site knows */
+  kind: string;
+  /** what it does, in one sentence */
+  about: string;
+  /** a picture from the place of the list itself */
+  logo?: string;
+  website?: string;
+  docs?: string;
+  sourceCode?: string;
+  /** the main one first */
+  tokens: IssuedToken[];
+  /** at least one, in the order of the list */
+  addresses: string[];
+}
+
+/** Soroscan's public list of known names, projects and reported addresses. */
 export interface Labels {
   names: ReadonlyMap<string, KnownName>;
   reports: ReadonlyMap<string, Report>;
+  /** by their id; missing when the list has none */
+  projects?: ReadonlyMap<string, Project>;
 }
 
 export const NO_LABELS: Labels = { names: new Map(), reports: new Map() };
 
+// another kind of link can run a script
+function isLink(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.startsWith("https://") &&
+    URL.canParse(value)
+  );
+}
+
+/** Only these fields are sure to be text, the rest can be anything. */
+type Entry<Field extends string> = Record<Field | "source", string> &
+  Record<string, unknown>;
+
 function byAddress<Field extends string>(entries: unknown[], fields: Field[]) {
-  const found = new Map<string, Record<Field | "source", string>>();
+  const found = new Map<string, Entry<Field>>();
   for (const entry of entries) {
     const record = (entry ?? {}) as Record<string, unknown>;
-    const isComplete = ["address", "source", ...fields].every(
+    const isComplete = ["address", ...fields].every(
       (field) => typeof record[field] === "string",
     );
-    // the source becomes a link, and a link can also run a script
-    if (isComplete && String(record.source).startsWith("https://")) {
-      const { address, ...rest } = record as Record<string, string>;
-      found.set(address, rest as Record<Field | "source", string>);
+    if (isComplete && isLink(record.source)) {
+      const { address, ...rest } = record as Entry<Field | "address">;
+      found.set(address, rest as Entry<Field>);
     }
   }
   return found;
 }
 
+const PROJECT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const LONGEST_ID = 40;
+
+export function isProjectId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= LONGEST_ID &&
+    PROJECT_ID.test(value)
+  );
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isAddress(text: string): boolean {
+  const type = readId(text)?.type;
+  return type === "account" || type === "contract";
+}
+
+/** The tokens that one of the project's own addresses issues, each once. */
+function tokensOf(entries: unknown, addresses: string[]): IssuedToken[] {
+  if (!Array.isArray(entries)) {
+    return [];
+  }
+  return [...new Set(entries)].flatMap((entry) => {
+    const found = typeof entry === "string" ? readId(entry) : undefined;
+    if (found?.type !== "asset") {
+      return [];
+    }
+    const [code, issuer] = found.value.split("-");
+    return addresses.includes(issuer) ? [{ code, issuer }] : [];
+  });
+}
+
+/** The addresses of each project, which the list keeps with their names. */
+function addressesByProject(
+  names: ReadonlyMap<string, Record<string, unknown>>,
+): Map<unknown, string[]> {
+  const byProject = new Map<unknown, string[]>();
+  for (const [address, { project }] of names) {
+    if (project === undefined || !isAddress(address)) {
+      continue;
+    }
+    const known = byProject.get(project);
+    if (known === undefined) {
+      byProject.set(project, [address]);
+    } else {
+      known.push(address);
+    }
+  }
+  return byProject;
+}
+
+/** Nobody but the place of the list learns who looks at a picture. */
+function readLogo(value: unknown, labelUrls: string[]): string | undefined {
+  // read by the browser first, because dots in it can lead out of that place
+  const link = isLink(value) ? new URL(value).href : "";
+  return labelUrls.some((url) => link.startsWith(`${url}/`)) ? link : undefined;
+}
+
+/** A link or a token that is not what it should be is left out alone. */
+function readProject(
+  entry: unknown,
+  byProject: ReadonlyMap<unknown, string[]>,
+  labelUrls: string[],
+): Project | undefined {
+  const record = (entry ?? {}) as Record<string, unknown>;
+  const { id, name, kind, about, website, docs } = record;
+  const addresses = byProject.get(id);
+  if (
+    !isProjectId(id) ||
+    !isText(name) ||
+    !isText(kind) ||
+    !isText(about) ||
+    addresses === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    id,
+    name,
+    kind,
+    about,
+    logo: readLogo(record.logo, labelUrls),
+    website: isLink(website) ? website : undefined,
+    docs: isLink(docs) ? docs : undefined,
+    sourceCode: isLink(record.source_code) ? record.source_code : undefined,
+    tokens: tokensOf(record.tokens, addresses),
+    addresses,
+  };
+}
+
+function projectsById(
+  entries: unknown,
+  names: ReadonlyMap<string, Record<string, unknown>>,
+  labelUrls: string[],
+): Map<string, Project> {
+  const byProject = addressesByProject(names);
+  const projects = (Array.isArray(entries) ? entries : [])
+    .map((entry) => readProject(entry, byProject, labelUrls))
+    .filter((project) => project !== undefined);
+  return new Map(projects.map((project) => [project.id, project]));
+}
+
+function isRole(value: unknown): value is Role {
+  return ROLES.some((role) => role === value);
+}
+
+function isTag(value: unknown): value is Tag {
+  return value === "old" || value === "memo-required" || isRole(value);
+}
+
+function readName(
+  { name, kind, source, project, tags }: Entry<"name" | "kind">,
+  projects: ReadonlyMap<string, Project>,
+): KnownName {
+  return {
+    name,
+    kind,
+    source,
+    project:
+      typeof project === "string" && projects.has(project)
+        ? project
+        : undefined,
+    tags: Array.isArray(tags) ? tags.filter(isTag) : undefined,
+  };
+}
+
+// they say that somebody runs it, but not what it is
+const VAGUE_KINDS = ["protocol", "service"];
+
 /** What stands behind an address, in one word, when that is known. */
 export function kindOf(address: string, known?: KnownName): string | undefined {
-  if (known !== undefined) {
-    return known.kind.charAt(0).toUpperCase() + known.kind.slice(1);
+  if (known === undefined) {
+    return address.startsWith("C") ? "Contract" : undefined;
   }
-  return address.startsWith("C") ? "Contract" : undefined;
+  const { kind, tags = [] } = known;
+  const word = (VAGUE_KINDS.includes(kind) && tags.find(isRole)) || kind;
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 /** Reads the whole list, so nobody learns which addresses are looked up. */
@@ -66,13 +283,22 @@ export async function fetchLabels(
   const { ok, status, body } = await fetchJsonWithFailover<{
     names?: unknown;
     reports?: unknown;
+    projects?: unknown;
   }>(labelUrls, "/labels.json", undefined, signal);
   if (!ok || !Array.isArray(body.names) || !Array.isArray(body.reports)) {
     throw new UpstreamError(`labels ${status}`, status);
   }
+  const named = byAddress(body.names, ["name", "kind"]);
+  const projects = projectsById(body.projects, named, labelUrls);
   return {
-    names: byAddress(body.names, ["name", "kind"]),
+    names: new Map(
+      [...named].map(([address, entry]) => [
+        address,
+        readName(entry, projects),
+      ]),
+    ),
     reports: byAddress(body.reports, ["note"]),
+    projects: projects.size === 0 ? undefined : projects,
   };
 }
 
@@ -89,6 +315,16 @@ export function useLabels(): Labels {
   return useQuery(labelsQuery(ACTIVE_NETWORK)).data ?? NO_LABELS;
 }
 
+/**
+ * Whether there are projects to lead to. Until the list has loaded there are,
+ * because a link that comes later would move what stands beside it.
+ */
+export function useHasProjects(): boolean {
+  const { data } = useQuery(labelsQuery(ACTIVE_NETWORK));
+  const hasList = NETWORKS[ACTIVE_NETWORK].labelUrls.length > 0;
+  return hasList && (data === undefined || data.projects !== undefined);
+}
+
 /** What the list says about one address. */
 export interface Mark {
   known?: KnownName;
@@ -99,6 +335,14 @@ export function markOf({ names, reports }: Labels, address: string): Mark {
   // an M address is one of many for the same account
   const account = resolveMuxed(address)?.base ?? address;
   return { known: names.get(account), report: reports.get(account) };
+}
+
+/** Whose an address is, when that is known. */
+export function projectOf(
+  { names, projects }: Labels,
+  address: string,
+): Project | undefined {
+  return projects?.get(names.get(address)?.project ?? "");
 }
 
 /**
@@ -117,19 +361,30 @@ export interface NamedAddress extends KnownName {
 
 const SHORTEST_NAME = 2;
 
-/** The known names that hold a text, those that begin with it first. */
-export function findNames({ names }: Labels, text: string): NamedAddress[] {
+/** Those with a text in their name, the ones that begin with it first. */
+function namedLike<Named extends { name: string }>(
+  all: Named[],
+  text: string,
+): Named[] {
   const wanted = text.trim().toLowerCase();
   if (wanted.length < SHORTEST_NAME) {
     return [];
   }
-  const placeOf = ({ name }: KnownName) => name.toLowerCase().indexOf(wanted);
-  return [...names]
-    .map(([address, known]) => ({ address, ...known }))
-    .filter((known) => placeOf(known) !== -1)
+  const placeOf = ({ name }: Named) => name.toLowerCase().indexOf(wanted);
+  return all
+    .filter((named) => placeOf(named) !== -1)
     .toSorted(
       (a, b) =>
         Number(placeOf(a) > 0) - Number(placeOf(b) > 0) ||
         a.name.localeCompare(b.name),
     );
+}
+
+export function findNames({ names }: Labels, text: string): NamedAddress[] {
+  const all = [...names].map(([address, known]) => ({ address, ...known }));
+  return namedLike(all, text);
+}
+
+export function findProjects({ projects }: Labels, text: string): Project[] {
+  return namedLike([...(projects?.values() ?? [])], text);
 }

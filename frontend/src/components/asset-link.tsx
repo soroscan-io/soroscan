@@ -30,7 +30,6 @@ export function AssetLink({
   bare?: boolean;
   className?: string;
 }) {
-  const meta = useAssetMeta(code, issuer);
   // a credit asset whose record carries no issuer names no page to open
   if (!isNativeAsset(code, issuer) && issuer === undefined) {
     return (
@@ -57,9 +56,7 @@ export function AssetLink({
         <span className="asset-code text-link transition-colors group-hover/asset:text-link-hover">
           <UntrustedText value={code} maxLength={12} />
         </span>
-        {showDomain ? (
-          <AssetOrigin issuer={issuer} domain={meta?.domain} />
-        ) : null}
+        {showDomain ? <AssetOrigin code={code} issuer={issuer} /> : null}
       </span>
     </Link>
   );
@@ -67,8 +64,9 @@ export function AssetLink({
 
 // the domain is issuer-authored text and goes through UntrustedText; the
 // issuer address is a strkey from a fixed alphabet and renders as is
-function AssetOrigin({ issuer, domain }: { issuer?: string; domain?: string }) {
+function AssetOrigin({ code, issuer }: { code: string; issuer?: string }) {
   const { reports } = useLabels();
+  const domain = useAssetMeta(code, issuer)?.domain;
   if (issuer !== undefined && reports.has(issuer)) {
     return null; // the warning before the logo says it already
   }

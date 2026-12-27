@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Blend,
+  Blocks,
   Clock,
   FileCodeCorner,
   LayoutGrid,
@@ -8,12 +9,14 @@ import {
   Wallet,
 } from "lucide-react";
 import { Address } from "@/components/address";
-import { AddressLabel } from "@/components/address-label";
+import { AddressProof } from "@/components/address-label";
 import { Panel } from "@/components/panel";
+import { ProjectLink } from "@/components/project-link";
 import { Row } from "@/features/entity-shell";
 import { IssuerRules } from "@/features/issuer-rules";
 import { formatMinute } from "@/lib/flow/text";
 import type { AssetRef, AssetStatRecord } from "@/lib/horizon/client";
+import { labelsQuery, projectOf } from "@/lib/labels";
 import { sameCodeQuery } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { accountOpeningQuery, accountQuery } from "@/lib/queries";
@@ -30,6 +33,8 @@ export function AboutToken({
   asset: Required<AssetRef>;
   stat: AssetStatRecord;
 }) {
+  const { data: labels } = useQuery(labelsQuery(ACTIVE_NETWORK));
+  const project = labels && projectOf(labels, issuer);
   const account = useQuery(accountQuery(ACTIVE_NETWORK, issuer));
   const { data: opening } = useQuery({
     ...accountOpeningQuery(
@@ -47,9 +52,20 @@ export function AboutToken({
           label="Issuer"
           hint="The account that made this token. The issuer and the name together are what makes a token unique, because anyone can use any name."
         >
-          <Address value={issuer} />
-          <AddressLabel address={issuer} />
+          <div className="flex flex-col items-start gap-1.5">
+            <Address value={issuer} />
+            <AddressProof address={issuer} />
+          </div>
         </Row>
+        {project === undefined ? null : (
+          <Row
+            icon={Blocks}
+            label="Project"
+            hint="Who is behind this token, with everything else that is theirs."
+          >
+            <ProjectLink project={project} />
+          </Row>
+        )}
         <Row
           icon={SlidersHorizontal}
           label="Issuer control"

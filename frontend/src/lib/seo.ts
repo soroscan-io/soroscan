@@ -36,9 +36,16 @@ function upsertCanonical(href: string) {
 export function useSeo(opts: {
   title: string;
   description?: string;
+  /** what tells one page from another behind its path, as in "?tab=new" */
+  search?: string;
   noindex?: boolean;
 }) {
-  const { title, description = DEFAULT_DESCRIPTION, noindex = false } = opts;
+  const {
+    title,
+    description = DEFAULT_DESCRIPTION,
+    search = "",
+    noindex = false,
+  } = opts;
   useEffect(() => {
     document.title = title;
     upsertMeta("name", "description", description);
@@ -51,7 +58,7 @@ export function useSeo(opts: {
       {
         hostname: "soroscan.io",
         pathname: window.location.pathname,
-        search: "",
+        search,
       },
       ACTIVE_NETWORK,
     );
@@ -64,5 +71,5 @@ export function useSeo(opts: {
         document.head.querySelector('meta[name="robots"]')?.remove();
       };
     }
-  }, [title, description, noindex]);
+  }, [title, description, search, noindex]);
 }

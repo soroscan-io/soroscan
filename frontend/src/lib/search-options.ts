@@ -1,11 +1,11 @@
 import type { AssetRef } from "@/lib/horizon/client";
-import { findNames, type Labels } from "@/lib/labels";
-import { classifySearch, isExact, type Found } from "@/lib/search";
+import { findNames, findProjects, type Labels } from "@/lib/labels";
+import { classifySearch, isExact, type Destination } from "@/lib/search";
 import type { Problem } from "@/lib/search-problem";
 
 export interface SearchOptions {
   /** where the text can lead, the most likely place first */
-  options: Found[];
+  options: Destination[];
   /** why it leads nowhere */
   problem?: Problem;
 }
@@ -13,7 +13,8 @@ export interface SearchOptions {
 /**
  * All that a typed text can mean. A word can be somebody's name as well as
  * the name of a token, and of a token there can be hundreds with one name, so
- * the well known one goes first.
+ * the well known one goes first. A project goes before its own addresses,
+ * because its page leads to all of them.
  */
 export function optionsFor(
   text: string,
@@ -24,10 +25,16 @@ export function optionsFor(
   if (target.type !== "unknown" && isExact(target)) {
     return { options: [target] };
   }
-  const named = findNames(labels, text).map(({ address }): Found => ({
-    type: address.startsWith("C") ? "contract" : "account",
-    value: address,
-  }));
+  const named = [
+    ...findProjects(labels, text).map(({ id }): Destination => ({
+      type: "project",
+      value: id,
+    })),
+    ...findNames(labels, text).map(({ address }): Destination => ({
+      type: address.startsWith("C") ? "contract" : "account",
+      value: address,
+    })),
+  ];
   if (target.type === "unknown") {
     return named.length > 0
       ? { options: named }

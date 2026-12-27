@@ -25,7 +25,9 @@ const BELOW = "stacked:order-last stacked:basis-full stacked:pt-3";
 /** A word that says in a stacked row what the header says elsewhere. */
 export function StackedWord({ children }: { children: ReactNode }) {
   return (
-    <span className="hidden font-sans text-muted-foreground stacked:inline">
+    // two fonts in one line sit a pixel apart on some systems, and a full line
+    // height would make the row taller by it
+    <span className="hidden font-sans leading-none text-muted-foreground stacked:inline">
       {children}
     </span>
   );
@@ -119,14 +121,19 @@ export function DataTable({
   );
 }
 
-export function DataRow(
-  props: Pick<ComponentProps<"tr">, "ref" | "tabIndex" | "children">,
-) {
+export function DataRow({
+  ref,
+  children,
+}: Pick<ComponentProps<"tr">, "ref" | "children">) {
   return (
     <tr
-      {...props}
+      ref={ref}
+      // a ref is there to lead the keyboard to the row
+      tabIndex={ref ? -1 : undefined}
       className="transition-colors hover:bg-muted/40 last:[&>td]:border-b-0 [&>td]:border-b [&>td]:border-border/50"
-    />
+    >
+      {children}
+    </tr>
   );
 }
 

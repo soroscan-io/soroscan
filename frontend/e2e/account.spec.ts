@@ -592,17 +592,15 @@ function issueForm(template: string, address: string): string {
   return `https://github.com/soroscan-io/address-labels/issues/new?template=${template}.yml&title=${title}&address=${address}`;
 }
 
+const EXCHANGE = {
+  address: G,
+  name: "Big Exchange",
+  kind: "exchange",
+  source: "https://exchange.example/deposits",
+};
+
 test("a known account shows its name and what proves it", async ({ page }) => {
-  await labelWith(page, {
-    names: [
-      {
-        address: G,
-        name: "Big Exchange",
-        kind: "exchange",
-        source: "https://exchange.example/deposits",
-      },
-    ],
-  });
+  await labelWith(page, { names: [EXCHANGE] });
   await page.goto(`/account/${G}?tab=history`);
   await expect(title(page)).toHaveText("Big Exchange");
   // the title is its name, so what it is has to be said elsewhere
@@ -612,6 +610,48 @@ test("a known account shows its name and what proves it", async ({ page }) => {
     "https://exchange.example/deposits",
   );
   await expect(page.getByText("This address was reported")).toBeHidden();
+  await expect(page.getByText("need a memo")).toBeHidden();
+  await expect(page.locator('main a[href^="/project"]')).toHaveCount(0);
+});
+
+test("an account leads to the project that it is part of", async ({ page }) => {
+  await labelWith(page, {
+    names: [{ ...EXCHANGE, project: "big-exchange" }],
+    projects: [
+      {
+        id: "big-exchange",
+        name: "Big Exchange Group",
+        kind: "exchange",
+        about: "People buy and sell coins here.",
+      },
+    ],
+  });
+  await page.goto(`/account/${G}`);
+  const summary = page.getByText("Exchange account").locator("..");
+  await summary.getByRole("link", { name: "Big Exchange Group" }).click();
+  await expect(page).toHaveURL("/project/big-exchange");
+  await expect(title(page)).toHaveText("Big Exchange Group");
+});
+
+test("whoever wants to pay an account is told first that it needs a memo", async ({
+  page,
+}) => {
+  await labelWith(page, {
+    names: [{ ...EXCHANGE, tags: ["memo-required"] }],
+  });
+  for (const address of [G, MUXED]) {
+    await page.goto(`/account/${address}`);
+    const warning = page.getByText(
+      "Payments to this address need a memo. Without it the money may not arrive.",
+    );
+    await expect(warning).toBeVisible();
+    const { y, height } = (await warning.boundingBox())!;
+    const copied = await page
+      .locator(`main [data-address="${address}"]`)
+      .first()
+      .boundingBox();
+    expect(copied!.y).toBeGreaterThanOrEqual(y + height);
+  }
 });
 
 test("the mark on an address is as wide as the address", async ({ page }) => {

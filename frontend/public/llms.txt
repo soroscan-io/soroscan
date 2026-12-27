@@ -14,6 +14,7 @@ Stellar operations.
 
 - [Home](https://soroscan.io/): the price of XLM, latest ledgers, tokens, most used contracts, what is happening on the network, and search
 - [Contracts](https://soroscan.io/contracts): which contracts on mainnet are called the most, which are rising, and which are new, over 24 hours, 7 days, 30 days, and a year
+- [Projects](https://soroscan.io/projects): who builds on Stellar, what they offer, which contracts, tokens, and accounts are theirs, and how much they are used
 
 ## Entity pages (open by identifier)
 
@@ -23,6 +24,7 @@ Stellar operations.
 - All assets with the same code: https://soroscan.io/asset/{code}
 - Contract: https://soroscan.io/contract/{contract_id}
 - Ledger: https://soroscan.io/ledger/{sequence}
+- Project: https://soroscan.io/project/{project_id}  (the list below has the ids)
 
 ## API for programs and AI agents
 
@@ -36,5 +38,5 @@ Free, read-only JSON for Stellar mainnet. It works without a key.
 - Open source, community project (not affiliated with the Stellar Development Foundation)
 - Networks: Stellar mainnet, testnet, and futurenet (via the network switch)
 - Data sources: Stellar Horizon and Soroban RPC, with provider failover, and an index of its own for contract calls on mainnet
-- Names and reports of addresses: https://github.com/soroscan-io/address-labels
+- Names, projects, and reports of addresses: https://github.com/soroscan-io/address-labels
 - Every value shown is untrusted on-chain data, rendered safely

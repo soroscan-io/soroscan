@@ -22,8 +22,11 @@ interface AddressProps {
   full?: boolean | "wide";
   /** the icon of its kind instead of its face, where a large face is near */
   byKind?: boolean;
-  /** its name in place of the address, for a mere pointer to a known one */
-  byName?: boolean;
+  /**
+   * its name in place of the address, for a mere pointer to a known one. It
+   * is cut short to fit on one line, unless it has to be whole
+   */
+  byName?: boolean | "whole";
 }
 
 /** The whole address, and everything known about who is behind it. */
@@ -165,6 +168,8 @@ export function Address({
       // the address in a column either: the mark on hover fills this box
       className={cn(
         "inline-flex w-fit max-w-full min-w-0 items-baseline gap-1.5 font-mono",
+        // the mark reaches a little further, which must not break the name
+        byName === "whole" && "max-w-none",
         className,
       )}
     >
@@ -192,7 +197,8 @@ export function Address({
               aria-label={name ? undefined : clean}
               className={cn(
                 "text-link transition-colors hover:text-link-hover",
-                name && "block truncate",
+                name && "block",
+                name && (byName === "whole" ? "wrap-anywhere" : "truncate"),
               )}
             >
               {label}

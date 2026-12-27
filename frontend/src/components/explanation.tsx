@@ -60,37 +60,45 @@ function TryAgain({ query }: { query: FailedQuery }) {
 
 const REFUSED = 429;
 
-const PUBLIC_SERVERS = {
-  failed:
-    "Soroscan reads Stellar through public servers, and none of them gave a usable answer just now.",
-  refused:
-    "Soroscan reads Stellar through public servers, and they refuse more requests from your connection for a moment.",
-};
-const OWN_COUNT = {
-  failed:
-    "Soroscan counts this itself, and its server gave no usable answer just now.",
-  refused:
-    "Soroscan counts this itself, and its server refuses more requests from your connection for a moment.",
+const REASONS = {
+  servers: {
+    failed:
+      "Soroscan reads Stellar through public servers, and none of them gave a usable answer just now.",
+    refused:
+      "Soroscan reads Stellar through public servers, and they refuse more requests from your connection for a moment.",
+  },
+  count: {
+    failed:
+      "Soroscan counts this itself, and its server gave no usable answer just now.",
+    refused:
+      "Soroscan counts this itself, and its server refuses more requests from your connection for a moment.",
+  },
+  list: {
+    failed:
+      "Soroscan keeps this in a public list on GitHub, which gave no usable answer just now.",
+    refused:
+      "Soroscan keeps this in a public list on GitHub, which refuses more requests from your connection for a moment.",
+  },
 };
 
 /** For a page that could not be loaded, which says nothing about its subject. */
 export function NotLoaded({
   what,
   about = what,
-  isOwnCount = false,
+  source = "servers",
   query,
 }: {
   /** for example "this account" */
   what: string;
   /** what nobody should think is broken now, when that is something else */
   about?: string;
-  /** it comes from the index of this site, and no public server was asked */
-  isOwnCount?: boolean;
+  /** who was asked for it */
+  source?: keyof typeof REASONS;
   query: FailedQuery;
 }) {
   const isRefused =
     query.error instanceof UpstreamError && query.error.status === REFUSED;
-  const reasons = isOwnCount ? OWN_COUNT : PUBLIC_SERVERS;
+  const reasons = REASONS[source];
   return (
     <Explanation
       title={`Could not load ${what}`}

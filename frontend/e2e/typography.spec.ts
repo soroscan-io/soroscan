@@ -2,9 +2,12 @@ import { expect, test, type Route } from "@playwright/test";
 import {
   activityOf,
   blockLiveHosts,
+  countCalls,
+  countsOf,
   fulfillPrices,
   HORIZON_PROVIDERS,
   INDEXER,
+  labelWith,
   RPC_PROVIDERS,
 } from "./hermetic";
 
@@ -108,6 +111,43 @@ const TOKEN = {
   flags: { auth_required: false, auth_revocable: false },
 };
 
+const USED = [{ contract: C1, name: "transfer", calls: 600, before: 300 }];
+
+const KNOWN = {
+  source: "https://github.com/soroscan-io/address-labels",
+  project: "farm",
+};
+const LIST = {
+  names: [
+    {
+      ...KNOWN,
+      address: G1,
+      name: "Farm vault",
+      kind: "protocol",
+      tags: ["treasury", "memo-required"],
+    },
+    {
+      ...KNOWN,
+      address: C1,
+      name: "Farm v1",
+      kind: "protocol",
+      tags: ["staking", "old"],
+    },
+  ],
+  projects: [
+    {
+      id: "farm",
+      name: "Farm",
+      kind: "game",
+      about: "People grow vegetables here.",
+      website: "https://farm.example",
+      docs: "https://docs.farm.example",
+      source_code: "https://github.com/farm-example",
+      tokens: [`ABC-${G1}`],
+    },
+  ],
+};
+
 function horizonHandler(route: Route) {
   const url = route.request().url();
   // the account page is only worth measuring with a body to render
@@ -188,13 +228,11 @@ test.beforeEach(async ({ page }) => {
   }
   await page.route(INDEXER, (route) =>
     route.request().url().includes("/contracts/activity")
-      ? route.fulfill({
-          json: activityOf("day", [
-            { contract: C1, name: "transfer", calls: 600, before: 300 },
-          ]),
-        })
+      ? route.fulfill({ json: activityOf("day", USED) })
       : route.fallback(),
   );
+  await countCalls(page, (contracts) => countsOf(contracts, USED));
+  await labelWith(page, LIST);
 });
 
 // the last column is on the page only once its data has arrived
@@ -204,6 +242,9 @@ const ROUTES: Array<[string, string, string]> = [
   ["account", `/account/${G1}`, "example.com"],
   ["contract", `/contract/${C1}`, "There is no contract at this address"],
   ["contracts", "/contracts", "each at least once"],
+  ["projects", "/projects", "4,200"],
+  ["project", "/project/farm", "4,200"],
+  ["unknown project", "/project/nobody", "This project is not in the list"],
   ["ledger", "/ledger/64000123", "sent"],
   ["XLM", "/asset/XLM", "Highest"],
   ["token", `/asset/ABC-${G1}`, "Nobody traded it for"],

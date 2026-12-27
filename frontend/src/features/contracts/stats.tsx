@@ -1,19 +1,17 @@
-import type { ReactNode } from "react";
-import { Change } from "@/components/change";
 import { Stat, StatRow, StatSkeleton } from "@/components/stat";
-import { ValueBar } from "@/features/entity-shell";
+import {
+  CALLS_HINT,
+  Comparison,
+  Growth,
+  OnPeriodBefore,
+} from "@/features/contracts/growth";
 import { PERIODS } from "@/lib/contract-activity";
 import { formatShare } from "@/lib/flow/text";
-import { growthBetween } from "@/lib/growth";
 import type { ContractActivity } from "@/lib/indexer/client";
 
 // shared with the placeholder, so the two cannot name a number differently
 const STAT = {
-  calls: {
-    index: 0,
-    label: "Calls",
-    hint: "Every transaction that called a contract directly, also one that failed. What one contract asks of another is not counted.",
-  },
+  calls: { index: 0, label: "Calls", hint: CALLS_HINT },
   contracts: { index: 1, label: "Contracts called" },
   newcomers: {
     index: 2,
@@ -27,80 +25,46 @@ const STAT = {
   },
 };
 
-/** A change and what it is measured by, side by side where there is room. */
-function Comparison({
-  change,
-  room,
-  children,
-}: {
-  change: ReactNode;
-  /** below which width the words go on a line of their own */
-  room: string;
-  children: ReactNode;
-}) {
-  return (
-    <span className="flex flex-wrap gap-x-1.5">
-      <span className="text-foreground">{change}</span>
-      <span className={room}>{children}</span>
-    </span>
-  );
-}
+const KALE_ROOM = "@max-[10rem]:basis-full";
 
-// for the longest words there can be, so that the placeholder is as tall
-const ROOM = {
-  before: "@max-[13rem]:basis-full",
-  otherwise: "@max-[10rem]:basis-full",
-};
-
-function growthOf(calls: number, callsBefore: number): ReactNode {
-  const { direction, text } = growthBetween(callsBefore, calls);
-  return <Change direction={direction}>{text}</Change>;
-}
-
+/** How the calls moved, or the outline of that while they load. */
 function CallsNote({
-  activity: { period, calls, callsBefore },
+  activity,
   kale,
 }: {
-  activity: ContractActivity;
+  activity?: ContractActivity;
   kale?: KaleShare;
 }) {
+  if (activity === undefined) {
+    return (
+      <>
+        <OnPeriodBefore period="week" />
+        <Comparison room={KALE_ROOM} />
+      </>
+    );
+  }
+  const { period, calls, callsBefore } = activity;
   if (callsBefore === undefined) {
     return `in the last ${PERIODS[period].length}`;
   }
   const { isOut, otherwise } = kale ?? {};
   return (
-    <span className="@container block">
-      <Comparison
-        change={callsBefore === 0 ? "after none" : growthOf(calls, callsBefore)}
-        room={ROOM.before}
-      >
-        {callsBefore === 0 ? null : "on "}the {period} before
-      </Comparison>
+    <>
+      <OnPeriodBefore period={period} growing={{ calls, callsBefore }} />
       {callsBefore > 0 && otherwise?.callsBefore ? (
         <Comparison
-          change={growthOf(otherwise.calls, otherwise.callsBefore)}
-          room={ROOM.otherwise}
+          change={
+            <Growth
+              calls={otherwise.calls}
+              callsBefore={otherwise.callsBefore}
+            />
+          }
+          room={KALE_ROOM}
         >
           {isOut ? "with" : "without"} KALE
         </Comparison>
       ) : null}
-    </span>
-  );
-}
-
-function CallsNoteSkeleton() {
-  return (
-    <span className="@container block">
-      {Object.values(ROOM).map((room) => (
-        <Comparison
-          key={room}
-          change={<ValueBar className="h-4 w-14" />}
-          room={room}
-        >
-          <ValueBar className="h-4 w-24" />
-        </Comparison>
-      ))}
-    </span>
+    </>
   );
 }
 
@@ -151,7 +115,7 @@ export function ActivityStats({
     <StatRow className="sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
       {activity === undefined ? (
         <>
-          <StatSkeleton {...STAT.calls} sub={<CallsNoteSkeleton />} />
+          <StatSkeleton {...STAT.calls} sub={<CallsNote />} />
           <StatSkeleton {...STAT.contracts} />
           <StatSkeleton {...STAT.newcomers} />
           <StatSkeleton {...STAT.kale} lines={2} />

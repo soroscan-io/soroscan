@@ -83,6 +83,21 @@ test("a serious sign always wins", () => {
   ).toBe("bad");
 });
 
+test("the share of a fund is no trap because nobody trades it here", () => {
+  const share = { roundTrip: null, isBoughtFromIssuer: true };
+  expect(find(share, "sale")).toMatchObject({
+    level: "note",
+    title: "Not traded here",
+    text: "Tokens like this are bought from the issuer and given back to it.",
+  });
+  expect(overall(share)).toBe("ok");
+  // every other sign counts as before
+  expect(overall({ ...share, mark: { report: REPORT } })).toBe("bad");
+  expect(levelOf({ ...share, roundTrip: 40n * USDC }, "sale")).toBe("bad");
+  expect(levelOf({ ...share, roundTrip: undefined }, "sale")).toBe("unknown");
+  expect(find({ roundTrip: null }, "sale").title).toBe("Cannot be sold");
+});
+
 test("what could not be read is never shown as a good answer", () => {
   expect(levelOf({ mark: undefined }, "reports")).toBe("unknown");
   expect(levelOf({ website: undefined }, "issuer")).toBe("unknown");

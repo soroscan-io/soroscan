@@ -16,6 +16,14 @@ test("the last places come first, each of them once, and only a few", () => {
   expect(values()).toEqual(["4", "6", "5", "3", "2"]);
 });
 
+test("a project is kept as one, also beside a ledger of the same name", () => {
+  const project = { type: "project" as const, value: "42" };
+  saveRecent(project);
+  saveRecent(ledger("42"));
+  saveRecent(project);
+  expect(loadRecents()).toEqual([project, ledger("42")]);
+});
+
 test("whatever else is in the storage leads nowhere", () => {
   const store = (kept: unknown) =>
     localStorage.setItem(KEY, JSON.stringify(kept));
@@ -25,6 +33,8 @@ test("whatever else is in the storage leads nowhere", () => {
     null,
     "text",
     { type: "tx", value: "12" },
+    { type: "project", value: "../account" },
+    { type: "project", value: 12 },
   ]);
   // the kind is read from the value, never taken from the storage
   expect(loadRecents()).toEqual([{ type: "ledger", value: "12" }]);
