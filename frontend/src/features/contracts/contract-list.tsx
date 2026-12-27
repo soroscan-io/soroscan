@@ -59,8 +59,9 @@ function ContractRow({
         {entry === undefined ? (
           <ValueBar className="h-4 w-32" />
         ) : (
-          // a warning has to know how little room there is
-          <div className="@container">
+          // a warning has to know how little room there is. The height is set,
+          // because two fonts beside each other can make a line taller
+          <div className="@container h-[1lh]">
             <Address value={entry.contract} byName />
           </div>
         )}
