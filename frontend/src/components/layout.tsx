@@ -1,5 +1,12 @@
-import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigationType,
+} from "react-router";
 import { CheckIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import { Tip } from "@/components/tip";
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
@@ -131,12 +138,30 @@ function isTypingTarget(target: EventTarget | null) {
   );
 }
 
+/** Going back is left to the browser, which knows where somebody was. */
+function useTopOfNewPage() {
+  const { pathname } = useLocation();
+  const isBack = useNavigationType() === "POP";
+  const shown = useRef(pathname);
+
+  useLayoutEffect(() => {
+    if (shown.current === pathname) {
+      return;
+    }
+    shown.current = pathname;
+    if (!isBack) {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, isBack]);
+}
+
 export function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
   // the start page has the same search, only larger
   const isStart = location.pathname === "/";
   const elsewhere = pageWithoutIt(location);
+  useTopOfNewPage();
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {

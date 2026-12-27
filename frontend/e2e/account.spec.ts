@@ -1339,7 +1339,10 @@ test("the pager and the column headers stay in view while rows scroll", async ({
   ).toBeInViewport();
 });
 
-test("the open tab travels in the url", async ({ page }) => {
+test("the open tab travels in the url, and changing it moves nobody", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1150, height: 420 });
   await page.goto(`/account/${G}?tab=history`);
   await expect(page.getByRole("tab", { name: "History" })).toHaveAttribute(
     "data-state",
@@ -1347,8 +1350,10 @@ test("the open tab travels in the url", async ({ page }) => {
   );
   await expect(page.getByRole("row").nth(1)).toContainText("harvest(");
 
+  await page.evaluate(() => window.scrollTo(0, 60));
   await page.getByRole("tab", { name: "Details" }).click();
   await expect(page).toHaveURL(`/account/${G}`);
+  expect(await page.evaluate(() => window.scrollY)).toBe(60);
 
   await page.goto(`/account/${G}?tab=nonsense`);
   await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
