@@ -26,8 +26,18 @@ test("prices far below what a number can tell apart still move the line", () => 
 });
 
 test("a price that never moved is a line through the middle", () => {
-  const curve = curveOf([point(1, 5n), point(2, 5n)], period)!;
-  expect(curve.spots.map(({ y }) => y)).toEqual([0.5, 0.5]);
+  for (const price of [5n, 0n]) {
+    const curve = curveOf([point(1, price), point(2, price)], period)!;
+    expect(curve.spots.map(({ y }) => y)).toEqual([0.5, 0.5]);
+  }
+});
+
+test("a price that hardly moves stays near the middle", () => {
+  const dollar = curveOf([point(1, 9_990n), point(2, 10_010n)], period)!;
+  expect(dollar.spots.map(({ y }) => y)).toEqual([0.55, 0.45]);
+  // two in a hundred fill the height, and so does everything above
+  const moved = curveOf([point(1, 9_900n), point(2, 10_100n)], period)!;
+  expect(moved.spots.map(({ y }) => y)).toEqual([1, 0]);
 });
 
 test("the step that still runs does not leave the drawing", () => {
