@@ -24,6 +24,7 @@ use soroscan_indexer::remote::{CheckedLedger, Fetch};
 use soroscan_indexer::run::{backfill, check, follow};
 use soroscan_indexer::source::Source;
 use soroscan_indexer::store::{Progress, Range, Row, Store, WORKER, connect, rows_of, stored_rows};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::task::Poll;
 use std::time::Duration;
@@ -653,9 +654,8 @@ fn a_filter_by_time_gives_exactly_the_calls_inside() {
     .unwrap();
 }
 
-// what has been read of the calls so far, rows as well as entries of an index
-async fn read_so_far(pool: &Pool) -> i64 {
-  // a connection tells this only now and then, unless it is told to
+// a connection tells this only now and then, unless it is told to
+async fn tell_what_was_read(pool: &Pool) {
   let mut all = Vec::new();
   for _ in 0..pool.status().size {
     all.push(pool.get().await.unwrap());
@@ -664,6 +664,11 @@ async fn read_so_far(pool: &Pool) -> i64 {
     let now = "SELECT pg_stat_force_next_flush()";
     client.batch_execute(now).await.unwrap();
   }
+}
+
+// what has been read of the calls so far, rows as well as entries of an index
+async fn read_so_far(pool: &Pool) -> i64 {
+  tell_what_was_read(pool).await;
   let sql = "SELECT (
       SELECT coalesce(sum(idx_tup_read), 0) FROM pg_stat_all_indexes
       WHERE relname LIKE '\\_hyper\\_%'
@@ -671,7 +676,8 @@ async fn read_so_far(pool: &Pool) -> i64 {
       SELECT coalesce(sum(seq_tup_read), 0) FROM pg_stat_all_tables
       WHERE relname LIKE '\\_hyper\\_%'
     )::bigint";
-  all[0].query_one(sql, &[]).await.unwrap().get(0)
+  let client = pool.get().await.unwrap();
+  client.query_one(sql, &[]).await.unwrap().get(0)
 }
 
 #[tokio::test]
@@ -712,6 +718,111 @@ async fn a_filter_by_time_reads_no_calls_outside() {
         assert!(read < 2_000, "{read} read for {calls} calls of {filter:?}");
       }
     }
+  })
+  .await;
+}
+
+// the weeks of the table that have been asked so far
+async fn asked_so_far(pool: &Pool) -> HashMap<String, i64> {
+  tell_what_was_read(pool).await;
+  let sql = "SELECT relname::text, (seq_scan + coalesce(idx_scan, 0))::bigint
+    FROM pg_stat_all_tables WHERE relname LIKE '\\_hyper\\_%\\_compressed'";
+  let rows = pool.get().await.unwrap().query(sql, &[]).await.unwrap();
+  rows.iter().map(|row| (row.get(0), row.get(1))).collect()
+}
+
+#[tokio::test]
+async fn a_page_of_a_busy_contract_asks_only_the_weeks_it_lies_in() {
+  with_store(|store| async move {
+    // a call every hour for half a year, and the newest one just now
+    let hours = 26 * 7 * 24;
+    let now = Timestamp::from_second(Timestamp::now().as_second()).unwrap();
+    let rows: Vec<Row> = (0..=hours)
+      .map(|hour| Row {
+        closed_at: now - SignedDuration::from_hours((hours - hour).into()),
+        ..row(1000 + hour * 700, 1, "a", json!([]))
+      })
+      .collect();
+    store.save(&rows, Progress::Follow(1)).await.unwrap();
+    compress(store.pool()).await;
+
+    let middle = rows[rows.len() / 2].closed_at;
+    for to in [None, Some(middle)] {
+      let filter = Filter {
+        to,
+        ..Filter::default()
+      };
+      let before = asked_so_far(store.pool()).await;
+      let page = transactions(store.pool(), CONTRACT, None, 100, &filter).await;
+      let calls: Vec<_> = page.unwrap().transactions.iter().map(key).collect();
+      assert_eq!(calls, inside(&rows, &filter)[..100]);
+      let after = asked_so_far(store.pool()).await;
+      let asked = after
+        .iter()
+        .filter(|(week, count)| before.get(*week) != Some(count));
+      let (asked, weeks) = (asked.count(), after.len());
+      assert!(weeks > 25, "{weeks} weeks");
+      assert!((1..=3).contains(&asked), "{asked} of {weeks} weeks asked");
+    }
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_cursor_newer_than_the_time_that_is_asked_for_shows_nothing_newer() {
+  with_store(|store| async move {
+    let rows: Vec<Row> = (1..=40)
+      .map(|day| row(day * 17_280, 1, "a", json!([])))
+      .collect();
+    store.save(&rows, Progress::Follow(1)).await.unwrap();
+    let last = rows.last().unwrap();
+    let cursor = Cursor::After {
+      ledger: last.ledger,
+      tx_hash: last.tx_hash,
+    };
+    // an hour after a call, so no call tells the ledger of this moment
+    let filter = Filter {
+      to: Some(rows[35].closed_at + SignedDuration::from_hours(1)),
+      ..Filter::default()
+    };
+    for limit in [3, 100] {
+      let page = transactions(store.pool(), CONTRACT, Some(cursor), limit, &filter).await;
+      let calls: Vec<_> = page.unwrap().transactions.iter().map(key).collect();
+      let expected = inside(&rows, &filter);
+      assert_eq!(calls, expected[..limit.min(expected.len())]);
+    }
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_slow_search_stops_and_tells_where_to_go_on() {
+  with_store(|store| async move {
+    let rows: Vec<Row> = (1..=5)
+      .map(|part| row(part * 40_000, 1, "a", json!([])))
+      .collect();
+    store.save(&rows, Progress::Follow(1)).await.unwrap();
+    let mut client = store.pool().get().await.unwrap();
+    let blocking = client.transaction().await.unwrap();
+    let lock = "LOCK TABLE contract_transactions IN ACCESS EXCLUSIVE MODE";
+    blocking.batch_execute(lock).await.unwrap();
+    let filter = Filter {
+      function: Some("a".to_owned()),
+      ..Filter::default()
+    };
+    let search = transactions_within(store.pool(), CONTRACT, None, 10, &filter, Duration::ZERO);
+    let release = async {
+      tokio::time::sleep(Duration::from_millis(5_100)).await;
+      blocking.rollback().await.unwrap();
+    };
+    let (page, ()) = tokio::join!(search, release);
+    let page = page.unwrap();
+    // one window has been read, which is the least that makes any progress
+    assert_eq!(page.continue_below, Some(170_001));
+    let calls: Vec<_> = page.transactions.iter().map(key).collect();
+    assert_eq!(calls, inside(&rows, &filter)[..1]);
+    let all = walk(&store, &filter, 10, Duration::ZERO, false).await;
+    assert_eq!(all, inside(&rows, &filter));
   })
   .await;
 }

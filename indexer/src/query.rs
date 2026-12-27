@@ -18,10 +18,15 @@ const FAST_PATH_LIMIT: Duration = Duration::from_secs(2);
 // no single request may hold a connection longer than this
 pub(crate) const REQUEST_LIMIT: Duration = Duration::from_secs(25);
 
-// the windowed scan's budget per request keeps the densest contract around a
-// second: each window decompresses only its own slice
+// what the windowed scan may read for one request. Each window decompresses only
+// its own slice, which still takes seconds when it has to come from the disk
 const WINDOW_LEDGERS: i64 = 30_000;
 const WINDOWS_PER_PAGE: usize = 4;
+const WINDOWS_LIMIT: Duration = Duration::from_secs(5);
+
+// a page is looked for in this many days first. The table has a piece for every
+// week, and asking all of them takes far longer than asking two
+const NEAREST: SignedDuration = SignedDuration::from_hours(8 * 24);
 
 // how far from a moment a call may be to tell which ledger closed at it
 const NEARBY: SignedDuration = SignedDuration::from_mins(10);
@@ -128,18 +133,18 @@ impl Scan<'_> {
     Ok(self.transaction.query(&query.sql, &query.params).await?)
   }
 
-  fn filtered<'q>(&'q self, query: &mut Query<'q>) {
+  fn filtered<'q>(&'q self, filter: &'q Filter, query: &mut Query<'q>) {
     if let Some(function) = &self.function {
       query.bind(" AND ct.function = ", function, "::int");
     }
-    self.within_time(query);
+    self.within_time(filter, query);
   }
 
-  fn within_time<'q>(&'q self, query: &mut Query<'q>) {
-    if let Some(from) = &self.filter.from {
+  fn within_time<'q>(&'q self, filter: &'q Filter, query: &mut Query<'q>) {
+    if let Some(from) = &filter.from {
       query.bind(" AND ct.ledger_closed_at >= ", from, "");
     }
-    if let Some(to) = &self.filter.to {
+    if let Some(to) = &filter.to {
       query.bind(" AND ct.ledger_closed_at <= ", to, "");
     }
     if let Some(first) = &self.ledgers.first {
@@ -158,11 +163,52 @@ impl Scan<'_> {
     query
   }
 
+  // when a ledger closed, if it holds a call in the time that is asked for
+  async fn closing_time(&self, filter: &Filter, ledger: i64) -> Result<Option<Timestamp>> {
+    let mut query = Query::new("SELECT ct.ledger_closed_at FROM contract_transactions ct");
+    query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
+    query.bind(" AND ct.ledger = ", &ledger, "::bigint");
+    self.within_time(filter, &mut query);
+    query.sql.push_str(" LIMIT 1");
+    let rows = self.rows(&query).await?;
+    rows.first().map(|row| Ok(row.try_get(0)?)).transpose()
+  }
+
+  // a page out of the days right before it when they hold all of it, else out of
+  // everything. Ledgers close in their order, so no newer call can be missing
+  async fn newest(&self, before: Option<(u32, [u8; 32])>, limit: usize) -> Result<Vec<DbRow>> {
+    let mut filter = self.filter.clone();
+    if let Some((ledger, _)) = before
+      && let Some(closed_at) = self.closing_time(&filter, ledger.into()).await?
+    {
+      filter.to = Some(closed_at);
+    }
+    let now = Timestamp::now();
+    let end = filter.to.map_or(now, |to| to.min(now));
+    let start = end.saturating_sub(NEAREST).unwrap_or(Timestamp::MIN);
+    if filter.from.is_none_or(|from| from < start) {
+      let nearest = Filter {
+        from: Some(start),
+        ..filter.clone()
+      };
+      let rows = self.by_ledgers(&nearest, before, limit).await?;
+      if rows.len() >= limit {
+        return Ok(rows);
+      }
+    }
+    self.by_ledgers(&filter, before, limit).await
+  }
+
   // a page made of pieces that each prune by ledger: the rest of the cursor's
   // own ledger first, then whole ledgers below it. One query ordered by
   // (ledger, tx_hash) cannot stream from the compressed chunks, whose order
   // covers the ledger alone
-  async fn by_ledgers(&self, before: Option<(u32, [u8; 32])>, limit: usize) -> Result<Vec<DbRow>> {
+  async fn by_ledgers(
+    &self,
+    filter: &Filter,
+    before: Option<(u32, [u8; 32])>,
+    limit: usize,
+  ) -> Result<Vec<DbRow>> {
     let mut out = Vec::new();
     let mut below = i64::MAX; // no cursor: every real ledger is below this
     if let Some((ledger, hash)) = before {
@@ -172,7 +218,7 @@ impl Scan<'_> {
       let mut query = self.select();
       query.bind(" AND ct.ledger = ", &below, "::bigint");
       query.bind(" AND ct.tx_hash < ", &hash, "::bytea");
-      self.filtered(&mut query);
+      self.filtered(filter, &mut query);
       query.bind(" ORDER BY ct.tx_hash DESC LIMIT ", &rest, "::bigint");
       out = self.rows(&query).await?;
     }
@@ -189,7 +235,7 @@ impl Scan<'_> {
     let mut query = Query::new("SELECT DISTINCT ct.ledger FROM contract_transactions ct");
     query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
     query.bind(" AND ct.ledger < ", &below, "::bigint");
-    self.filtered(&mut query);
+    self.filtered(filter, &mut query);
     query.bind(" ORDER BY ct.ledger DESC LIMIT ", &missing, "::bigint");
     let ledgers = self
       .rows(&query)
@@ -197,12 +243,17 @@ impl Scan<'_> {
       .iter()
       .map(|row| Ok(i64::from(row.try_get::<_, i32>(0)?)))
       .collect::<Result<Vec<i64>>>()?;
-    if ledgers.is_empty() {
+    let (Some(newest), Some(oldest)) = (ledgers.first(), ledgers.last()) else {
       return Ok(out);
-    }
+    };
+    let between = Filter {
+      from: self.closing_time(filter, *oldest).await?,
+      to: self.closing_time(filter, *newest).await?,
+      ..Filter::default()
+    };
     let mut query = self.select();
     query.bind(" AND ct.ledger = ANY(", &ledgers, "::bigint[])");
-    self.filtered(&mut query);
+    self.filtered(&between, &mut query);
     query.bind(
       " ORDER BY ct.ledger DESC, ct.tx_hash DESC LIMIT ",
       &missing,
@@ -219,6 +270,7 @@ impl Scan<'_> {
     cursor: Option<Cursor>,
     limit: usize,
   ) -> Result<(Vec<DbRow>, Option<u32>)> {
+    let stop = deadline(Instant::now(), WINDOWS_LIMIT);
     let Some(floor) = self.edge("ASC").await? else {
       return Ok((Vec::new(), None));
     };
@@ -247,7 +299,7 @@ impl Scan<'_> {
       let mut query = self.select();
       query.bind(" AND ct.ledger >= ", &low, "::bigint");
       query.bind(" AND ct.ledger < ", &high, "::bigint");
-      self.filtered(&mut query);
+      self.filtered(self.filter, &mut query);
       if let (Some((ledger, _)), Some(hash)) = (&boundary, &hash) {
         query.bind(" AND (ct.ledger < ", ledger, "::bigint");
         query.bind(" OR ct.tx_hash < ", hash, "::bytea)");
@@ -259,6 +311,9 @@ impl Scan<'_> {
       );
       out.extend(self.rows(&query).await?);
       high = low;
+      if Instant::now() >= stop {
+        break;
+      }
     }
     let more = out.len() < limit && high > floor;
     let continue_below = more.then(|| u32::try_from(high).ok()).flatten();
@@ -269,7 +324,7 @@ impl Scan<'_> {
   async fn edge(&self, order: &str) -> Result<Option<i64>> {
     let mut query = Query::new("SELECT ct.ledger FROM contract_transactions ct");
     query.bind(" WHERE ct.contract_id = ", &self.contract, "::int");
-    self.within_time(&mut query);
+    self.within_time(self.filter, &mut query);
     query
       .sql
       .push_str(&format!(" ORDER BY ct.ledger {order} LIMIT 1"));
@@ -361,7 +416,7 @@ async fn read_page(
       filter,
       ledgers,
     };
-    match scan.by_ledgers(before, limit).await {
+    match scan.newest(before, limit).await {
       Ok(rows) => return page(&scan.transaction, end, &rows, None).await,
       Err(error) if function.is_some() && ran_out_of_time(&error) => {}
       Err(error) => return Err(error),
