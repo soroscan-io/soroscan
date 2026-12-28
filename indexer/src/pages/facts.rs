@@ -102,7 +102,7 @@ impl<'a> Page<'a> {
   fn is_there(&self, place: &Place) -> bool {
     let is_main = self.asked.network == Network::Mainnet;
     match place {
-      Place::Contracts | Place::Projects(_) => is_main,
+      Place::Contracts | Place::PostQuantum | Place::Projects(_) => is_main,
       Place::Project(id) => self.list.project(id).is_some(),
       Place::Home
       | Place::Account(_)
@@ -122,6 +122,7 @@ impl<'a> Page<'a> {
     match place {
       Place::Home => self.home(),
       Place::Contracts => self.contracts(),
+      Place::PostQuantum => self.post_quantum(),
       Place::Projects(tab) => self.projects(tab.unwrap_or("all")),
       Place::Project(id) => match self.list.project(id) {
         Some(project) => self.project(project),
@@ -241,6 +242,43 @@ impl<'a> Page<'a> {
     for called in day.busiest.iter().take(LISTED) {
       let calls = called.calls.try_into().unwrap_or(0);
       self.called(&mut body, &called.contract, calls, &called.function);
+    }
+    body.raw("</ul>\n<p>");
+    self.link(
+      &mut body,
+      &Place::PostQuantum,
+      "Post-quantum signatures on Stellar",
+    );
+    body.raw("</p>\n");
+    Said {
+      sentence: Some(sentence),
+      body,
+      ..Said::default()
+    }
+  }
+
+  fn post_quantum(&self) -> Said {
+    let Some(report) = &self.known.numbers.post_quantum else {
+      return Said::default();
+    };
+    let totals = &report.totals;
+    let sentence = format!(
+      "{} on Stellar made {} with ML-DSA, designed to resist quantum computers. See which, and the {} that can check them.",
+      count(totals.accounts, "smart account"),
+      count(totals.signatures, "post-quantum signature"),
+      count(totals.contracts, "contract"),
+    );
+    let mut body = Markup::default();
+    body.raw("<h2>The accounts that signed last</h2>\n<ul>\n");
+    for signed in report.accounts.iter().take(LISTED) {
+      body.raw("<li>");
+      let (warning, name) = self.mention(&signed.account);
+      body.text(warning);
+      self.link(&mut body, &Place::Contract(signed.account.clone()), &name);
+      let signatures = count(signed.signatures, "signature");
+      let last = day(signed.last_signed_at);
+      body.text(&format!(": {signatures}, the last on {last}"));
+      body.raw("</li>\n");
     }
     body.raw("</ul>\n");
     Said {
@@ -772,6 +810,7 @@ mod tests {
     for (path, fact) in [
       ("/", None),
       ("/contracts", None),
+      ("/contracts/post-quantum", None),
       ("/projects?tab=defi", None),
       ("/asset/FUND", None),
       ("/project/nothing", None),
@@ -1117,7 +1156,21 @@ mod tests {
     let text = read(&markup);
     assert!(text.contains("Counted up to Dec 28, 2026, 02:00 UTC."));
     assert!(text.contains("CBJF...P3RO: 80 calls, the most with &lt;script&gt;\u{fffd}\n"));
-    assert!(text.ends_with("do-not-use address Swap old controller: 1 call"));
+    assert!(text.contains("do-not-use address Swap old controller: 1 call\n"));
+
+    assert!(markup.contains("<a href=\"/contracts/post-quantum\">"));
+
+    let (head, markup) = page("/contracts/post-quantum", None, None);
+    assert_eq!(
+      head.description,
+      "2 smart accounts on Stellar made 1,205 post-quantum signatures with ML-DSA, designed to resist quantum computers. See which, and the 1 contract that can check them."
+    );
+    let text = read(&markup);
+    assert!(text.contains("CBJF...P3RO: 1,204 signatures, the last on Dec 27, 2026\n"));
+    assert!(
+      text
+        .ends_with("do-not-use address Swap old controller: 1 signature, the last on Dec 26, 2026")
+    );
 
     let (_, markup) = page("/projects", None, None);
     let places = ["swap", "big-bank", "cheap-loans"]

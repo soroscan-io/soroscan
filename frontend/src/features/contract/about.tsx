@@ -3,6 +3,7 @@ import {
   Clock,
   CodeXml,
   History,
+  KeyRound,
   Maximize,
   Package,
   Rows3,
@@ -13,6 +14,7 @@ import { Address } from "@/components/address";
 import { NoValue } from "@/components/data-table";
 import { PartNotLoaded } from "@/components/explanation";
 import { Panel } from "@/components/panel";
+import { SignatureTag } from "@/components/signature-tag";
 import { UntrustedText } from "@/components/untrusted-text";
 import { Row, ValueBar } from "@/features/entity-shell";
 import type { ContractExecutable, ContractInstance } from "@/lib/contract";
@@ -117,6 +119,7 @@ export function AboutContract({
   code: UseQueryResult<ContractCodeDetails>;
 }) {
   const { version, sdk } = code.data?.notes ?? {};
+  const checks = code.data?.checks ?? [];
   const { lastModifiedLedgerSeq: lastModified } = data;
   return (
     <Panel title="About this contract">
@@ -131,6 +134,19 @@ export function AboutContract({
         {sdk === undefined ? null : (
           <Row icon={Package} label="Built with">
             Soroban SDK <UntrustedText value={sdk} maxLength={32} />
+          </Row>
+        )}
+        {checks.length === 0 ? null : (
+          <Row
+            icon={KeyRound}
+            label="Can check signatures"
+            hint="The kinds that its own code can check. ML-DSA is the one designed to resist quantum computers. A smart account can also leave this to another contract, which is then not shown here."
+          >
+            <span className="flex flex-wrap gap-1.5">
+              {checks.map((kind) => (
+                <SignatureTag key={kind} kind={kind} />
+              ))}
+            </span>
           </Row>
         )}
         <Row

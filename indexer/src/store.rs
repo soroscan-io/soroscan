@@ -16,11 +16,15 @@ use crate::error::{Error, Result, ledger_error};
 use crate::remote::CheckedLedger;
 
 // the names stay as they were first recorded, so existing databases skip them
-const MIGRATIONS: [(&str, &str); 2] = [
+const MIGRATIONS: [(&str, &str); 3] = [
   ("0001_init.sql", include_str!("../migrations/0001_init.sql")),
   (
     "0002_contract_hours.sql",
     include_str!("../migrations/0002_contract_hours.sql"),
+  ),
+  (
+    "0003_post_quantum.sql",
+    include_str!("../migrations/0003_post_quantum.sql"),
   ),
 ];
 

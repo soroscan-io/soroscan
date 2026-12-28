@@ -17,6 +17,8 @@ export const LEDGER_ARCHIVE =
 // soroscan's own contract-invocations index
 export const INDEXER = "https://api.soroscan.io/**";
 export const COUNTS = "https://api.soroscan.io/contracts/counts?*";
+export const ACTIVITY = "https://api.soroscan.io/contracts/activity?*";
+export const POST_QUANTUM = "https://api.soroscan.io/post-quantum";
 
 // soroscan's own list of known names, projects and what was reported
 export const LABELS = "https://soroscan-io.github.io/**";
@@ -201,6 +203,53 @@ export function activityOf(period: Period, known: CalledContract[]) {
     ),
     new: newcomers,
     falling: contracts.filter((entry) => entry.calls < entry.calls_before),
+  };
+}
+
+interface Signed {
+  /** seeds of the account and of the contract that it called */
+  by: number;
+  contract?: number;
+  hash: string;
+  name?: string;
+  type: string;
+  at: string;
+}
+
+/** What the index knows of post-quantum signatures, the newest of which is first. */
+export function postQuantumOf(signed: Signed[], checkers: number[] = []) {
+  const accounts = [...new Set(signed.map(({ by }) => by))].map((by) => {
+    const own = signed.filter((one) => one.by === by);
+    return {
+      account: contractOf(by),
+      types: [...new Set(own.map(({ type }) => type))].sort(),
+      signatures: own.length,
+      last_signed_at: own[0].at,
+    };
+  });
+  return {
+    last_ledger: 66_221_000,
+    totals: {
+      accounts: accounts.length,
+      signatures: signed.length,
+      contracts: checkers.length,
+      programs: Math.min(checkers.length, 1),
+    },
+    accounts,
+    signatures: signed.map(({ by, contract, hash, name, type, at }) => ({
+      transaction_hash: hash,
+      closed_at: at,
+      account: contractOf(by),
+      contract: contract === undefined ? null : contractOf(contract),
+      function: name ?? null,
+      type,
+    })),
+    contracts: checkers.map((seed) => ({
+      contract: contractOf(seed),
+      program: "ab".repeat(32),
+      types: ["ml_dsa_65", "ml_dsa_87"],
+      since: "2026-12-01T00:00:00Z",
+    })),
   };
 }
 

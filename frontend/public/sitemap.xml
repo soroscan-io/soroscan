@@ -13,6 +13,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://soroscan.io/contracts/post-quantum</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://soroscan.io/projects</loc>
     <lastmod>2026-12-27</lastmod>
     <changefreq>daily</changefreq>

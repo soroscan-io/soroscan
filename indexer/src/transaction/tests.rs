@@ -208,6 +208,14 @@ fn code_decides_what_a_smart_account_was_given() {
     };
     assert_eq!(proof.kind(&any).name(), wanted, "{length}");
   }
+  // a passkey can sign with it too, and its label says nothing about the key
+  let labelled = |length| Proof::ForCode {
+    length,
+    label: Some(Check::Secp256r1),
+  };
+  assert_eq!(labelled(3309).kind(&all).name(), "ml_dsa_65");
+  assert_eq!(labelled(3310).kind(&all).name(), "unknown");
+  assert_eq!(labelled(3309).kind(&all[2..]).name(), "secp256r1");
   let short = |label| Proof::ForCode { length: 64, label };
   for (proof, checks, wanted) in [
     (short(None), &all[..1], "ed25519"),

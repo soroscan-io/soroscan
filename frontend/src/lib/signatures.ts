@@ -1,9 +1,11 @@
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { hash, StrKey } from "@stellar/stellar-sdk/base";
 import { hexOf } from "@/lib/hex";
+import type { SignatureKind } from "@/lib/signature-kinds";
 
 export interface DecoratedSignature {
   hint: string; // hex of the last 4 bytes of the signer's public key
   signature: string; // base64, exactly as Horizon reports it
+  kind: SignatureKind;
 }
 
 function bytesOf(base64: string): Uint8Array | undefined {
@@ -38,6 +40,11 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
     }
   }
   return true;
+}
+
+/** An envelope takes only two kinds, and the hint of one is the end of a hash. */
+function kindOf(hint: Uint8Array, signature: Uint8Array): SignatureKind {
+  return sameBytes(hash(signature).subarray(28), hint) ? "hash_x" : "ed25519";
 }
 
 /** Reads a list of signatures that ends at a place, and where it begins. */
@@ -75,7 +82,11 @@ function signaturesBefore(
     if (!sameBytes(body, expected[index])) {
       return undefined;
     }
-    found.push({ hint: hexOf(hint), signature: signatures[index] });
+    found.push({
+      hint: hexOf(hint),
+      signature: signatures[index],
+      kind: kindOf(hint, body),
+    });
   }
   return { start, found };
 }

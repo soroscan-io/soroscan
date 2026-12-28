@@ -15,7 +15,7 @@ use soroscan_indexer::server::{self, Limits};
 use soroscan_indexer::source::{FALLBACK_URLS, Source};
 use soroscan_indexer::store::{Range, Store, connect};
 use soroscan_indexer::transaction::find::{Older, Transactions};
-use soroscan_indexer::{api, history, run, watch};
+use soroscan_indexer::{api, history, post_quantum, run, watch};
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
@@ -24,6 +24,7 @@ const USAGE: &str = "usage:
   indexer follow [--start N]
   indexer backfill --start N --end N [--concurrency N]
   indexer check [--start N] [--sample N] [--seed N]
+  indexer post-quantum [--start N] [--end N] [--concurrency N]
   indexer api
   indexer pages
   indexer watch
@@ -32,6 +33,7 @@ DATABASE_URL names the database; watch also needs ALERT_URL, pages WEB_DIR";
 
 const DEFAULT_CONCURRENCY: u32 = 32;
 const MAX_CONCURRENCY: u32 = 64;
+const FEW_AT_ONCE: u32 = 4; // other programs need the processor too
 const HORIZON_URL: &str = "https://horizon.stellar.org";
 const LABELS_URL: &str = "https://soroscan-io.github.io/directory";
 
@@ -105,6 +107,19 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
       let concurrency = usize::try_from(concurrency).unwrap_or(1);
       let archive = Archive::new(ARCHIVE_URL)?;
       run::backfill(&open().await?, &archive, Range { start, end }, concurrency).await
+    }
+    "post-quantum" => {
+      let [start, end, concurrency] = numbers(flags, ["start", "end", "concurrency"])?;
+      let start = start.unwrap_or(post_quantum::find::FIRST_LEDGER);
+      if start == 0 || end.is_some_and(|end| end < start) {
+        return Err(Error::Usage(
+          "post-quantum needs 0 < start <= end".to_owned(),
+        ));
+      }
+      let concurrency = concurrency.unwrap_or(FEW_AT_ONCE).clamp(1, MAX_CONCURRENCY);
+      let archive = Archive::new(ARCHIVE_URL)?;
+      let store = open().await?;
+      post_quantum::follow::follow(store.pool(), &archive, start, end, concurrency).await
     }
     "check" => {
       let [start, sample, seed] = numbers(flags, ["start", "sample", "seed"])?;

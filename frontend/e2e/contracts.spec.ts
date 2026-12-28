@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  ACTIVITY,
   activityOf,
   blockLiveHosts,
   comeBackAfter,
   contractOf,
-  INDEXER,
   labelWith,
+  POST_QUANTUM,
+  postQuantumOf,
   sideways,
   wait,
   type CalledContract,
@@ -70,7 +72,7 @@ async function serve(
   answerTo: (period: Period) => object | Promise<object>,
 ): Promise<string[]> {
   const asked: string[] = [];
-  await page.route(INDEXER, async (route) => {
+  await page.route(ACTIVITY, async (route) => {
     const { pathname, search, searchParams } = new URL(route.request().url());
     asked.push(pathname + search);
     const answer = await answerTo(searchParams.get("period") as Period);
@@ -85,6 +87,9 @@ test.beforeEach(async ({ page }) => {
   await blockLiveHosts(page);
   await page.clock.install({ time: new Date("2026-12-26T19:20:00Z") });
   await labelWith(page, LABELS);
+  await page.route(POST_QUANTUM, (route) =>
+    route.fulfill({ json: postQuantumOf([]) }),
+  );
 });
 
 const panel = (page: Page, title: string) =>
@@ -456,7 +461,7 @@ for (const [problem, broken] of [
   }) => {
     let isBroken = true;
     await serve(page, ordinary);
-    await page.route(INDEXER, (route) =>
+    await page.route(ACTIVITY, (route) =>
       isBroken && route.request().url().endsWith("month")
         ? route.fulfill(broken)
         : route.fallback(),
@@ -486,7 +491,7 @@ for (const [problem, broken] of [
 test("a count that failed is left alone for a moment", async ({ page }) => {
   let asked = 0;
   let isBroken = true;
-  await page.route(INDEXER, (route) => {
+  await page.route(ACTIVITY, (route) => {
     asked += 1;
     return route.fulfill(
       isBroken
@@ -518,7 +523,7 @@ test("asks again by itself, and a failure takes nothing back", async ({
   ];
   let answer: object | undefined = ordinary("day");
   let asked = 0;
-  await page.route(INDEXER, (route) => {
+  await page.route(ACTIVITY, (route) => {
     asked += 1;
     return answer ? route.fulfill({ json: answer }) : route.abort();
   });
@@ -587,7 +592,7 @@ test("whoever comes back to the tab is told that calls are missing once that is 
   );
 
   // it stays as long as these numbers do, also when others were asked for
-  await page.route(INDEXER, () => {});
+  await page.route(ACTIVITY, () => {});
   await page.getByRole("tab", { name: "7 days" }).click();
   await expect(waiting(page)).toContainText("103,500");
   await page.clock.runFor(2000);

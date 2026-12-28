@@ -17,6 +17,7 @@ use tokio::time::sleep;
 use super::address::contract_key;
 use crate::activity::{Activities, Activity, Counts, Period, counts};
 use crate::error::Result;
+use crate::post_quantum::report::{Report, report};
 use crate::query::freshness;
 use crate::recent::Recent;
 
@@ -70,6 +71,7 @@ pub struct Numbers {
   /// By the address, for every contract that was asked for beforehand.
   pub uses: HashMap<String, Use>,
   pub day: Option<Arc<Activity>>,
+  pub post_quantum: Option<Arc<Report>>,
   newest: Option<(u32, Timestamp)>,
 }
 
@@ -133,9 +135,14 @@ impl Index {
     };
     let counted = counts(&self.pool, Period::Week, &keys).await?;
     let day = self.activities.of(&self.pool, Period::Day).await;
+    let post_quantum = report(&self.pool).await.unwrap_or_else(|error| {
+      eprintln!("pages: post-quantum signatures: {error}");
+      None // the other numbers do not depend on them
+    });
     let numbers = Arc::new(Numbers {
       uses: counted.into_iter().flat_map(uses).collect(),
       day: day.unwrap_or_default(), // it tells its own errors
+      post_quantum: post_quantum.map(Arc::new),
       newest: Some((fresh.last_ledger, fresh.closed_at)),
     });
     match self.numbers.write() {

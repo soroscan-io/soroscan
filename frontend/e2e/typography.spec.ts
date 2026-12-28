@@ -29,6 +29,8 @@ import {
   INDEXER,
   keepInLedger,
   labelWith,
+  POST_QUANTUM,
+  postQuantumOf,
   RPC_PROVIDERS,
 } from "./hermetic";
 
@@ -263,6 +265,22 @@ test.beforeEach(async ({ page }) => {
       ? route.fulfill({ json: activityOf("day", USED) })
       : route.fallback(),
   );
+  await page.route(POST_QUANTUM, (route) =>
+    route.fulfill({
+      json: postQuantumOf(
+        [
+          {
+            by: 1,
+            hash: HASH,
+            name: "transfer",
+            type: "ml_dsa_65",
+            at: "2026-12-25T10:00:00Z",
+          },
+        ],
+        [2],
+      ),
+    }),
+  );
   await countCalls(page, (contracts) => countsOf(contracts, USED));
   await labelWith(page, LIST);
 });
@@ -275,6 +293,7 @@ const ROUTES: Array<[string, string, string]> = [
   ["contract", `/contract/${C2}`, "Instance storage"],
   ["no contract", `/contract/${C1}`, "There is no contract at this address"],
   ["contracts", "/contracts", "each at least once"],
+  ["post-quantum", "/contracts/post-quantum", "1 smart account"],
   ["projects", "/projects", "4,200"],
   ["project", "/project/farm", "4,200"],
   ["unknown project", "/project/nobody", "This project is not in the list"],

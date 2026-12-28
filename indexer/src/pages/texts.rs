@@ -97,6 +97,10 @@ pub fn text_of(place: &Place, list: &List) -> Text {
       "Most used contracts on Stellar",
       "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year.",
     ),
+    Place::PostQuantum => said(
+      "Post-quantum signatures on Stellar",
+      "Which smart accounts on Stellar signed with ML-DSA, the post-quantum signature designed to resist quantum computers, and which contracts can check it.",
+    ),
     Place::Projects(tab) => {
       let tab = tab.unwrap_or("all");
       let group = GROUPS.iter().find(|group| group.tab == tab);

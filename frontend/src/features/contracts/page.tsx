@@ -11,6 +11,7 @@ import { When } from "@/components/when";
 import { CallsChart } from "@/features/contracts/calls-chart";
 import { ContractList } from "@/features/contracts/contract-list";
 import { CallGrowth } from "@/features/contracts/growth";
+import { PostQuantum } from "@/features/contracts/post-quantum";
 import { ActivityStats } from "@/features/contracts/stats";
 import { EntityShell } from "@/features/entity-shell";
 import { useTabParam } from "@/features/entity-tabs";
@@ -180,6 +181,7 @@ function Activity({
         }
       >
         <CallsChart period={period} activity={activity} />
+        <PostQuantum />
         <ContractList
           title="Most used"
           hasTrend

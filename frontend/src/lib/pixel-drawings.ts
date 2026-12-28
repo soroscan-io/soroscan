@@ -103,6 +103,17 @@ export const BLOCKS = drawn([
   "###.###",
 ]);
 
+/** A lattice, which signatures against quantum computers are built on. */
+export const LATTICE = drawn([
+  "...#...",
+  "..#.#..",
+  ".#.#.#.",
+  "#.#.#.#",
+  ".#.#.#.",
+  "..#.#..",
+  "...#...",
+]);
+
 export const WAITING = drawn([
   ".......",
   ".......",

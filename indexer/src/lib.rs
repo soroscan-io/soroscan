@@ -8,6 +8,7 @@ pub mod icons;
 pub mod lake;
 pub mod pages;
 pub mod picture;
+pub mod post_quantum;
 pub mod query;
 mod recent;
 pub mod remote;

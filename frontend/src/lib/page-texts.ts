@@ -194,6 +194,12 @@ export const CONTRACTS_TEXT: PageText = {
     "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year.",
 };
 
+export const POST_QUANTUM_TEXT: PageText = {
+  title: titled("Post-quantum signatures on Stellar"),
+  description:
+    "Which smart accounts on Stellar signed with ML-DSA, the post-quantum signature designed to resist quantum computers, and which contracts can check it.",
+};
+
 /** What the address of a page names when it is as it should be. */
 export const EXPECTED: Record<Place, string> = {
   account: "account address",

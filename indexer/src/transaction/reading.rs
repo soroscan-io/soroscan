@@ -208,7 +208,7 @@ fn called(operation: &stellar_xdr::Operation) -> Option<&InvokeContractArgs> {
   None
 }
 
-fn code_of(key: &LedgerKey) -> Option<[u8; 32]> {
+pub(crate) fn code_of(key: &LedgerKey) -> Option<[u8; 32]> {
   if let LedgerKey::ContractCode(code) = key {
     return Some(code.hash.0);
   }

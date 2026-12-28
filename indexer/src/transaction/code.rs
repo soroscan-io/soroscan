@@ -20,6 +20,37 @@ pub enum Check {
 }
 
 impl Check {
+  pub const ALL: [Self; 6] = [
+    Self::Ed25519,
+    Self::Secp256k1,
+    Self::Secp256r1,
+    Self::MlDsa44,
+    Self::MlDsa65,
+    Self::MlDsa87,
+  ];
+
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Ed25519 => "ed25519",
+      Self::Secp256k1 => "secp256k1",
+      Self::Secp256r1 => "secp256r1",
+      Self::MlDsa44 => "ml_dsa_44",
+      Self::MlDsa65 => "ml_dsa_65",
+      Self::MlDsa87 => "ml_dsa_87",
+    }
+  }
+
+  pub fn named(name: &str) -> Option<Self> {
+    Self::ALL.into_iter().find(|check| check.name() == name)
+  }
+
+  pub fn is_post_quantum(self) -> bool {
+    match self {
+      Self::MlDsa44 | Self::MlDsa65 | Self::MlDsa87 => true,
+      Self::Ed25519 | Self::Secp256k1 | Self::Secp256r1 => false,
+    }
+  }
+
   // by the names that the network gives to its functions
   fn imported(module: &[u8], name: &[u8]) -> Option<Self> {
     if module != b"c" {
@@ -60,7 +91,7 @@ impl Code {
       let mut section = Bytes(rest.sized()?);
       match id {
         IMPORTS => code.checks = checks(&mut section)?,
-        CUSTOM if section.sized()? == SPEC => code.errors.extend(errors(section.0)),
+        CUSTOM if section.sized() == Some(SPEC) => code.errors.extend(errors(section.0)),
         _ => {}
       }
     }

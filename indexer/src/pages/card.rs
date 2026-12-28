@@ -153,6 +153,7 @@ impl Page<'_> {
       Place::Ledger(sequence) => self.ledger_card(*sequence),
       Place::Home
       | Place::Contracts
+      | Place::PostQuantum
       | Place::Projects(_)
       | Place::TokensNamed(_)
       | Place::Secret(_)

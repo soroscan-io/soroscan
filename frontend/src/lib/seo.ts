@@ -32,7 +32,11 @@ function upsertCanonical(href: string) {
 /** The path as the site itself writes it, for one that also works otherwise. */
 function ownPath(pathname: string): string {
   const [place, ...rest] = pathname.replace(/^\/|\/+$/g, "").split("/");
-  return `/${[place.toLowerCase(), ...rest].join("/")}`;
+  const own = place.toLowerCase();
+  // the letters of an id stay as they are, but here stand names of pages
+  const below =
+    own === "contracts" ? rest.map((name) => name.toLowerCase()) : rest;
+  return `/${[own, ...below].join("/")}`;
 }
 
 /**

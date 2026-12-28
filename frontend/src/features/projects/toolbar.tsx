@@ -4,26 +4,14 @@ import {
   LayoutGrid,
   List,
   ListFilter,
-  SearchIcon,
-  XIcon,
 } from "lucide-react";
 import type { Icon } from "@/components/icons";
+import { Box, Menu, OneOf } from "@/components/menu";
+import { SearchField } from "@/components/search-field";
 import { Tip } from "@/components/tip";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
-import { Box, Menu, OneOf } from "@/features/projects/menu";
 import type { Finder } from "@/features/projects/use-choices";
-import {
-  isSearch,
-  LONGEST_TEXT,
-  sortOf,
-  type View,
-} from "@/lib/project-choices";
+import { isSearch, sortOf, type View } from "@/lib/project-choices";
 import {
   FILTERS,
   NEEDS_COUNTS,
@@ -32,74 +20,6 @@ import {
   type Sort,
 } from "@/lib/project-order";
 import { cn } from "@/lib/utils";
-
-const TOUCH = "(pointer: coarse)";
-
-function SearchField({
-  finder: { choices, type },
-  total,
-  onEnter,
-}: {
-  finder: Finder;
-  /** missing while the list loads */
-  total?: number;
-  onEnter: () => void;
-}) {
-  return (
-    <form
-      role="search"
-      className="basis-full sm:grow sm:basis-64"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (window.matchMedia(TOUCH).matches) {
-          // the keyboard lies over what was found
-          event.currentTarget.querySelector("input")!.blur();
-        } else {
-          onEnter();
-        }
-      }}
-    >
-      <InputGroup className="h-10">
-        <InputGroupAddon className="ps-3">
-          <SearchIcon aria-hidden="true" />
-        </InputGroupAddon>
-        <InputGroupInput
-          type="search"
-          aria-label="Search projects"
-          placeholder={
-            total === undefined ? "Search projects" : `Search ${total} projects`
-          }
-          maxLength={LONGEST_TEXT}
-          enterKeyHint="search"
-          autoComplete="off"
-          spellCheck={false}
-          value={choices.text}
-          onChange={(event) => type(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              type("");
-            }
-          }}
-          className="h-full [&::-webkit-search-cancel-button]:hidden"
-        />
-        {choices.text === "" ? null : (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-sm"
-              aria-label="Clear the search"
-              onClick={(event) => {
-                type("");
-                event.currentTarget.form!.querySelector("input")!.focus();
-              }}
-            >
-              <XIcon aria-hidden="true" />
-            </InputGroupButton>
-          </InputGroupAddon>
-        )}
-      </InputGroup>
-    </form>
-  );
-}
 
 function SortMenu({
   finder: { choices, choose },
@@ -236,7 +156,15 @@ export function Toolbar({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        <SearchField finder={finder} total={total} onEnter={onEnter} />
+        <SearchField
+          label="Search projects"
+          placeholder={
+            total === undefined ? undefined : `Search ${total} projects`
+          }
+          text={finder.choices.text}
+          onType={finder.type}
+          onEnter={onEnter}
+        />
         <SortMenu finder={finder} isUncounted={isUncounted} />
         <FilterMenu
           finder={finder}

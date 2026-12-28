@@ -29,6 +29,7 @@ import {
 } from "@/components/call-tree";
 import { JsonTree, JsonTreeSkeleton } from "@/components/json-tree";
 import { CallSignature } from "@/components/scval-view";
+import { SignatureTag } from "@/components/signature-tag";
 import { StepGroup } from "@/components/step-group";
 import { StateChanges, StorageLifetimes } from "@/components/trace-changes";
 import { ActionSummary } from "@/components/action-summary";
@@ -69,6 +70,7 @@ import {
 } from "@/lib/horizon/client";
 import { followPath } from "@/lib/flow/link";
 import { formatMinute } from "@/lib/flow/text";
+import { indexerAvailable } from "@/lib/indexer/client";
 import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { transactionText } from "@/lib/page-texts";
@@ -78,6 +80,7 @@ import {
   txEffectsQuery,
   txFailureQuery,
   txOperationsQuery,
+  givenSignaturesQuery,
   oldestLedgerQuery,
   txQuery,
   txDecodedXdrQuery,
@@ -87,6 +90,7 @@ import {
 import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { decodeScSymbol, decodeScVal, type ScDisplay } from "@/lib/scval";
 import { addressHint, extractSignatureHints } from "@/lib/signatures";
+import { isPostQuantumKind } from "@/lib/signature-kinds";
 import type { TxFailure } from "@/lib/tx-failure";
 import { countTraceCalls, type TraceFees } from "@/lib/tx-trace";
 import { movementsIn } from "@/lib/balance-changes";
@@ -324,18 +328,23 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
       signerByHint.set(hint, account);
     }
   }
+  // with those that contracts asked for, which are not on the envelope
+  const { data: given = [] } = useQuery({
+    ...givenSignaturesQuery(ACTIVE_NETWORK, tx.hash, tx.envelope_xdr),
+    enabled: tx.envelope_xdr !== undefined && indexerAvailable(ACTIVE_NETWORK),
+  });
   return (
     <Row
       icon={KeyRound}
       label="Signatures"
-      hint="Each one carries the last 4 bytes of the key it was made with. When they match an account of this transaction, its address is shown."
+      hint="Who agreed to this transaction, and with which kind of signature. An account signs with Ed25519. A smart account can use another kind, such as ML-DSA, which is designed to resist quantum computers. A hint is the end of a key that belongs to none of the accounts named here."
     >
-      {signatures.length === 0 ? (
+      {signatures.length + given.length === 0 ? (
         "0"
       ) : (
         <ol className="flex flex-col gap-1.5">
           {signatures.map((signature, index) => {
-            const hint = decorated?.[index]?.hint;
+            const { hint, kind } = decorated?.[index] ?? {};
             const signer =
               hint === undefined ? undefined : signerByHint.get(hint);
             return (
@@ -350,6 +359,7 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
                     hint {hint}
                   </span>
                 ) : null}
+                {kind === undefined ? null : <SignatureTag kind={kind} />}
                 <bdi className="font-mono text-muted-foreground">
                   {truncateMiddle(sanitizeChainText(signature), 12)}
                 </bdi>
@@ -357,6 +367,23 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
               </li>
             );
           })}
+          {given.map(({ signer, kind }, index) => (
+            <li
+              key={`given-${index}`}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1"
+            >
+              {signer === undefined ? null : <Address value={signer} />}
+              <SignatureTag kind={kind} />
+              {isPostQuantumKind(kind) ? (
+                <Link
+                  to={appPath("/contracts/post-quantum")}
+                  className="text-link transition-colors hover:text-link-hover"
+                >
+                  See all post-quantum signatures
+                </Link>
+              ) : null}
+            </li>
+          ))}
         </ol>
       )}
     </Row>

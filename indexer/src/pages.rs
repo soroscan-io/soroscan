@@ -242,6 +242,7 @@ impl Pages {
       Place::Ledger(sequence) => Question::Ledger(*sequence),
       Place::Home
       | Place::Contracts
+      | Place::PostQuantum
       | Place::Projects(_)
       | Place::Project(_)
       | Place::Contract(_)

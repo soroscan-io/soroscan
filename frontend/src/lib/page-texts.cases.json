@@ -214,6 +214,18 @@
       "canonical": "https://soroscan.io/contracts"
     },
     {
+      "path": "/contracts/post-quantum",
+      "title": "Post-quantum signatures on Stellar - Soroscan",
+      "description": "Which smart accounts on Stellar signed with ML-DSA, the post-quantum signature designed to resist quantum computers, and which contracts can check it.",
+      "canonical": "https://soroscan.io/contracts/post-quantum"
+    },
+    {
+      "path": "/Contracts/Post-Quantum/?tab=signatures&q=key",
+      "title": "Post-quantum signatures on Stellar - Soroscan",
+      "description": "Which smart accounts on Stellar signed with ML-DSA, the post-quantum signature designed to resist quantum computers, and which contracts can check it.",
+      "canonical": "https://soroscan.io/contracts/post-quantum"
+    },
+    {
       "path": "/projects",
       "title": "Projects on Stellar - Soroscan",
       "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used.",
@@ -600,6 +612,11 @@
       "path": "/contracts?network=testnet",
       "title": "Most used contracts on Stellar - Soroscan",
       "description": "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year."
+    },
+    {
+      "path": "/contracts/post-quantum?network=testnet",
+      "title": "Post-quantum signatures on Stellar - Soroscan",
+      "description": "Which smart accounts on Stellar signed with ML-DSA, the post-quantum signature designed to resist quantum computers, and which contracts can check it."
     },
     {
       "path": "/projects?network=testnet",
