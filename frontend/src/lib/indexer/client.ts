@@ -131,6 +131,39 @@ export async function fetchContractTransactions(
   };
 }
 
+/** Where the index found a hash, among all ledgers from first to last. */
+export interface TransactionLedgers {
+  /** it keeps a part of each hash, so another one can be in there instead */
+  ledgers: number[];
+  firstLedger: number;
+  lastLedger: number;
+}
+
+/** The caller must validate the hash shape before interpolating it. */
+export async function fetchTransactionLedgers(
+  network: NetworkId,
+  hash: string,
+  signal?: AbortSignal,
+): Promise<TransactionLedgers> {
+  const {
+    ledgers,
+    first_ledger: firstLedger,
+    last_ledger: lastLedger,
+  } = await indexerGet<{
+    ledgers: number[];
+    first_ledger: number;
+    last_ledger: number;
+  }>(network, `/transactions/${hash}/ledgers`, signal);
+  if (
+    !isListOfCounts(ledgers) ||
+    !isCount(firstLedger) ||
+    !isCount(lastLedger)
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  return { ledgers, firstLedger, lastLedger };
+}
+
 /** How far the index had read when it answered. */
 export interface IndexStatus {
   ledger: number;

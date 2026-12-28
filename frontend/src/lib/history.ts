@@ -15,6 +15,8 @@ export interface HistoryEntry {
   operations: OperationRecord[];
   /** more of its operations may be on the page before or after this one */
   isCut?: boolean;
+  /** its ledger, when nothing but the archive has it any longer */
+  archivedIn?: number;
 }
 
 const HASH_SHAPE = /^[0-9a-f]{64}$/;

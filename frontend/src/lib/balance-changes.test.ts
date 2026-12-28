@@ -200,6 +200,19 @@ test("a new account begins with what its creator paid", () => {
   expect(totals(effects)).toEqual(["two 1.01 XLM", "one -1.01 XLM"]);
 });
 
+test("an account that a contract opened is paid once", () => {
+  const paid = { ...debit(G2, "2.0000000"), type: "account_credited" };
+  const opened: EffectRecord = {
+    id: "3",
+    type: "account_created",
+    account: G2,
+    starting_balance: "2.0000000",
+  };
+
+  expect(totals([paid, opened])).toEqual(["two 2 XLM"]);
+  expect(totals([opened])).toEqual(["two 2 XLM"]);
+});
+
 test("an offer that trades at once changes both sides", () => {
   const effects = [
     trade(G1, ["109.6498754", "BTCZ"], ["0.0542739", "USDZ"]),

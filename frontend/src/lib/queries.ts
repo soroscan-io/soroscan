@@ -7,7 +7,6 @@ import {
   type QueryState,
 } from "@tanstack/react-query";
 import {
-  BeforeHistoryError,
   fetchAccount,
   fetchAccountOffers,
   fetchAccountOperations,
@@ -20,10 +19,16 @@ import {
   fetchTransaction,
   fetchTransactionEffects,
   fetchTransactionOperations,
+  isAbsence,
   NotFoundError,
   type AssetRef,
   type EffectRecord,
 } from "@/lib/horizon/client";
+import {
+  archivedLedgerQuery,
+  askOrOpen,
+  findArchived,
+} from "@/lib/archive-queries";
 import { chainNow } from "@/lib/clock";
 import {
   fetchFeeStats,
@@ -61,7 +66,6 @@ import { canReplaceCode } from "@/lib/code-change";
 import { contractNotes, type ContractNotes } from "@/lib/contract-notes";
 import { fetchAccountOpening, openingLedger } from "@/lib/account-opening";
 import { decodeReturnValue } from "@/lib/tx-meta";
-import { fetchArchivedMeta } from "@/lib/ledger-lake";
 import { builtInError } from "@/lib/failure-text";
 import { UpstreamError } from "@/lib/failover";
 import { fetchBuildProof } from "@/lib/github/client";
@@ -82,14 +86,9 @@ export const LEDGER_CLOSE_MS = 5000;
 const INDEX_WAIT_TRIES = 12;
 export const ERROR_BACKOFF_MS = 30_000;
 
-/** That something does not exist is an answer, not a failure. */
-function isAnswer(error: Error | null): boolean {
-  return error instanceof NotFoundError || error instanceof BeforeHistoryError;
-}
-
 /** Whether the last try failed, also where an earlier one did not. */
 function hasFailed(state: QueryState<unknown>): boolean {
-  return state.errorUpdatedAt > state.dataUpdatedAt && !isAnswer(state.error);
+  return state.errorUpdatedAt > state.dataUpdatedAt && !isAbsence(state.error);
 }
 
 const LATELY_MS = 10 * 60_000;
@@ -139,7 +138,7 @@ function keepWhatIsShown(cache: QueryCache) {
     const isEmpty = query.state.data === undefined;
     if (action.type === "error" && isEmpty) {
       failures.set(query, action.error);
-    } else if (action.type === "error" && !isAnswer(action.error)) {
+    } else if (action.type === "error" && !isAbsence(action.error)) {
       query.setState({ status: "success", error: null });
     } else if (action.type === "fetch" && isEmpty && failures.has(query)) {
       query.setState({ status: "error", error: failures.get(query) });
@@ -215,7 +214,16 @@ export function feeStatsQuery(network: NetworkId) {
 export function ledgerQuery(network: NetworkId, sequence: string) {
   return queryOptions({
     queryKey: [network, "horizon", "ledger", sequence],
-    queryFn: ({ signal }) => fetchLedger(network, sequence, signal),
+    queryFn: ({ client, signal }) =>
+      askOrOpen(
+        () => fetchLedger(network, sequence, signal),
+        async () => {
+          const opened = await client.fetchQuery(
+            archivedLedgerQuery(network, Number(sequence)),
+          );
+          return opened.record;
+        },
+      ),
     staleTime: Infinity, // a closed ledger is immutable
   });
 }
@@ -229,10 +237,21 @@ export function oldestLedgerQuery(network: NetworkId) {
   });
 }
 
-export function txQuery(network: NetworkId, hash: string) {
+/**
+ * The ledger is where an old transaction is, for a caller that knows. It is no
+ * part of the identity: whatever is found by a hash is the same everywhere.
+ */
+export function txQuery(network: NetworkId, hash: string, ledger?: number) {
   return queryOptions({
     queryKey: [network, "horizon", "tx", hash],
-    queryFn: ({ signal }) => fetchTransaction(network, hash, signal),
+    queryFn: ({ client, signal }) =>
+      askOrOpen(
+        () => fetchTransaction(network, hash, signal),
+        async () => {
+          const found = await findArchived(client, { network, hash, ledger });
+          return { ...found.record(), is_archived: true };
+        },
+      ),
     staleTime: Infinity, // a confirmed transaction is immutable
     // a just-submitted transaction reaches Horizon within seconds; keep
     // looking while the page is open instead of leaving a stale 404
@@ -241,11 +260,21 @@ export function txQuery(network: NetworkId, hash: string) {
   });
 }
 
-export function txOperationsQuery(network: NetworkId, hash: string) {
+export function txOperationsQuery(
+  network: NetworkId,
+  hash: string,
+  ledger?: number,
+) {
   return queryOptions({
     queryKey: [network, "horizon", "tx", hash, "operations"],
-    queryFn: ({ signal }) =>
-      fetchTransactionOperations(network, hash, 200, signal),
+    queryFn: ({ client, signal }) =>
+      askOrOpen(
+        () => fetchTransactionOperations(network, hash, 200, signal),
+        async () => {
+          const found = await findArchived(client, { network, hash, ledger });
+          return { _embedded: { records: found.operations() } };
+        },
+      ),
     staleTime: Infinity,
     // every transaction has some, so whoever knows of none is a bit behind
     refetchInterval: (query) =>
@@ -282,6 +311,23 @@ export interface TxSources {
   ledger?: number;
 }
 
+/** The archive is a third party, and without its answer there are others. */
+async function fetchArchivedMeta(
+  client: QueryClient,
+  network: NetworkId,
+  hash: string,
+  ledger: number,
+): Promise<string | undefined> {
+  try {
+    const opened = await client.fetchQuery(
+      archivedLedgerQuery(network, ledger),
+    );
+    return opened.find(hash)?.metaXdr();
+  } catch {
+    return undefined;
+  }
+}
+
 export function txSorobanQuery(
   network: NetworkId,
   hash: string,
@@ -301,7 +347,7 @@ export function txSorobanQuery(
       envelopeXdr === undefined ? "meta" : "meta+envelope",
       ledger === undefined ? "live" : "archived",
     ],
-    queryFn: async ({ signal }): Promise<SorobanDetails> => {
+    queryFn: async ({ client, signal }): Promise<SorobanDetails> => {
       const tx = await fetchRpcTransaction(network, hash, signal);
       // RPC drops meta after about a week. The public ledger archive keeps
       // the whole history and, unlike Horizon, its meta still carries the
@@ -312,7 +358,7 @@ export function txSorobanQuery(
         live ??
         (ledger === undefined
           ? undefined
-          : await fetchArchivedMeta(network, ledger, hash, signal)) ??
+          : await fetchArchivedMeta(client, network, hash, ledger)) ??
         (await fetchTransactionMeta(network, hash, signal));
       // a failed call answered nothing, and its meta holds a filler there
       const returnValue =
@@ -370,30 +416,47 @@ const EFFECTS_AT_ONCE = 200; // the most Horizon gives per request
 /** How many effects are read. Hardly any transaction has more. */
 export const MAX_TX_EFFECTS = 1000;
 
+async function fetchEffects(
+  network: NetworkId,
+  hash: string,
+  signal: AbortSignal,
+): Promise<EffectRecord[]> {
+  const effects: EffectRecord[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await fetchTransactionEffects(
+      network,
+      hash,
+      EFFECTS_AT_ONCE,
+      cursor,
+      signal,
+    );
+    const { records } = page._embedded;
+    effects.push(...records);
+    cursor =
+      records.length < EFFECTS_AT_ONCE
+        ? undefined
+        : records.at(-1)?.paging_token;
+  } while (cursor !== undefined && effects.length < MAX_TX_EFFECTS);
+  return effects;
+}
+
 /** All effects of a transaction, because totals need every one of them. */
-export function txEffectsQuery(network: NetworkId, hash: string) {
+export function txEffectsQuery(
+  network: NetworkId,
+  hash: string,
+  ledger?: number,
+) {
   return queryOptions({
     queryKey: [network, "horizon", "tx", hash, "effects"],
-    queryFn: async ({ signal }) => {
-      const effects: EffectRecord[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await fetchTransactionEffects(
-          network,
-          hash,
-          EFFECTS_AT_ONCE,
-          cursor,
-          signal,
-        );
-        const { records } = page._embedded;
-        effects.push(...records);
-        cursor =
-          records.length < EFFECTS_AT_ONCE
-            ? undefined
-            : records.at(-1)?.paging_token;
-      } while (cursor !== undefined && effects.length < MAX_TX_EFFECTS);
-      return effects;
-    },
+    queryFn: ({ client, signal }) =>
+      askOrOpen(
+        () => fetchEffects(network, hash, signal),
+        async () => {
+          const found = await findArchived(client, { network, hash, ledger });
+          return found.effects().slice(0, MAX_TX_EFFECTS);
+        },
+      ),
     staleTime: Infinity,
   });
 }
@@ -699,6 +762,35 @@ export interface LedgerActivity {
   truncated: boolean;
 }
 
+async function fetchLedgerActivity(
+  network: NetworkId,
+  sequence: string,
+  hasFees: boolean,
+  signal: AbortSignal,
+): Promise<LedgerActivity> {
+  const records = [];
+  let cursor: string | undefined;
+  let truncated = false;
+  for (let page = 0; page < LEDGER_OPS_MAX_PAGES; page++) {
+    const batch = await fetchLedgerOperations(
+      network,
+      sequence,
+      { limit: LEDGER_OPS_PAGE, cursor, hasTransactions: hasFees },
+      signal,
+    );
+    records.push(...batch._embedded.records);
+    if (batch._embedded.records.length < LEDGER_OPS_PAGE) {
+      break;
+    }
+    cursor = records[records.length - 1].paging_token;
+    truncated = page === LEDGER_OPS_MAX_PAGES - 1;
+  }
+  return {
+    entries: groupByTransaction(records),
+    truncated,
+  };
+}
+
 /**
  * What a ledger did. The fees are part of the transactions, which take four
  * times as much data, so a page that shows no fees does without them.
@@ -710,29 +802,23 @@ export function ledgerOperationsQuery(
 ) {
   return queryOptions({
     queryKey: [network, "horizon", "ledger", sequence, "operations", hasFees],
-    queryFn: async ({ signal }): Promise<LedgerActivity> => {
-      const records = [];
-      let cursor: string | undefined;
-      let truncated = false;
-      for (let page = 0; page < LEDGER_OPS_MAX_PAGES; page++) {
-        const batch = await fetchLedgerOperations(
-          network,
-          sequence,
-          { limit: LEDGER_OPS_PAGE, cursor, hasTransactions: hasFees },
-          signal,
-        );
-        records.push(...batch._embedded.records);
-        if (batch._embedded.records.length < LEDGER_OPS_PAGE) {
-          break;
-        }
-        cursor = records[records.length - 1].paging_token;
-        truncated = page === LEDGER_OPS_MAX_PAGES - 1;
-      }
-      return {
-        entries: groupByTransaction(records),
-        truncated,
-      };
-    },
+    queryFn: ({ client, signal }) =>
+      askOrOpen<LedgerActivity>(
+        () => fetchLedgerActivity(network, sequence, hasFees, signal),
+        async () => {
+          const ledger = Number(sequence);
+          const opened = await client.fetchQuery(
+            archivedLedgerQuery(network, ledger),
+          );
+          return {
+            entries: groupByTransaction(opened.operations()).map((entry) => ({
+              ...entry,
+              archivedIn: ledger,
+            })),
+            truncated: false,
+          };
+        },
+      ),
     staleTime: Infinity, // a closed ledger's contents never change
   });
 }

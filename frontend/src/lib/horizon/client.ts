@@ -22,6 +22,11 @@ export class NotFoundError extends Error {
   }
 }
 
+/** Whether it says that something is not there: an answer, not a failure. */
+export function isAbsence(error: unknown): boolean {
+  return error instanceof NotFoundError || error instanceof BeforeHistoryError;
+}
+
 export interface HorizonPage<T> {
   _embedded: { records: T[] };
 }
@@ -44,6 +49,8 @@ export interface LedgerRecord {
   max_tx_set_size?: number;
   /** operations submitted in the tx set, before failed ones were dropped */
   tx_set_operation_count?: number;
+  /** what its transactions paid together; Horizon leaves that to the fee pool */
+  fees_paid?: string;
 }
 
 type Params = Record<string, string | number>;
@@ -199,7 +206,7 @@ export interface OperationRecord {
   begin_sponsor?: string;
   address?: string;
   function?: string;
-  parameters?: Array<{ type: string; value: string }>;
+  parameters?: Array<{ type?: string; value: string }>;
   asset_balance_changes?: Array<{
     type: string;
     from?: string;
@@ -242,6 +249,8 @@ export interface OperationRecord {
 
 // the detail view needs more of the record than the feed does
 export interface TxDetailRecord extends TxRecord {
+  /** set when Horizon has it no longer, and nothing of what came after it */
+  is_archived?: boolean;
   ledger: number;
   max_fee: string;
   memo_type: string;

@@ -31,7 +31,7 @@ import {
   subtractDecimalStrings,
 } from "@/lib/format";
 import {
-  BeforeHistoryError,
+  isAbsence,
   NotFoundError,
   type LedgerRecord,
 } from "@/lib/horizon/client";
@@ -40,6 +40,7 @@ import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { ledgerText } from "@/lib/page-texts";
 import { ENTRIES, UNKNOWN, type Art } from "@/lib/pixel-drawings";
+import { isBeforeProtocol } from "@/lib/protocol";
 import {
   healthQuery,
   LEDGER_CLOSE_MS,
@@ -49,6 +50,7 @@ import {
 } from "@/lib/queries";
 import { readId } from "@/lib/search";
 import { useSeo } from "@/lib/seo";
+import { useKeptLedger } from "@/lib/use-kept-ledger";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -106,6 +108,31 @@ function StepLink({
   );
 }
 
+function Neighbors({
+  sequence,
+  latest,
+}: {
+  sequence: number;
+  latest?: number;
+}) {
+  return (
+    <nav aria-label="Next to it" className="flex gap-2">
+      <StepLink
+        to={sequence - 1}
+        label="Previous ledger"
+        icon={ChevronLeft}
+        isOff={sequence <= 1}
+      />
+      <StepLink
+        to={sequence + 1}
+        label="Next ledger"
+        icon={ChevronRight}
+        isOff={latest !== undefined && sequence >= latest}
+      />
+    </nav>
+  );
+}
+
 function secondsBetween(
   ledger: LedgerRecord,
   prev: LedgerRecord | undefined,
@@ -118,6 +145,32 @@ function secondsBetween(
   return seconds > 0 && seconds <= 60 ? seconds.toFixed(1) : undefined;
 }
 
+function ContractCalls({ sequence }: { sequence: number }) {
+  const {
+    data: soroban,
+    isPending,
+    isError,
+  } = useQuery(ledgerSorobanQuery(ACTIVE_NETWORK, sequence));
+  if (isPending) {
+    return <StatSkeleton {...STAT.calls} />;
+  }
+  return (
+    <Stat
+      {...STAT.calls}
+      value={
+        soroban?.indexed ? soroban.invocations.toLocaleString("en-US") : "-"
+      }
+      sub={
+        soroban?.indexed
+          ? count(soroban.contracts, "contract")
+          : isError
+            ? "could not be loaded"
+            : "not counted yet"
+      }
+    />
+  );
+}
+
 function LedgerStats({
   ledger,
   prev,
@@ -126,24 +179,15 @@ function LedgerStats({
   prev?: LedgerRecord;
 }) {
   const {
-    data: soroban,
-    isPending,
-    isError,
-  } = useQuery({
-    ...ledgerSorobanQuery(ACTIVE_NETWORK, ledger.sequence),
-    enabled: IS_INDEXED,
-  });
-  const {
     successful_transaction_count: succeeded,
     failed_transaction_count: failed,
     operation_count: applied,
     tx_set_operation_count: submitted = applied,
   } = ledger;
   const total = succeeded + failed;
-  const fees = subtractDecimalStrings(
-    ledger.fee_pool ?? "",
-    prev?.fee_pool ?? "",
-  );
+  const fees =
+    ledger.fees_paid ??
+    subtractDecimalStrings(ledger.fee_pool ?? "", prev?.fee_pool ?? "");
   return (
     <StatRow>
       <Stat
@@ -175,25 +219,18 @@ function LedgerStats({
               : `of ${submitted.toLocaleString("en-US")} submitted`
         }
       />
-      {!IS_INDEXED ? null : isPending ? (
-        <StatSkeleton {...STAT.calls} />
+      {!IS_INDEXED ? null : isBeforeProtocol(20, ledger.sequence) ? (
+        <Stat {...STAT.calls} value="0" sub="contracts came in 2024" />
       ) : (
-        <Stat
-          {...STAT.calls}
-          value={
-            soroban?.indexed ? soroban.invocations.toLocaleString("en-US") : "-"
-          }
-          sub={
-            soroban?.indexed
-              ? count(soroban.contracts, "contract")
-              : isError
-                ? "could not be loaded"
-                : "not counted yet"
-          }
-        />
+        <ContractCalls sequence={ledger.sequence} />
       )}
       <Stat
         {...STAT.fees}
+        hint={
+          isBeforeProtocol(12, ledger.sequence)
+            ? "What all of its transactions paid together. Until October 2019 the network shared it out among accounts once a week."
+            : STAT.fees.hint
+        }
         value={fees === undefined ? "-" : formatDecimalDisplay(fees)}
         sub="XLM collected"
       />
@@ -202,6 +239,9 @@ function LedgerStats({
 }
 
 function About({ ledger }: { ledger: LedgerRecord }) {
+  const room = isBeforeProtocol(11, ledger.sequence)
+    ? "transaction"
+    : "operation";
   return (
     <Panel title="About this ledger">
       <dl className="grid lg:grid-cols-2 lg:gap-x-12">
@@ -253,7 +293,11 @@ function About({ ledger }: { ledger: LedgerRecord }) {
           <Row
             icon={ReceiptText}
             label="Fee pool"
-            hint="All fees paid up to this ledger. Nobody can spend from it."
+            hint={
+              isBeforeProtocol(12, ledger.sequence)
+                ? "Fees and new XLM that were still to be shared out. The network did that once a week until October 2019."
+                : "All fees paid up to this ledger. Nobody can spend from it."
+            }
           >
             {formatDecimalDisplay(ledger.fee_pool)} XLM
           </Row>
@@ -280,9 +324,13 @@ function About({ ledger }: { ledger: LedgerRecord }) {
           <Row
             icon={Maximize}
             label="Room for"
-            hint="The most operations that fit into one ledger. Contract calls have a limit of their own."
+            hint={`The most ${room}s that fit into one ledger.${
+              isBeforeProtocol(20, ledger.sequence)
+                ? ""
+                : " Contract calls have a limit of their own."
+            }`}
           >
-            {count(ledger.max_tx_set_size, "operation")}
+            {count(ledger.max_tx_set_size, room)}
           </Row>
         )}
       </dl>
@@ -403,13 +451,12 @@ function Ledger({ sequence: seq }: { sequence: number }) {
     ...ledgerQuery(ACTIVE_NETWORK, String(seq - 1)),
     enabled: ledger.isSuccess && seq > 1,
   });
+  useKeptLedger(seq);
   const health = useQuery(healthQuery(ACTIVE_NETWORK));
 
   const latest = health.data?.latestLedger;
   // a number far too high is refused as if it came before the history
-  const isMissing =
-    ledger.error instanceof NotFoundError ||
-    ledger.error instanceof BeforeHistoryError;
+  const isMissing = isAbsence(ledger.error);
   const isClosed = latest !== undefined && seq <= latest;
   const oldest = useQuery({
     ...oldestLedgerQuery(ACTIVE_NETWORK),
@@ -448,7 +495,7 @@ function Ledger({ sequence: seq }: { sequence: number }) {
     body = <NotWritten />;
   } else if (isMissing && isClosed) {
     body = <TooOld oldest={oldest.data} />;
-  } else if (isMissing && latest !== undefined) {
+  } else if (latest !== undefined && !isClosed) {
     body = <NotYet sequence={seq} latest={latest} />;
   } else {
     // without the newest one it is not known on which side of the history a
@@ -460,22 +507,7 @@ function Ledger({ sequence: seq }: { sequence: number }) {
     <EntityShell
       title={`Ledger ${seq.toLocaleString("en-US")}`}
       art={ART}
-      action={
-        <nav aria-label="Next to it" className="flex gap-2">
-          <StepLink
-            to={seq - 1}
-            label="Previous ledger"
-            icon={ChevronLeft}
-            isOff={seq <= 1}
-          />
-          <StepLink
-            to={seq + 1}
-            label="Next ledger"
-            icon={ChevronRight}
-            isOff={latest !== undefined && seq >= latest}
-          />
-        </nav>
-      }
+      action={<Neighbors sequence={seq} latest={latest} />}
       about={
         ledger.isSuccess ? (
           <Closing ledger={ledger.data} prev={prev} />
@@ -503,13 +535,34 @@ function NoLedger() {
   );
 }
 
+/** The one ledger of the public network that no public record holds. */
+function FirstLedger() {
+  useSeo({ ...ledgerText(1), noindex: true });
+  return (
+    <EntityShell title="Ledger 1" art={ART} action={<Neighbors sequence={1} />}>
+      <Explanation
+        title="The ledger that Stellar began with"
+        next={<LedgerLink sequence={2}>Open ledger 2</LedgerLink>}
+      >
+        <p>
+          It was set up before the network ran: one account with all 100 billion
+          XLM, and no transactions. The public records begin with ledger 2.
+        </p>
+      </Explanation>
+    </EntityShell>
+  );
+}
+
 export function LedgerPage() {
   const { sequence = "" } = useParams();
   if (readId(sequence)?.type !== "ledger") {
     return <InvalidEntity expected="ledger" value={sequence} />;
   }
-  return sequence === "0" ? (
-    <NoLedger />
+  if (sequence === "0") {
+    return <NoLedger />;
+  }
+  return sequence === "1" && ACTIVE_NETWORK === "mainnet" ? (
+    <FirstLedger />
   ) : (
     <Ledger sequence={Number(sequence)} />
   );
