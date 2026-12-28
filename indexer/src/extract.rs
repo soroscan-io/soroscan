@@ -28,14 +28,16 @@ pub struct LedgerCalls {
 
 impl LedgerCalls {
   pub fn closed_at(&self) -> Result<Timestamp> {
-    i64::try_from(self.close_time)
-      .ok()
-      .and_then(|seconds| Timestamp::from_second(seconds).ok())
-      .ok_or(Error::Usage(format!(
-        "close time {} is out of range",
-        self.close_time
-      )))
+    moment(self.close_time)
   }
+}
+
+/// The time that a ledger gives in seconds since 1970.
+pub fn moment(close_time: u64) -> Result<Timestamp> {
+  i64::try_from(close_time)
+    .ok()
+    .and_then(|seconds| Timestamp::from_second(seconds).ok())
+    .ok_or_else(|| Error::Usage(format!("close time {close_time} is out of range")))
 }
 
 pub fn extract(meta: &LedgerCloseMeta) -> Result<LedgerCalls> {
@@ -65,7 +67,9 @@ pub fn extract(meta: &LedgerCloseMeta) -> Result<LedgerCalls> {
   Ok(out)
 }
 
-fn transactions(meta: &LedgerCloseMeta) -> Vec<(&TransactionResultPair, &TransactionMeta)> {
+pub(crate) fn transactions(
+  meta: &LedgerCloseMeta,
+) -> Vec<(&TransactionResultPair, &TransactionMeta)> {
   match meta {
     LedgerCloseMeta::V0(meta) => meta
       .tx_processing
@@ -115,7 +119,7 @@ fn invokes_host_function(result: &TransactionResultResult) -> bool {
   )
 }
 
-fn operation_results(result: &TransactionResultResult) -> &[OperationResult] {
+pub(crate) fn operation_results(result: &TransactionResultResult) -> &[OperationResult] {
   if let TransactionResultResult::TxSuccess(results) | TransactionResultResult::TxFailed(results) =
     result
   {
@@ -164,7 +168,7 @@ fn function_call(event: &DiagnosticEvent) -> Option<([u8; 32], Vec<u8>, ScVal)> 
   Some((contract, function.0.to_vec(), body.data.clone()))
 }
 
-fn is_success(result: &TransactionResultResult) -> bool {
+pub(crate) fn is_success(result: &TransactionResultResult) -> bool {
   match result {
     TransactionResultResult::TxSuccess(_) | TransactionResultResult::TxFeeBumpInnerSuccess(_) => {
       true

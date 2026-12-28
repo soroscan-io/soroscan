@@ -1,10 +1,9 @@
 use sha2::{Digest, Sha256};
 use stellar_xdr::{
-  LedgerCloseMeta, LedgerHeaderHistoryEntry, Limits, TransactionResultPair, TransactionResultSet,
-  WriteXdr,
+  LedgerCloseMeta, LedgerHeaderHistoryEntry, Limited, Limits, TransactionResultPair, WriteXdr,
 };
 
-use crate::error::{Result, ledger_error};
+use crate::error::{Error, Result, ledger_error};
 
 /// Proves that a ledger is the one asked for and that its results belong to
 /// its header. Returns the ledger hash for the check of the next ledger.
@@ -34,14 +33,7 @@ pub fn verify(
   if sha256(header)? != entry.hash.0 {
     return Err(ledger_error(sequence, "header does not match its hash"));
   }
-  let results = TransactionResultSet {
-    results: result_pairs(meta)
-      .into_iter()
-      .cloned()
-      .collect::<Vec<_>>()
-      .try_into()?,
-  };
-  if sha256(&results)? != header.tx_set_result_hash.0 {
+  if results_hash(meta)? != header.tx_set_result_hash.0 {
     return Err(ledger_error(sequence, "results do not match the header"));
   }
   if transaction_set_hash(meta)? != header.scp_value.tx_set_hash.0 {
@@ -73,22 +65,37 @@ fn result_pairs(meta: &LedgerCloseMeta) -> Vec<&TransactionResultPair> {
   }
 }
 
+// what a TransactionResultSet hashes to, without a copy of every result
+fn results_hash(meta: &LedgerCloseMeta) -> Result<[u8; 32]> {
+  let pairs = result_pairs(meta);
+  let mut hasher = Limited::new(Sha256::new(), Limits::none());
+  u32::try_from(pairs.len())
+    .map_err(|_| Error::Unexpected("a ledger has too many results".to_owned()))?
+    .write_xdr(&mut hasher)?;
+  for pair in pairs {
+    pair.write_xdr(&mut hasher)?;
+  }
+  Ok(hasher.inner.finalize().into())
+}
+
 fn transaction_set_hash(meta: &LedgerCloseMeta) -> Result<[u8; 32]> {
   match meta {
     LedgerCloseMeta::V0(meta) => {
       // the first set format hashes its parts without the XDR array length
-      let mut hasher = Sha256::new();
-      hasher.update(meta.tx_set.previous_ledger_hash.0);
+      let mut hasher = Limited::new(Sha256::new(), Limits::none());
+      meta.tx_set.previous_ledger_hash.write_xdr(&mut hasher)?;
       for envelope in meta.tx_set.txs.iter() {
-        hasher.update(envelope.to_xdr(Limits::none())?);
+        envelope.write_xdr(&mut hasher)?;
       }
-      Ok(hasher.finalize().into())
+      Ok(hasher.inner.finalize().into())
     }
     LedgerCloseMeta::V1(meta) => sha256(&meta.tx_set),
     LedgerCloseMeta::V2(meta) => sha256(&meta.tx_set),
   }
 }
 
-fn sha256(value: &impl WriteXdr) -> Result<[u8; 32]> {
-  Ok(Sha256::digest(value.to_xdr(Limits::none())?).into())
+pub fn sha256(value: &impl WriteXdr) -> Result<[u8; 32]> {
+  let mut hasher = Limited::new(Sha256::new(), Limits::none());
+  value.write_xdr(&mut hasher)?;
+  Ok(hasher.inner.finalize().into())
 }

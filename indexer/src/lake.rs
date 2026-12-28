@@ -1,6 +1,6 @@
 use std::io::Read;
 
-use stellar_xdr::{LedgerCloseMeta, LedgerCloseMetaBatch, Limits, ReadXdr};
+use stellar_xdr::{LedgerCloseMeta, LedgerCloseMetaBatch, Limited, Limits, ReadXdr};
 
 use crate::error::{Error, Result, ledger_error};
 
@@ -27,13 +27,17 @@ pub fn object_key(sequence: u32) -> String {
   )
 }
 
-/// Decodes one ledger that arrived without its batch.
-pub fn decode_meta(raw: &[u8]) -> Result<LedgerCloseMeta> {
-  let limits = Limits {
+/// How deep and how long the values in these bytes may be.
+pub fn xdr_limits(raw: &[u8]) -> Limits {
+  Limits {
     depth: XDR_DEPTH,
     len: raw.len(),
-  };
-  Ok(LedgerCloseMeta::from_xdr(raw, limits)?)
+  }
+}
+
+/// Decodes one ledger that arrived without its batch.
+pub fn decode_meta(raw: &[u8]) -> Result<LedgerCloseMeta> {
+  Ok(LedgerCloseMeta::from_xdr(raw, xdr_limits(raw))?)
 }
 
 /// Decodes one archive object, rejecting leftover bytes and any batch that is
@@ -45,11 +49,8 @@ pub fn decode(sequence: u32, compressed: &[u8]) -> Result<LedgerCloseMeta> {
     .take(MAX_LEDGER_BYTES)
     .read_to_end(&mut raw)
     .map_err(Error::Zstd)?;
-  let limits = Limits {
-    depth: XDR_DEPTH,
-    len: raw.len(),
-  };
-  let batch = LedgerCloseMetaBatch::from_xdr(&raw, limits)?;
+  let limits = xdr_limits(&raw);
+  let batch = LedgerCloseMetaBatch::read_xdr_to_end(&mut Limited::new(raw.as_slice(), limits))?;
   if batch.start_sequence != sequence || batch.end_sequence != sequence {
     return Err(ledger_error(
       sequence,

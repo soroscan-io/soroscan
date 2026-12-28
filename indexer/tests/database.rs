@@ -325,7 +325,7 @@ async fn calls_beyond_a_gap_do_not_make_the_index_fresh() {
 async fn ask(store: &Store, path: &str) -> (u16, Value) {
   let icons = Icons::new("https://horizon.stellar.org").unwrap();
   let request = Request::get(path).body(Body::empty()).unwrap();
-  let routes = routes(store.pool().clone(), icons);
+  let routes = routes(store.pool().clone(), icons, None);
   let response = routes.oneshot(request).await.unwrap();
   let status = response.status().as_u16();
   let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
@@ -493,13 +493,19 @@ fn key(call: &StoredCall) -> (u32, [u8; 32]) {
 
 // the calls that a filter lets through, newest first
 fn inside(rows: &[Row], filter: &Filter) -> Vec<(u32, [u8; 32])> {
-  let Filter { function, from, to } = filter;
+  let Filter {
+    function,
+    from,
+    to,
+    after,
+  } = filter;
   let mut inside: Vec<_> = rows
     .iter()
     .filter(|row| {
       function.as_ref().is_none_or(|name| *name == row.function)
         && from.is_none_or(|from| row.closed_at >= from)
         && to.is_none_or(|to| row.closed_at <= to)
+        && after.is_none_or(|(ledger, _)| row.ledger > ledger)
     })
     .map(|row| (row.ledger, row.tx_hash))
     .collect();
@@ -560,9 +566,20 @@ fn walking_all_pages_gives_every_row_once_in_order() {
           .map(|(ledger, hash)| row(*ledger, *hash, &format!("f{}", hash % 3), json!([])))
           .collect();
         store.save(&rows, Progress::Follow(1)).await.unwrap();
-        let middle = rows[rows.len() / 2].closed_at;
+        let middle = &rows[rows.len() / 2];
+        let after = Some((middle.ledger, middle.closed_at));
+        let middle = middle.closed_at;
         for filter in [
           Filter::default(),
+          Filter {
+            after,
+            ..Filter::default()
+          },
+          Filter {
+            function: Some("f0".to_owned()),
+            after,
+            ..Filter::default()
+          },
           Filter {
             function: Some("f1".to_owned()),
             ..Filter::default()
@@ -630,6 +647,8 @@ fn a_filter_by_time_gives_exactly_the_calls_inside() {
           (Some(last), None),
           (None, Some(first)),
         ];
+        let middle = &rows[rows.len() / 2];
+        let after = (middle.ledger, middle.closed_at);
         let moments = moments
           .iter()
           .map(|(from, to)| (Some(moment(*from)), Some(moment(*to))));
@@ -638,6 +657,7 @@ fn a_filter_by_time_gives_exactly_the_calls_inside() {
             function: (number % 2 == 1).then(|| "f1".to_owned()),
             from: from.filter(|_| number % 3 != 2),
             to: to.filter(|_| number % 5 != 4),
+            after: (number % 4 == 1).then_some(after),
           };
           let expected = inside(&rows, &filter);
           for fast in [FAST, Duration::ZERO] {
@@ -701,11 +721,19 @@ async fn a_filter_by_time_reads_no_calls_outside() {
       from: Some(middle.closed_at),
       ..Filter::default()
     };
+    let after = Filter {
+      after: Some((middle.ledger, middle.closed_at)),
+      ..Filter::default()
+    };
     let near_the_end = Cursor::After {
       ledger: middle.ledger + 50,
       tx_hash: [0; 32],
     };
-    for (filter, cursor, calls) in [(until, None, 100), (since, Some(near_the_end), 50)] {
+    for (filter, cursor, calls) in [
+      (until, None, 100),
+      (since, Some(near_the_end), 50),
+      (after, Some(near_the_end), 49),
+    ] {
       let by_function = Filter {
         function: Some("a".to_owned()),
         ..filter.clone()
@@ -746,16 +774,20 @@ async fn a_page_of_a_busy_contract_asks_only_the_weeks_it_lies_in() {
     store.save(&rows, Progress::Follow(1)).await.unwrap();
     compress(store.pool()).await;
 
-    let middle = rows[rows.len() / 2].closed_at;
-    for to in [None, Some(middle)] {
-      let filter = Filter {
-        to,
-        ..Filter::default()
-      };
+    let until = Filter {
+      to: Some(rows[rows.len() / 2].closed_at),
+      ..Filter::default()
+    };
+    let near_the_end = &rows[rows.len() - 50];
+    let after = Filter {
+      after: Some((near_the_end.ledger, near_the_end.closed_at)),
+      ..Filter::default()
+    };
+    for (filter, count) in [(Filter::default(), 100), (until, 100), (after, 49)] {
       let before = asked_so_far(store.pool()).await;
       let page = transactions(store.pool(), CONTRACT, None, 100, &filter).await;
       let calls: Vec<_> = page.unwrap().transactions.iter().map(key).collect();
-      assert_eq!(calls, inside(&rows, &filter)[..100]);
+      assert_eq!(calls, inside(&rows, &filter)[..count]);
       let after = asked_so_far(store.pool()).await;
       let asked = after
         .iter()

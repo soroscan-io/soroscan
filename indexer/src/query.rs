@@ -56,11 +56,31 @@ pub enum Cursor {
   Scan(u32),
 }
 
+impl Cursor {
+  pub fn ledger(&self) -> u32 {
+    let (Self::After { ledger, .. } | Self::Scan(ledger)) = self;
+    *ledger
+  }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
   pub function: Option<String>,
   pub from: Option<Timestamp>,
   pub to: Option<Timestamp>,
+  /// Only later ledgers than this one, which closed at this time.
+  pub after: Option<(u32, Timestamp)>,
+}
+
+impl Filter {
+  // the table is cut by time, so the time tells which parts can be left out
+  fn with_time_of_after(&self) -> Self {
+    let closed_at = self.after.map(|(_, closed_at)| closed_at);
+    Self {
+      from: self.from.max(closed_at),
+      ..self.clone()
+    }
+  }
 }
 
 /// A page shorter than the limit can still carry `continue_below`: the scan
@@ -396,6 +416,7 @@ async fn read_page(
     function = Some(row.try_get(0)?);
   }
   let ledgers = ledgers_within(client, end, filter).await?;
+  let filter = &filter.with_time_of_after();
 
   let before = match cursor {
     Some(Cursor::After { ledger, tx_hash }) => Some((ledger, tx_hash)),
@@ -437,7 +458,11 @@ async fn read_page(
 // no ledger in the time that is asked for lies outside. A side stays open when
 // nobody called a contract near its moment
 async fn ledgers_within(client: &mut Object, end: Instant, filter: &Filter) -> Result<Ledgers> {
-  let mut ledgers = Ledgers::default();
+  let after = filter.after.map(|(ledger, _)| i64::from(ledger));
+  let mut ledgers = Ledgers {
+    first: after.map(|ledger| ledger.saturating_add(1)),
+    last: None,
+  };
   if filter.from.is_none() && filter.to.is_none() {
     return Ok(ledgers);
   }
@@ -452,9 +477,10 @@ async fn ledgers_within(client: &mut Object, end: Instant, filter: &Filter) -> R
   // never more of them than seconds
   if let Some(from) = filter.from {
     let until = from.saturating_add(NEARBY).unwrap_or(Timestamp::MAX);
-    ledgers.first = call_between(&transaction, from, until)
+    let first = call_between(&transaction, from, until)
       .await?
       .map(|(ledger, at)| ledger.saturating_sub(at.duration_since(from).as_secs()));
+    ledgers.first = ledgers.first.max(first);
   }
   if let Some(to) = filter.to {
     let since = to.saturating_sub(NEARBY).unwrap_or(Timestamp::MIN);

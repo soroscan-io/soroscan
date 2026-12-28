@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -24,6 +26,23 @@ pub enum Error {
   Pool(#[from] deadpool_postgres::PoolError),
   #[error("task: {0}")]
   Task(#[from] tokio::task::JoinError),
+  #[error("{}: {source}", .path.display())]
+  File {
+    path: PathBuf,
+    source: std::io::Error,
+  },
+  #[error("{} {reason}", .path.display())]
+  Damaged { path: PathBuf, reason: String },
+  #[error("{}: {free} GB are free on this disk, and {keep_free} GB must stay free{}", .path.display(), after(*needed))]
+  NoRoom {
+    path: PathBuf,
+    free: u64,
+    needed: u64,
+    keep_free: u64,
+  },
+  /// Data that decodes, but says something that cannot be.
+  #[error("{0}")]
+  Unexpected(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -46,6 +65,13 @@ fn with_causes(error: &dyn std::error::Error) -> String {
     cause = inner.source();
   }
   text
+}
+
+fn after(needed: u64) -> String {
+  if needed == 0 {
+    return String::new();
+  }
+  format!(" after {needed} GB more are written")
 }
 
 pub fn ledger_error(ledger: u32, reason: impl Into<String>) -> Error {

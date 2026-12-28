@@ -13,13 +13,17 @@ path = "src/main.rs"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 base64 = "0.22"
 deadpool-postgres = "0.14"
+foldhash = "0.2"
 futures-util = "0.3"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+indexmap = "2"
 jiff = { version = "0.2", features = ["serde"] }
+mimalloc = "0.1"
 percent-encoding = "2"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls"] }
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["unbounded_depth"] }
 sha2 = "0.10"

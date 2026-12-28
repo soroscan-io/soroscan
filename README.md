@@ -72,8 +72,9 @@ One program, `target/release/indexer`, holds every service:
 | `api`                            | serves the read API on `LISTEN_ADDR`                                                               |
 | `pages`                          | serves the pages of the site with their own title, facts, and preview picture, on `LISTEN_ADDR`     |
 | `watch`                          | raises an alarm when the index falls behind                                                        |
+| `history follow --dir DIR`       | builds an index of every transaction since 2015 from the public archive, and keeps it up to date   |
 
-All of them read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension, reached without TLS. `watch` also needs `ALERT_URL`, an address that accepts a plain text POST, and `pages` needs `WEB_DIR`, the folder of the built frontend. Storage tests need `TEST_DATABASE_URL`, a server where they may create databases, and skip without it.
+All of them read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension, reached without TLS. `watch` also needs `ALERT_URL`, an address that accepts a plain text POST, and `pages` needs `WEB_DIR`, the folder of the built frontend. `history` needs no database. With `HISTORY_DIR`, the folder of its index, `api` also answers where a transaction is, what an account did, and what happened to a contract. Storage tests need `TEST_DATABASE_URL`, a server where they may create databases, and skip without it.
 
 After an outage, `backfill` the missing range from the last indexed ledger + 1. `follow` continues from the end of it, but only when no ledger is missing in between.
 
