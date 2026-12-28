@@ -17,6 +17,7 @@ use crate::history::flows::Flow;
 use crate::history::model::{Address, ContractUse, Kind, Listing, Row, Token, Transaction};
 use crate::history::operation::{Deed, Outcome, Step, add_named, deed};
 use crate::history::sums::Sums;
+use crate::network::Network;
 use crate::verify::{header_entry, verify};
 
 // a later protocol could add something that would go unseen, so its first
@@ -93,7 +94,7 @@ impl LedgerFacts {
     let sequence = self.sequence;
     let mut waiting = HashMap::default();
     for envelope in envelopes(meta) {
-      let envelope = Envelope::open(envelope)?;
+      let envelope = Envelope::open(Network::Mainnet, envelope)?;
       waiting.insert(envelope.hash, envelope);
     }
     for (place, (pair, meta)) in transactions(meta).into_iter().enumerate() {

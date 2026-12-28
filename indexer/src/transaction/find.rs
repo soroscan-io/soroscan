@@ -21,6 +21,7 @@ use crate::error::{Error, Result};
 use crate::history::current::Current;
 use crate::history::index::Index;
 use crate::history::reader::SingleLedgers;
+use crate::network::Network;
 use crate::remote::{Rpc, USER_AGENT, read_limited};
 
 // the archive has a ledger one to three seconds after the servers
@@ -64,6 +65,7 @@ impl Older {
 }
 
 pub struct Transactions {
+  network: Network,
   servers: Vec<Rpc>,
   older: Older,
   ledgers: SingleLedgers,
@@ -98,8 +100,14 @@ struct Search {
 }
 
 impl Transactions {
-  pub fn new(servers: Vec<Rpc>, older: Older, ledgers: SingleLedgers) -> Result<Self> {
+  pub fn new(
+    network: Network,
+    servers: Vec<Rpc>,
+    older: Older,
+    ledgers: SingleLedgers,
+  ) -> Result<Self> {
     Ok(Self {
+      network,
       contracts: Contracts::new(servers.clone()),
       servers,
       older,
@@ -187,7 +195,8 @@ impl Transactions {
 
   /// None when the ledger does not have it.
   async fn read(&self, ledger: u32, hash: [u8; 32]) -> Result<Option<Reading>> {
-    let read = move |meta: &_| Reading::find(ledger, meta, hash);
+    let network = self.network;
+    let read = move |meta: &_| Reading::find(network, ledger, meta, hash);
     self.ledgers.with(ledger, read).await
   }
 

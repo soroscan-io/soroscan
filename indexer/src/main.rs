@@ -8,6 +8,7 @@ use soroscan_indexer::error::{Error, Result};
 use soroscan_indexer::history::reader::{Lake, SingleLedgers};
 use soroscan_indexer::icons::Icons;
 use soroscan_indexer::lake::STACK_BYTES;
+use soroscan_indexer::network::Network;
 use soroscan_indexer::pages::{self, Pages};
 use soroscan_indexer::remote::{ARCHIVE_URL, Archive, Rpc};
 use soroscan_indexer::run::FIRST_CONTRACT_LEDGER;
@@ -15,6 +16,7 @@ use soroscan_indexer::server::{self, Limits};
 use soroscan_indexer::source::{FALLBACK_URLS, Source};
 use soroscan_indexer::store::{Range, Store, connect};
 use soroscan_indexer::transaction::find::{Older, Transactions};
+use soroscan_indexer::transaction::testnet::{BUCKET_URL, Testnet};
 use soroscan_indexer::{api, history, post_quantum, run, watch};
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
@@ -35,6 +37,8 @@ const DEFAULT_CONCURRENCY: u32 = 32;
 const MAX_CONCURRENCY: u32 = 64;
 const FEW_AT_ONCE: u32 = 4; // other programs need the processor too
 const HORIZON_URL: &str = "https://horizon.stellar.org";
+const TESTNET_RPC_URL: &str = "https://soroban-testnet.stellar.org";
+const TESTNET_HORIZON_URL: &str = "https://horizon-testnet.stellar.org";
 const LABELS_URL: &str = "https://soroscan-io.github.io/directory";
 
 // reading history makes billions of small pieces in one thread and drops them
@@ -152,9 +156,20 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
         None => Older::horizon(url("HORIZON_URL", HORIZON_URL)?)?,
       };
       let ledgers = SingleLedgers::new(Lake::Archive(Archive::new(ARCHIVE_URL)?))?;
-      let transactions = Transactions::new(servers.collect::<Result<_>>()?, older, ledgers)?;
+      let transactions = Transactions::new(
+        Network::Mainnet,
+        servers.collect::<Result<_>>()?,
+        older,
+        ledgers,
+      )?;
+      let testnet = Testnet::new(
+        url("TESTNET_BUCKET_URL", BUCKET_URL)?,
+        vec![Rpc::new(TESTNET_RPC_URL)?],
+        url("TESTNET_HORIZON_URL", TESTNET_HORIZON_URL)?,
+      )?;
       let routes = api::routes(pool, icons, history.clone())
-        .merge(api::transaction::routes(Arc::new(transactions)));
+        .merge(api::transaction::routes(Arc::new(transactions)))
+        .merge(api::transaction::testnet_routes(Arc::new(testnet)));
       let serve = server::serve(listener, routes, Limits::default());
       match history {
         Some(history) => drop(tokio::join!(serve, history.current.keep_up())),

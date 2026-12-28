@@ -14,6 +14,7 @@ use crate::extract::{is_success, moment, transactions};
 use crate::history::envelope::{Envelope, envelopes};
 use crate::history::ledger::verify_known;
 use crate::history::model::Address;
+use crate::network::Network;
 use crate::transaction::code::{Check, Code};
 use crate::transaction::reading::code_of;
 use crate::transaction::signatures::{Kind, Proof, given_by};
@@ -100,10 +101,14 @@ impl Found {
       return Ok(found);
     }
     for raw in envelopes(ledger) {
-      let envelope = Envelope::open(raw)?;
-      if let Some(used) = accepted.get(&envelope.hash) {
-        found.signed(&envelope, used)?;
+      let envelope = Envelope::open(Network::Mainnet, raw)?;
+      if let Some(used) = accepted.remove(&envelope.hash) {
+        found.signed(&envelope, &used)?;
       }
+    }
+    // such as in a ledger of another network
+    if !accepted.is_empty() {
+      return Err(ledger_error(sequence, "a result has no transaction"));
     }
     Ok(found)
   }

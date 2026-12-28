@@ -70,7 +70,7 @@ import {
 } from "@/lib/horizon/client";
 import { followPath } from "@/lib/flow/link";
 import { formatMinute } from "@/lib/flow/text";
-import { indexerAvailable } from "@/lib/indexer/client";
+import { indexerAvailable, signaturesAvailable } from "@/lib/indexer/client";
 import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { transactionText } from "@/lib/page-texts";
@@ -331,7 +331,8 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
   // with those that contracts asked for, which are not on the envelope
   const { data: given = [] } = useQuery({
     ...givenSignaturesQuery(ACTIVE_NETWORK, tx.hash, tx.envelope_xdr),
-    enabled: tx.envelope_xdr !== undefined && indexerAvailable(ACTIVE_NETWORK),
+    enabled:
+      tx.envelope_xdr !== undefined && signaturesAvailable(ACTIVE_NETWORK),
   });
   return (
     <Row
@@ -374,7 +375,7 @@ function SignatureRows({ tx }: { tx: TxDetailRecord }) {
             >
               {signer === undefined ? null : <Address value={signer} />}
               <SignatureTag kind={kind} />
-              {isPostQuantumKind(kind) ? (
+              {isPostQuantumKind(kind) && indexerAvailable(ACTIVE_NETWORK) ? (
                 <Link
                   to={appPath("/contracts/post-quantum")}
                   className="text-link transition-colors hover:text-link-hover"

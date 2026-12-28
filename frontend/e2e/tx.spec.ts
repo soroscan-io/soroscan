@@ -1385,6 +1385,33 @@ test("says which kind of signature a smart account gave", async ({ page }) => {
   await expect(page).toHaveURL("/contracts/post-quantum");
 });
 
+test("on testnet too, where there is no list of them", async ({ page }) => {
+  await page.route("https://horizon-testnet.stellar.org/**", (route) =>
+    route.request().url().endsWith(`/transactions/${SOROBAN_HASH}`)
+      ? route.fulfill({
+          json: {
+            ...detail(SOROBAN_HASH, true),
+            operation_count: 1,
+            envelope_xdr: SMART_ACCOUNT_ENVELOPE_XDR,
+            signatures: [],
+          },
+        })
+      : route.fallback(),
+  );
+  await page.route(
+    INDEXER.replace("**", `testnet/transactions/${SOROBAN_HASH}`),
+    (route) =>
+      route.fulfill({
+        json: { signatures: [{ signer: CONTRACT, type: "ml_dsa_65" }] },
+      }),
+  );
+  await page.goto(`/tx/${SOROBAN_HASH}?network=testnet`);
+  await expect(page.getByText("ML-DSA-65")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "See all post-quantum signatures" }),
+  ).toHaveCount(0);
+});
+
 test("an address is a link to the entity it names", async ({ page }) => {
   await page.goto(`/tx/${HASH}`);
 

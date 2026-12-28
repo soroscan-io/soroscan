@@ -207,16 +207,20 @@ fn add<'a>(found: &mut Vec<(&'a ScAddress, Proof)>, address: &'a ScAddress, valu
   }));
 }
 
-// an account with many signers is given a list, or a map by signer; names
-// mean the fields of only one
+// an account with many signers is given a list, or a map by signer, which can
+// also stand in a field beside others; other names mean the fields of only one
 fn add_parts(parts: &mut Vec<Given>, value: &ScVal) {
   let is_name = |value: &ScVal| matches!(value, ScVal::Symbol(_));
+  let is_by_signer = |value: &ScVal| {
+    matches!(value, ScVal::Map(Some(entries))
+      if entries.first().is_some_and(|first| !is_name(&first.key)))
+  };
   if let ScVal::Vec(Some(values)) = value
     && values.first().is_some_and(|first| !is_name(first))
   {
     values.iter().for_each(|value| add_parts(parts, value));
   } else if let ScVal::Map(Some(entries)) = value
-    && entries.first().is_some_and(|first| !is_name(&first.key))
+    && is_by_signer(value)
   {
     parts.extend(entries.iter().map(|entry| {
       let mut part = Given::default();
@@ -224,6 +228,11 @@ fn add_parts(parts: &mut Vec<Given>, value: &ScVal) {
       part.collect(&entry.val);
       part
     }));
+  } else if let ScVal::Map(Some(fields)) = value
+    && fields.iter().any(|field| is_by_signer(&field.val))
+  {
+    let signers = fields.iter().filter(|field| is_by_signer(&field.val));
+    signers.for_each(|field| add_parts(parts, &field.val));
   } else {
     let mut part = Given::default();
     part.collect(value);

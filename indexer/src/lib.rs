@@ -6,6 +6,7 @@ pub mod extract;
 pub mod history;
 pub mod icons;
 pub mod lake;
+pub mod network;
 pub mod pages;
 pub mod picture;
 pub mod post_quantum;

@@ -29,13 +29,18 @@ export function indexerAvailable(network: NetworkId): boolean {
   return NETWORKS[network].indexerUrls.length > 0;
 }
 
+/** Whether soroscan tells how a transaction was signed. */
+export function signaturesAvailable(network: NetworkId): boolean {
+  return NETWORKS[network].signatureUrls.length > 0;
+}
+
 /** An answer of the indexer, in which any part may be missing. */
 async function indexerGet<T>(
   network: NetworkId,
   path: string,
   signal?: AbortSignal,
+  urls = NETWORKS[network].indexerUrls,
 ): Promise<Partial<T>> {
-  const urls = NETWORKS[network].indexerUrls;
   if (urls.length === 0) {
     throw new UpstreamError(`no indexer for ${network}`);
   }
@@ -187,7 +192,7 @@ export async function fetchSignatures(
 ): Promise<MadeSignature[]> {
   const { signatures } = await indexerGet<{
     signatures: { signer?: string | null; type?: string }[];
-  }>(network, `/transactions/${hash}`, signal);
+  }>(network, `/transactions/${hash}`, signal, NETWORKS[network].signatureUrls);
   if (!Array.isArray(signatures)) {
     throw new UpstreamError("indexer: malformed response body");
   }

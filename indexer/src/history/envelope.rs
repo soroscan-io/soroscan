@@ -6,8 +6,8 @@ use stellar_xdr::{
 };
 
 use crate::error::Result;
-use crate::history::events::PUBNET;
 use crate::history::model::Address;
+use crate::network::Network;
 
 /// What a transaction says before it runs.
 pub struct Envelope<'a> {
@@ -22,13 +22,13 @@ pub struct Envelope<'a> {
 }
 
 impl<'a> Envelope<'a> {
-  pub fn open(envelope: &'a TransactionEnvelope) -> Result<Self> {
+  pub fn open(network: Network, envelope: &'a TransactionEnvelope) -> Result<Self> {
     match envelope {
       TransactionEnvelope::TxV0(envelope) => {
         let tx = &envelope.tx;
         let source = Address::Account(tx.source_account_ed25519.0);
         // the network signs this form as the newer one, which names the type of the key
-        let mut signed = Signed::open(EnvelopeType::Tx)?;
+        let mut signed = Signed::open(network, EnvelopeType::Tx)?;
         signed.add(&PublicKeyType::PublicKeyTypeEd25519)?;
         signed.add(tx)?;
         Ok(Self {
@@ -41,11 +41,11 @@ impl<'a> Envelope<'a> {
           footprint: None,
         })
       }
-      TransactionEnvelope::Tx(envelope) => Self::open_current(envelope),
+      TransactionEnvelope::Tx(envelope) => Self::open_current(network, envelope),
       TransactionEnvelope::TxFeeBump(envelope) => {
         let FeeBumpTransactionInnerTx::Tx(inner) = &envelope.tx.inner_tx;
-        let inner = Self::open_current(inner)?;
-        let mut signed = Signed::open(EnvelopeType::TxFeeBump)?;
+        let inner = Self::open_current(network, inner)?;
+        let mut signed = Signed::open(network, EnvelopeType::TxFeeBump)?;
         signed.add(&envelope.tx)?;
         Ok(Self {
           hash: signed.hash(),
@@ -57,9 +57,9 @@ impl<'a> Envelope<'a> {
     }
   }
 
-  fn open_current(envelope: &'a TransactionV1Envelope) -> Result<Self> {
+  fn open_current(network: Network, envelope: &'a TransactionV1Envelope) -> Result<Self> {
     let source = (&envelope.tx.source_account).into();
-    let mut signed = Signed::open(EnvelopeType::Tx)?;
+    let mut signed = Signed::open(network, EnvelopeType::Tx)?;
     signed.add(&envelope.tx)?;
     let footprint = match &envelope.tx.ext {
       TransactionExt::V0 => None,
@@ -81,9 +81,9 @@ impl<'a> Envelope<'a> {
 struct Signed(Limited<Sha256>);
 
 impl Signed {
-  fn open(kind: EnvelopeType) -> Result<Self> {
+  fn open(network: Network, kind: EnvelopeType) -> Result<Self> {
     let mut signed = Self(Limited::new(
-      Sha256::new_with_prefix(PUBNET),
+      Sha256::new_with_prefix(network.id()),
       Limits::none(),
     ));
     signed.add(&kind)?;

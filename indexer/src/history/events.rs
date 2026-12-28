@@ -8,13 +8,8 @@ use stellar_xdr::{
 
 use crate::error::{Error, Result};
 use crate::history::model::{Address, Token};
+use crate::network::Network;
 use crate::verify::sha256;
-
-/// Hash of "Public Global Stellar Network ; September 2015".
-pub const PUBNET: [u8; 32] = [
-  0x7a, 0xc3, 0x39, 0x97, 0x54, 0x4e, 0x31, 0x75, 0xd2, 0x66, 0xbd, 0x02, 0x24, 0x39, 0xb2, 0x2c,
-  0xdb, 0x16, 0x50, 0x8c, 0x01, 0x16, 0x3f, 0x26, 0xe5, 0xcb, 0x2a, 0x3e, 0x10, 0x45, 0xa9, 0x79,
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MovementKind {
@@ -45,7 +40,7 @@ pub struct TokenEvent<'a> {
 }
 
 pub fn movement(event: &ContractEvent) -> Result<Option<Movement>> {
-  let event = token_event(event)?;
+  let event = token_event(Network::Mainnet, event)?;
   Ok(event.map(|event| Movement {
     kind: event.kind,
     token: event.token,
@@ -57,7 +52,7 @@ pub fn movement(event: &ContractEvent) -> Result<Option<Movement>> {
 
 /// None for every other event, also for one that has the name of a token event
 /// but moves no amount, such as a unique item.
-pub fn token_event(event: &ContractEvent) -> Result<Option<TokenEvent<'_>>> {
+pub fn token_event(network: Network, event: &ContractEvent) -> Result<Option<TokenEvent<'_>>> {
   if event.type_ != ContractEventType::Contract {
     return Ok(None);
   }
@@ -77,7 +72,7 @@ pub fn token_event(event: &ContractEvent) -> Result<Option<TokenEvent<'_>>> {
   };
   Ok(Some(TokenEvent {
     kind,
-    token: token_of(contract, parties)?,
+    token: token_of(network, contract, parties)?,
     from,
     to,
     amount,
@@ -137,10 +132,10 @@ fn moved_amount(data: &ScVal) -> Option<i128> {
 
 // any contract can write the name of an asset into its event, so the name
 // counts only when the event comes from the contract of that asset
-fn token_of(contract: &ContractId, topics: &[ScVal]) -> Result<Token> {
+fn token_of(network: Network, contract: &ContractId, topics: &[ScVal]) -> Result<Token> {
   if let Some(ScVal::String(name)) = topics.last()
     && let Some(asset) = asset_named(name.0.as_slice())
-    && contract_of(ContractIdPreimage::Asset(asset.clone()))? == contract.0.0
+    && contract_of(network, ContractIdPreimage::Asset(asset.clone()))? == contract.0.0
   {
     return Ok(Token::from(&asset));
   }
@@ -173,9 +168,9 @@ fn padded<const N: usize>(code: &str) -> Option<[u8; N]> {
 }
 
 /// Address of the contract that a creation with this input makes.
-pub fn contract_of(contract_id_preimage: ContractIdPreimage) -> Result<[u8; 32]> {
+pub fn contract_of(network: Network, contract_id_preimage: ContractIdPreimage) -> Result<[u8; 32]> {
   let preimage = HashIdPreimage::ContractId(HashIdPreimageContractId {
-    network_id: Hash(PUBNET),
+    network_id: Hash(network.id()),
     contract_id_preimage,
   });
   sha256(&preimage)
@@ -258,12 +253,12 @@ mod tests {
 
   fn usdc_contract() -> [u8; 32] {
     let asset = asset_named(USDC.as_bytes()).unwrap();
-    contract_of(ContractIdPreimage::Asset(asset)).unwrap()
+    contract_of(Network::Mainnet, ContractIdPreimage::Asset(asset)).unwrap()
   }
 
   #[test]
   fn knows_the_contracts_of_two_assets() {
-    let native = contract_of(ContractIdPreimage::Asset(Asset::Native)).unwrap();
+    let native = contract_of(Network::Mainnet, ContractIdPreimage::Asset(Asset::Native)).unwrap();
     for (contract, wanted) in [
       (
         native,

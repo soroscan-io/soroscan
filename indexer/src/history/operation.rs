@@ -13,6 +13,7 @@ use crate::history::claims::{Claim, claims};
 use crate::history::events::{Movement, contract_of};
 use crate::history::model::{Address, Amount, Kind, Side, Token};
 use crate::history::sums::Total;
+use crate::network::Network;
 
 /// An operation together with what it did.
 pub struct Step<'a> {
@@ -362,7 +363,10 @@ fn host_function(
 }
 
 fn created_contract(preimage: &ContractIdPreimage) -> Result<Address> {
-  Ok(Address::Contract(contract_of(preimage.clone())?))
+  Ok(Address::Contract(contract_of(
+    Network::Mainnet,
+    preimage.clone(),
+  )?))
 }
 
 // a wallet that is a contract lets somebody else send its transactions, so
