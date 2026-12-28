@@ -11,10 +11,10 @@ import { ValueBar } from "@/features/entity-shell";
 import { ProjectWords } from "@/features/projects/words";
 import { chainNow } from "@/lib/clock";
 import { pulseOf } from "@/lib/curve";
-import type { Project } from "@/lib/labels";
+import type { Award, Project } from "@/lib/labels";
 import { sinceWhen, type ProjectEntry } from "@/lib/project-order";
 import type { Findings } from "@/lib/project-search";
-import type { TotalUse } from "@/lib/projects";
+import { communityAwardsOf, type TotalUse } from "@/lib/projects";
 import { cn } from "@/lib/utils";
 
 const PICTURE_SIZE = 48;
@@ -73,13 +73,21 @@ function Tokens({ tokens }: Pick<Project, "tokens">) {
   );
 }
 
-/** What there is to know at a glance: its use, or else its tokens. */
+function Funded({ awards }: { awards: Award[] }) {
+  const [{ round }] = awards;
+  return awards.length > 1 ? (
+    `Funded by SCF ${awards.length} times`
+  ) : (
+    <span>
+      Funded by SCF in {round.startsWith("#") ? "round " : ""}
+      <UntrustedText value={round} maxLength={12} />
+    </span>
+  );
+}
+
+/** What there is to know at a glance: its use, its tokens, or who paid for it. */
 function LastLine({
-  entry: {
-    project: { tokens },
-    contracts,
-    use,
-  },
+  entry: { project, contracts, use },
   isCounting,
   note,
 }: {
@@ -87,6 +95,8 @@ function LastLine({
   isCounting: boolean;
   note: Note;
 }) {
+  const { tokens } = project;
+  const awards = communityAwardsOf(project);
   const content =
     isCounting && contracts > 0 ? (
       <ValueBar className="h-4 w-44" />
@@ -94,12 +104,15 @@ function LastLine({
       <Use use={use} note={note} />
     ) : tokens.length > 0 ? (
       <Tokens tokens={tokens} />
-    ) : (
-      use &&
-      (use.firstCalledAt === undefined
-        ? "Not called this week"
-        : "Its first day is not over yet")
-    );
+    ) : use ? (
+      use.firstCalledAt === undefined ? (
+        "Not called this week"
+      ) : (
+        "Its first day is not over yet"
+      )
+    ) : awards.length > 0 ? (
+      <Funded awards={awards} />
+    ) : null;
   return content && <div className={LAST_LINE}>{content}</div>;
 }
 

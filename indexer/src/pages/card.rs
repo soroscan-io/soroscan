@@ -13,7 +13,7 @@ use super::address::{Network, Place, Token};
 use super::face::{Face, Rgb};
 use super::facts::Page;
 use super::horizon::Fact;
-use super::list::{Mark, Project, ReportedWebsite};
+use super::list::{Award, Mark, Project, ReportedWebsite};
 use super::texts::{REPLACED, warning_word};
 use super::words::{count, grouped, large, moment, month, short};
 
@@ -255,7 +255,10 @@ impl Page<'_> {
   }
 
   fn project_card(&self, project: &Project) -> Option<Card> {
-    let behind = Face::of_address(project.addresses.first()?)?;
+    let behind = match project.addresses.first() {
+      Some(address) => Face::of_address(address)?,
+      None => Face::of_token(&project.name),
+    };
     let token = project.tokens.first();
     let face = token.map(|token| Face::of_token(&token.code));
     let face = face.unwrap_or_else(|| behind.clone());
@@ -272,9 +275,17 @@ impl Page<'_> {
     let known = known.into_iter().filter(|(many, _)| *many > 0);
     let known = known.map(|(many, noun)| number(&count(many, noun)));
     card.numbers = calls.into_iter().chain(known).take(2).collect();
-    if card.numbers.is_empty() {
+    let awards: Vec<&Award> = project.community_awards().collect();
+    if !project.addresses.is_empty() && card.numbers.is_empty() {
       let accounts = count(project.addresses.len(), "known account");
       card.numbers.push(number(&accounts));
+    }
+    // there is always one where no address is known
+    if let ([], Some(award)) = (card.numbers.as_slice(), awards.first()) {
+      card.numbers.push(match awards.len() {
+        1 => (award.round.clone(), "Community Fund round".to_owned()),
+        many => (many.to_string(), "Community Fund awards".to_owned()),
+      });
     }
     Some(card)
   }
@@ -449,6 +460,12 @@ mod tests {
         None,
         None,
         "Swap | DeFi | 1,234,571 Calls in 7 days | 3 Known contracts",
+      ),
+      (
+        "/project/new-library".to_owned(),
+        None,
+        None,
+        "New library | Tool | #44 Community Fund round",
       ),
       (
         "/ledger/66221000".to_owned(),

@@ -4,7 +4,7 @@
 //! them. What has to be read first, such as a report, stands first.
 
 use super::address::{Place, Token};
-use super::list::{List, Mark, Name, Project, ReportedWebsite};
+use super::list::{Award, List, Mark, Name, Project, ReportedWebsite};
 use super::words::{plain, short};
 
 const OF_THE_SITE: &str = "Explore Stellar and Soroban on-chain: transactions, accounts, assets, smart contracts, and ledgers, on mainnet, testnet, and futurenet.";
@@ -27,7 +27,7 @@ struct Group {
   description: &'static str,
 }
 
-const GROUPS: [Group; 7] = [
+const GROUPS: [Group; 8] = [
   Group {
     tab: "all",
     kinds: &[],
@@ -59,16 +59,22 @@ const GROUPS: [Group; 7] = [
     description: "Who brings shares of funds, bonds and other things from outside the network to Stellar, and the tokens that stand for them.",
   },
   Group {
+    tab: "apps",
+    kinds: &["app", "game"],
+    title: "Apps and games on Stellar",
+    description: "Games, and apps for work, learning, art and more, that people build on Stellar.",
+  },
+  Group {
     tab: "infrastructure",
-    kinds: &["bridge", "oracle", "tool"],
+    kinds: &["bridge", "oracle", "tool", "service", "foundation"],
     title: "Bridges, oracles and tools on Stellar",
-    description: "What other projects on Stellar build on: ways to other networks, prices from outside, and tools.",
+    description: "What other projects on Stellar build on: ways to other networks, prices from outside, tools and services.",
   },
   Group {
     tab: "more",
     kinds: &[],
     title: "More projects on Stellar",
-    description: "Games, foundations and everything else that people build on Stellar, with contracts, tokens and accounts.",
+    description: "Everything else that people build on Stellar, with contracts, tokens and accounts.",
   },
 ];
 
@@ -112,7 +118,7 @@ pub fn text_of(place: &Place, list: &List) -> Text {
     Place::Project(id) => match list.project(id) {
       Some(project) => Text {
         title: format!("{} on Stellar", project.name),
-        description: what_is_known(project),
+        description: how_it_stands(project),
       },
       None => of_the_site("Project"),
     },
@@ -244,6 +250,17 @@ pub fn who_it_is(name: &Name, thing: &str, list: &List) -> String {
   format!("{known} is {article} {kind} {thing}{owner} on Stellar{replaced}.")
 }
 
+/// What an award is called by those who gave it.
+pub fn award_word(award: &Award) -> &'static str {
+  match award.program.as_str() {
+    "scf-build" => "Build Award",
+    "scf-legacy" => "Legacy Award",
+    "scf-liquidity" => "Liquidity Award",
+    "scf-public-goods" => "Public Goods Award",
+    _ => "Award",
+  }
+}
+
 // there can be more of them than the list names
 fn what_is_known(project: &Project) -> String {
   let contracts = project.contracts().count();
@@ -255,8 +272,19 @@ fn what_is_known(project: &Project) -> String {
   if known.is_empty() {
     known.push(format!("{} of its accounts", project.addresses.len()));
   }
+  known.join(" and ")
+}
+
+fn how_it_stands(project: &Project) -> String {
   let about = plain(&project.about, LONGEST_ABOUT);
-  format!("{about} Soroscan knows {} on Stellar.", known.join(" and "))
+  if project.is_gone {
+    format!("{about} It is no longer online.")
+  } else if project.addresses.is_empty() {
+    format!("{about} Its contracts and accounts on Stellar are not known yet.")
+  } else {
+    let known = what_is_known(project);
+    format!("{about} Soroscan knows {known} on Stellar.")
+  }
 }
 
 // anybody can take the name of a token, so its issuer is always named too

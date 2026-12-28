@@ -63,6 +63,11 @@ export function ProjectWords({
             />
           </span>
         ) : null}
+        {project.isGone ? (
+          <span className="text-xs text-muted-foreground">
+            No longer online
+          </span>
+        ) : null}
       </p>
       <p className="text-pretty text-muted-foreground">
         <UntrustedText value={project.about} marksIn={findings?.marksIn} />

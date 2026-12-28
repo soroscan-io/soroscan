@@ -277,3 +277,17 @@ test.each([
 ])("%s is not corrected", (_, text) => {
   expect(search.correct(text)).toBeUndefined();
 });
+
+test("the short name of the fund finds those that it paid for", () => {
+  const award = { program: "scf-build", round: "#1", source: "https://a.test" };
+  const paid = searchIn([{ ...LI_FI, funding: [award] }, SUSHI, BLEND], names);
+  expect([...paid.find("SCF").hits]).toEqual([
+    [
+      LI_FI.id,
+      {
+        misfit: 5,
+        because: { what: "Funded by", text: "Stellar Community Fund" },
+      },
+    ],
+  ]);
+});

@@ -19,6 +19,7 @@ const MAX_BYTES: usize = 8 << 20;
 
 const LONGEST_NAME: usize = 60;
 const LONGEST_KIND: usize = 30;
+const LONGEST_ROUND: usize = 12;
 const LONGEST_ABOUT: usize = 400;
 const LONGEST_NOTE: usize = 200;
 const LONGEST_ID: usize = 40;
@@ -55,6 +56,17 @@ pub struct Name {
   pub needs_memo: bool,
 }
 
+/// Money that a program for builders gave a project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Award {
+  /// Such as "scf-build".
+  pub program: String,
+  /// A number such as "#44", or a time such as "Q4 2026".
+  pub round: String,
+  /// The page of the program that says so.
+  pub source: Url,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
   pub id: String,
@@ -67,8 +79,11 @@ pub struct Project {
   pub tokens: Vec<Token>,
   /// Only of those that look different from the project.
   token_logos: Vec<(Token, Url)>,
-  /// At least one, in the order of the list.
+  /// In the order of the list, none as long as nobody could prove one.
   pub addresses: Vec<String>,
+  pub funding: Vec<Award>,
+  /// Nobody can use it anymore, as far as its website tells.
+  pub is_gone: bool,
 }
 
 impl Project {
@@ -82,6 +97,12 @@ impl Project {
       .addresses
       .iter()
       .filter(|address| address.starts_with('C'))
+  }
+
+  /// What it got from the Stellar Community Fund.
+  pub fn community_awards(&self) -> impl Iterator<Item = &Award> {
+    let is_of_the_fund = |award: &&Award| award.program.starts_with("scf-");
+    self.funding.iter().filter(is_of_the_fund)
   }
 
   /// Those that do more than issue the tokens it names anyway.
@@ -309,6 +330,15 @@ fn read_name(entry: &Entry, projects: &[Project]) -> Option<Name> {
   })
 }
 
+fn read_award(entry: &Value) -> Option<Award> {
+  let entry = entry.as_object()?;
+  Some(Award {
+    program: full_text(entry, "program")?.to_owned(),
+    round: plain(full_text(entry, "round")?, LONGEST_ROUND),
+    source: link(entry, "source")?,
+  })
+}
+
 fn read_project(
   entry: &Value,
   owned: &mut HashMap<&str, Vec<String>>,
@@ -318,7 +348,17 @@ fn read_project(
   let id = text(entry, "id").filter(|id| is_project_id(id))?;
   let [name, kind, about] = ["name", "kind", "about"].map(|field| full_text(entry, field));
   let (name, kind, about) = (name?, kind?, about?);
-  let addresses = owned.remove(id)?;
+  let addresses = owned.remove(id).unwrap_or_default();
+  let funding = entry.get("funding").and_then(Value::as_array);
+  let funding: Vec<Award> = funding
+    .into_iter()
+    .flatten()
+    .filter_map(read_award)
+    .collect();
+  // one of the two has to show that it is real
+  if addresses.is_empty() && funding.is_empty() {
+    return None;
+  }
   let mut tokens: Vec<Token> = Vec::new();
   let given = entry.get("tokens").and_then(Value::as_array);
   for token in given.into_iter().flatten().filter_map(Value::as_str) {
@@ -343,6 +383,8 @@ fn read_project(
     token_logos: token_logos.collect(),
     tokens,
     addresses,
+    funding,
+    is_gone: entry.get("gone") == Some(&Value::Bool(true)),
   })
 }
 
@@ -399,7 +441,15 @@ mod tests {
     let websites: Vec<&String> = list.websites.keys().collect();
     assert_eq!(websites, ["bad.example", "xn--bcher-kva.example"]);
     let ids: Vec<&str> = list.projects.iter().map(|one| one.id.as_str()).collect();
-    assert_eq!(ids, ["big-bank", "swap", "cheap-loans"]);
+    // without an address the proof of an award is enough, but not its name
+    assert_eq!(
+      ids,
+      ["big-bank", "swap", "cheap-loans", "new-library", "old-game"]
+    );
+    let library = list.project("new-library").unwrap();
+    assert!(library.addresses.is_empty() && !library.is_gone);
+    assert_eq!(library.funding.len(), 1);
+    assert!(list.project("old-game").unwrap().is_gone);
     let swap = list.project("swap").unwrap();
     assert_eq!(swap.tokens.len(), 1);
     assert_eq!(swap.contracts().count(), 3);

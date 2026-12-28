@@ -3,6 +3,7 @@ import type { CountedContract } from "@/lib/indexer/client";
 import type { Project } from "@/lib/labels";
 import {
   addUp,
+  communityAwardsOf,
   contractsOf,
   groupOf,
   mostCalledFirst,
@@ -38,7 +39,7 @@ export function entriesOf(
 }
 
 /** What a list can be kept to, by its name in the url. */
-export type Filter = "called" | "token" | "open-source";
+export type Filter = "called" | "token" | "open-source" | "funded";
 
 export const FILTERS: Record<
   Filter,
@@ -63,6 +64,11 @@ export const FILTERS: Record<
     label: "Open source",
     words: "with open source code",
     isMet: ({ project }) => project.sourceCode !== undefined,
+  },
+  funded: {
+    label: "Funded by SCF",
+    words: "funded by the Stellar Community Fund",
+    isMet: ({ project }) => communityAwardsOf(project).length > 0,
   },
 };
 
@@ -98,6 +104,20 @@ function growthOf({ use }: ProjectEntry): number | undefined {
     : calls / callsBefore - 1;
 }
 
+/** How little there is to see: nothing known yet, or nothing left. */
+function emptinessOf({ calls = 0, project }: ProjectEntry): number {
+  if (calls > 0) {
+    return 0;
+  }
+  return project.isGone ? 2 : Number(project.addresses.length === 0);
+}
+
+function mostToSeeFirst(entries: ProjectEntry[]): ProjectEntry[] {
+  return mostCalledFirst(entries).toSorted(
+    (a, b) => emptinessOf(a) - emptinessOf(b),
+  );
+}
+
 const NOT_KNOWN = -2; // below the largest fall there can be
 
 /** Whatever makes two of them equal, the most called one goes first. */
@@ -117,7 +137,7 @@ export function inOrder(
     newest: ({ use }) => Date.parse(use?.inUseSince ?? "") || 0,
   };
   const amountOf = amounts[sort];
-  return mostCalledFirst(entries).toSorted((a, b) => amountOf(b) - amountOf(a));
+  return mostToSeeFirst(entries).toSorted((a, b) => amountOf(b) - amountOf(a));
 }
 
 const RISE = 0.1;
@@ -164,7 +184,7 @@ export function similarTo(
   );
   const isSameKind = (entry: ProjectEntry) =>
     Number(entry.project.kind === project.kind);
-  return mostCalledFirst(others).toSorted(
+  return mostToSeeFirst(others).toSorted(
     (a, b) => isSameKind(b) - isSameKind(a),
   );
 }

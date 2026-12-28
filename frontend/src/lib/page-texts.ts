@@ -157,12 +157,21 @@ function whatIsKnown(project: Project): string {
   return known.join(" and ") || `${project.addresses.length} of its accounts`;
 }
 
+function howItStands(project: Project): string {
+  if (project.isGone) {
+    return "It is no longer online.";
+  }
+  return project.addresses.length === 0
+    ? "Its contracts and accounts on Stellar are not known yet."
+    : `Soroscan knows ${whatIsKnown(project)} on Stellar.`;
+}
+
 export function projectText(project?: Project): PageText {
   return project === undefined
     ? { title: titled("Project") }
     : {
         title: titled(`${plain(project.name, LONGEST.name)} on Stellar`),
-        description: `${plain(project.about, LONGEST.about)} Soroscan knows ${whatIsKnown(project)} on Stellar.`,
+        description: `${plain(project.about, LONGEST.about)} ${howItStands(project)}`,
       };
 }
 

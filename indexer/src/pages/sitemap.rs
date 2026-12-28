@@ -55,7 +55,7 @@ mod tests {
     let list = list();
     let sitemap = write(Network::Mainnet, &list);
     let mut found = addresses(&sitemap);
-    assert_eq!(found.len(), 5 + 3 + 13 + 2);
+    assert_eq!(found.len(), 5 + 5 + 13 + 2);
     for address in &found {
       let page = asked(address, &list);
       let path = page.place.path().unwrap();
@@ -63,7 +63,7 @@ mod tests {
     }
     found.sort_unstable();
     found.dedup();
-    assert_eq!(found.len(), 5 + 3 + 13 + 2);
+    assert_eq!(found.len(), 5 + 5 + 13 + 2);
     assert!(sitemap.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset "));
     assert!(sitemap.ends_with("</urlset>\n"));
   }

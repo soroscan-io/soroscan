@@ -205,7 +205,10 @@ function Answer({
   if (finder.removed !== undefined) {
     return <Removed problem={finder.removed} />;
   }
-  const isSettled = isSearch({ text }) || (group === all && !isUndecided);
+  const isSettled =
+    isSearch({ text }) ||
+    group.words.length === 0 ||
+    (group === all && !isUndecided);
   return (
     <>
       <Warnings text={text} />

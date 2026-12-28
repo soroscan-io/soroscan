@@ -67,12 +67,13 @@ pub enum Place {
 }
 
 /// The tabs of the page with all projects.
-pub const TABS: [&str; 7] = [
+pub const TABS: [&str; 8] = [
   "all",
   "defi",
   "stablecoins",
   "payments",
   "rwa",
+  "apps",
   "infrastructure",
   "more",
 ];

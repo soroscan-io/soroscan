@@ -4,6 +4,8 @@ import type { Project } from "@/lib/labels";
 import {
   accountsOf,
   addUp,
+  awardWord,
+  communityAwardsOf,
   contractsOf,
   groupOf,
   GROUPS,
@@ -41,8 +43,10 @@ test.each([
   ["bridge", "infrastructure", "Bridge"],
   ["oracle", "infrastructure", "Oracle"],
   ["tool", "infrastructure", "Tool"],
-  ["game", "more", "Game"],
-  ["foundation", "more", "Foundation"],
+  ["service", "infrastructure", "Service"],
+  ["foundation", "infrastructure", "Foundation"],
+  ["game", "apps", "Game"],
+  ["app", "apps", "App"],
   // a kind that the list got after this site was made
   ["insurance", "more", "Insurance"],
 ])("a project of the kind %s is in the tab %s", (kind, tab, word) => {
@@ -98,6 +102,27 @@ test("an account that only issues the tokens of a project is not listed twice", 
   expect(accounts("exchange")).toEqual([ISSUER, TREASURY]);
   expect(accounts("issuer", [])).toEqual([ISSUER, TREASURY]);
   expect(contractsOf(BLEND)).toEqual([POOL, ROUTER]);
+});
+
+test("an award is called what those who gave it call it", () => {
+  const source = "https://fund.example";
+  const award = (program: string) => ({ program, round: "#1", source });
+  expect(
+    ["scf-build", "scf-legacy", "scf-liquidity", "scf-public-goods"].map(
+      (program) => awardWord(award(program)),
+    ),
+  ).toEqual([
+    "Build Award",
+    "Legacy Award",
+    "Liquidity Award",
+    "Public Goods Award",
+  ]);
+  // a program that the list got after this site was made
+  expect(awardWord(award("scf-research"))).toBe("Award");
+
+  const funding = [award("scf-build"), award("somebody-else")];
+  expect(communityAwardsOf({ ...BLEND, funding })).toEqual([funding[0]]);
+  expect(communityAwardsOf(BLEND)).toEqual([]);
 });
 
 function countsOf(...entries: Partial<CountedContract>[]) {

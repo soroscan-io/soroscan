@@ -135,6 +135,34 @@ test("a list can be put in order by each of its sides", () => {
   ]);
 });
 
+test("those with nothing to see go last, and by name among their like", () => {
+  const entries = listOf(
+    counted("Closed", {}, { addresses: ["CClosed"], isGone: true }),
+    counted("Closed but called", { calls: 3 }, { isGone: true }),
+    counted("Unknown", {}, { addresses: [] }),
+    counted("Empty", {}, { addresses: [] }),
+    counted("Quiet"),
+  );
+  const expected = ["Closed but called", "Quiet", "Empty", "Unknown", "Closed"];
+  expect(namesOf(inOrder(entries, "used"))).toEqual(expected);
+  const [other] = counted("Other");
+  expect(namesOf(similarTo(other, entries))).toEqual(expected);
+  // whoever wants the names in order gets them so
+  expect(namesOf(inOrder(entries, "name")).at(0)).toBe("Closed");
+});
+
+test("a list can be kept to those that the community paid for", () => {
+  const award = (program: string) => ({
+    funding: [{ program, round: "#1", source: "https://fund.example" }],
+  });
+  const entries = listOf(
+    counted("Paid", {}, award("scf-build")),
+    counted("Paid by others", {}, award("somebody-else")),
+    counted("Unpaid"),
+  );
+  expect(namesOf(kept(entries, ["funded"]))).toEqual(["Paid"]);
+});
+
 test("a change counts only between two weeks with enough calls", () => {
   expect(namesOf(inOrder(ENTRIES, "rising"))).toEqual([
     "doubled",

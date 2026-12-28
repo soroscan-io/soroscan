@@ -10,7 +10,7 @@ use super::html::{Head, Markup};
 use super::index::{Numbers, Use};
 use super::list::{List, Mark, Name, Project, ReportedWebsite};
 use super::operation::Piece;
-use super::texts::{self, Text, is_in, text_of, who_it_is};
+use super::texts::{self, Text, award_word, is_in, text_of, who_it_is};
 use super::words::{count, day, grouped, large, moment, month, plain, short};
 
 // what every page has that is not about one thing
@@ -399,6 +399,17 @@ impl<'a> Page<'a> {
       body.raw("<h2>Accounts</h2>\n<ul>\n");
       for address in accounts {
         self.item(&mut body, address);
+      }
+      body.raw("</ul>\n");
+    }
+    let mut awards = project.community_awards().peekable();
+    if awards.peek().is_some() {
+      body.raw("<h2>Funding</h2>\n<ul>\n");
+      for award in awards {
+        let name = format!("{}, {}", award_word(award), award.round);
+        body.raw("<li>Stellar Community Fund: ");
+        body.link(award.source.as_str(), &name);
+        body.raw("</li>\n");
       }
       body.raw("</ul>\n");
     }
@@ -1188,6 +1199,17 @@ mod tests {
   }
 
   #[test]
+  fn a_project_says_who_paid_for_it() {
+    let (head, markup) = page("/project/new-library", None, None);
+    assert!(head.description.ends_with("are not known yet."));
+    assert!(markup.contains(
+      r#"<li>Stellar Community Fund: <a href="https://fund.example/new-library"><bdi>Build Award, #44</bdi></a></li>"#
+    ));
+    let (_, markup) = page("/project/swap", None, None);
+    assert!(!markup.contains("Community Fund"));
+  }
+
+  #[test]
   fn every_link_is_the_address_of_a_page() {
     let mut links = 0;
     for case in cases()["pages"].as_array().unwrap() {
@@ -1206,7 +1228,10 @@ mod tests {
       let (_, markup) = Page::new(&asked(path, &list), &known).write();
       for link in markup.as_str().split("<a href=\"").skip(1) {
         let (link, _) = link.split_once('"').unwrap();
-        if link == "https://bank.example/" || link == "https://www.swap.example/" {
+        let is_outside = ["bank", "www.swap", "fund"]
+          .iter()
+          .any(|name| link.starts_with(&format!("https://{name}.example/")));
+        if is_outside {
           continue;
         }
         let Asked { network, place, .. } = asked(link, &list);

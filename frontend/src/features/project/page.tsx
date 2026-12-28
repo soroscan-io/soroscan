@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LayoutGrid } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router";
 import { Explanation, PartNotLoaded } from "@/components/explanation";
 import { OutsideLink } from "@/components/outside-link";
-import { Columns } from "@/components/panel";
+import { Notice } from "@/components/notice";
+import { Columns, Panel } from "@/components/panel";
 import {
   ProjectPicture,
   ProjectPictureSkeleton,
@@ -16,6 +17,7 @@ import { CallGrowth } from "@/features/contracts/growth";
 import { EntityShell, Facts, ValueBar } from "@/features/entity-shell";
 import { Accounts } from "@/features/project/accounts";
 import { Calls } from "@/features/project/calls";
+import { Funding } from "@/features/project/funding";
 import { linksOf, type ProjectLink } from "@/features/project/links";
 import { MoreProjects, MoreProjectsSkeleton } from "@/features/project/more";
 import { ProjectStats, ProjectStatsSkeleton } from "@/features/project/stats";
@@ -31,6 +33,7 @@ import {
   useLabels,
   type Labels,
   type Project,
+  type ReportedWebsite,
 } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { projectText } from "@/lib/page-texts";
@@ -38,6 +41,7 @@ import { BLOCKS, UNKNOWN } from "@/lib/pixel-drawings";
 import {
   accountsOf,
   addUp,
+  communityAwardsOf,
   contractsOf,
   kindPath,
   kindWord,
@@ -123,6 +127,32 @@ function Contracts({
   );
 }
 
+function NoAddresses({ project: { name } }: { project: Project }) {
+  return (
+    <Panel title="Contracts and accounts">
+      <p className="text-muted-foreground">
+        None are known to be its own yet.{" "}
+        <OutsideLink href={listForm("correction", { subject: name })}>
+          Do you know one?
+        </OutsideLink>
+      </p>
+    </Panel>
+  );
+}
+
+/** What a warning goes before: a report first, as the worse of the two. */
+function noticeFor({ isGone }: Project, reported?: ReportedWebsite): ReactNode {
+  if (reported !== undefined) {
+    return <WebsiteNotice website={reported} whose="of this project" />;
+  }
+  return isGone ? (
+    <Notice>
+      This project is no longer online. An old link to it can lead to somebody
+      else.
+    </Notice>
+  ) : undefined;
+}
+
 function KnownProject({
   project,
   names,
@@ -132,7 +162,8 @@ function KnownProject({
   names: Labels["names"];
   projects: Project[];
 }) {
-  const { tokens } = project;
+  const { tokens, addresses } = project;
+  const awards = communityAwardsOf(project);
   const contracts = useMemo(() => contractsOf(project), [project]);
   const accounts = accountsOf(project, names);
   const { entries, query, isCounting, isUncounted } = useCounted(projects);
@@ -142,10 +173,14 @@ function KnownProject({
   const hasContracts = contracts.length > 0;
   const itsOwn = (
     <>
+      {addresses.length === 0 && !project.isGone ? (
+        <NoAddresses project={project} />
+      ) : null}
       {tokens.length > 0 ? <Tokens tokens={tokens} /> : null}
       {accounts.length > 0 ? (
         <Accounts accounts={accounts} names={names} />
       ) : null}
+      {awards.length > 0 ? <Funding awards={awards} /> : null}
     </>
   );
   const others = (
@@ -161,7 +196,7 @@ function KnownProject({
       picture={(size, squares) => (
         <ProjectPicture project={project} size={size} face={squares} />
       )}
-      art={identiconFace(project.addresses[0]) ?? undefined}
+      art={identiconFace(addresses[0] ?? "") ?? undefined}
       hasWarning={reported !== undefined}
       about={
         <>
@@ -171,9 +206,7 @@ function KnownProject({
           <Links project={project} links={links} />
         </>
       }
-      notice={
-        reported && <WebsiteNotice website={reported} whose="of this project" />
-      }
+      notice={noticeFor(project, reported)}
       stats={
         // the list of tokens right below would say the same as their number
         hasContracts ? (

@@ -85,6 +85,16 @@ interface ProjectToken extends IssuedToken {
   logo?: string;
 }
 
+/** Money that a program for builders gave a project. */
+export interface Award {
+  /** for example "scf-build"; the list can be ahead of those this site knows */
+  program: string;
+  /** a number such as "#44", or a time such as "Q4 2026" */
+  round: string;
+  /** the page of the program that says so */
+  source: string;
+}
+
 /** Who builds something on Stellar, and what is known to be theirs. */
 export interface Project {
   /** its name in the address of its page */
@@ -101,8 +111,12 @@ export interface Project {
   sourceCode?: string;
   /** the main one first */
   tokens: ProjectToken[];
-  /** at least one, in the order of the list */
+  /** in the order of the list; none as long as nobody could prove one */
   addresses: string[];
+  /** missing when it is not known to have any */
+  funding?: Award[];
+  /** nobody can use it anymore, as far as its website tells */
+  isGone?: boolean;
 }
 
 /** Soroscan's public list of known names, projects, and what was reported. */
@@ -220,6 +234,16 @@ function tokensOf(
   });
 }
 
+function readFunding(value: unknown): Award[] | undefined {
+  const awards = (Array.isArray(value) ? value : []).flatMap((entry) => {
+    const { program, round, source } = (entry ?? {}) as Record<string, unknown>;
+    return isText(program) && isText(round) && isLink(source)
+      ? [{ program, round, source }]
+      : [];
+  });
+  return awards.length === 0 ? undefined : awards;
+}
+
 /** A link or a token that is not what it should be is left out alone. */
 function readProject(
   entry: unknown,
@@ -228,13 +252,15 @@ function readProject(
 ): Project | undefined {
   const record = (entry ?? {}) as Record<string, unknown>;
   const { id, name, kind, about, website, docs } = record;
-  const addresses = byProject.get(id);
+  const addresses = byProject.get(id) ?? [];
+  const funding = readFunding(record.funding);
   if (
     !isProjectId(id) ||
     !isText(name) ||
     !isText(kind) ||
     !isText(about) ||
-    addresses === undefined
+    // one of the two has to show that it is real
+    (addresses.length === 0 && funding === undefined)
   ) {
     return undefined;
   }
@@ -249,6 +275,8 @@ function readProject(
     sourceCode: isLink(record.source_code) ? record.source_code : undefined,
     tokens: tokensOf(record, addresses, labelUrls),
     addresses,
+    funding,
+    isGone: record.gone === true || undefined,
   };
 }
 
