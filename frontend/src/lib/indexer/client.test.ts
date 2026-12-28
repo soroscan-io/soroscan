@@ -6,6 +6,7 @@ import {
   fetchContractCounts,
   fetchContractTransactions,
   fetchIndexStatus,
+  fetchTransactionLedgers,
   indexerAvailable,
   INDEXER_PAGE,
 } from "./client";
@@ -116,6 +117,37 @@ test("refuses to call a network with no indexer", async () => {
   await expect(
     fetchContractTransactions("testnet", CONTRACT),
   ).rejects.toThrowError(/no indexer/);
+});
+
+test("says in which ledgers a transaction can be", async () => {
+  const hash = "ab".repeat(32);
+  const fetchMock = stubIndexer(200, {
+    ledgers: [12761110, 38918910],
+    first_ledger: 3,
+    last_ledger: 66200000,
+  });
+
+  await expect(fetchTransactionLedgers("mainnet", hash)).resolves.toEqual({
+    ledgers: [12761110, 38918910],
+    firstLedger: 3,
+    lastLedger: 66200000,
+  });
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(
+    new RegExp(`/transactions/${hash}/ledgers$`),
+  );
+});
+
+test.each([
+  { ledgers: ["3"], first_ledger: 3, last_ledger: 9 },
+  { ledgers: [-3], first_ledger: 3, last_ledger: 9 },
+  { ledgers: null, first_ledger: 3, last_ledger: 9 },
+  { ledgers: [], last_ledger: 9 },
+])("does not guess where a transaction is from %j", async (body) => {
+  stubIndexer(200, body);
+
+  await expect(
+    fetchTransactionLedgers("mainnet", "ab".repeat(32)),
+  ).rejects.toThrow("malformed");
 });
 
 test("says how far the index has read", async () => {

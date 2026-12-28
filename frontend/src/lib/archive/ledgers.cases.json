@@ -1,0 +1,2397 @@
+[
+  {
+    "about": "the first transaction there was",
+    "ledger": {
+      "sequence": 3,
+      "hash": "ec168d452542589dbc2d0eb6d58c74b9bb2ccb93bba879a3b3fa73fdfa730182",
+      "closed_at": "2015-09-30T17:15:54Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 3,
+      "protocol_version": 1,
+      "paging_token": "12884901888",
+      "fee_pool": "0.0000300",
+      "prev_hash": "fe0f6bea5f341344fdb5bc6fc4ad719dd63071d9203e9a1e7f17c68ea1ecebde",
+      "total_coins": "100000000000.0000000",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 100000000,
+      "max_tx_set_size": 500,
+      "tx_set_operation_count": 3
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "3389e9f0f1a65f19736cacf544c2e825313e8447f569233bb8db39aa607c8889",
+          "paging_token": "12884905984",
+          "successful": true,
+          "source_account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+          "operation_count": 3,
+          "created_at": "2015-09-30T17:15:54Z",
+          "fee_charged": "300",
+          "ledger": 3,
+          "max_fee": "300",
+          "memo_type": "text",
+          "memo": "hello world",
+          "source_account_sequence": "1",
+          "fee_account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+          "signatures": [
+            "SsKlst02jsaBp35vXlI300Qbz39+HbwwNDX/gfM+MwaG/dFF7bgqpkKsDAsh/qJDiN3NOW695IZB9Mj+JAsHBA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "12884905985",
+            "type": "create_account",
+            "source_account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+            "funder": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+            "account": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB",
+            "starting_balance": "20.0000000"
+          },
+          {
+            "id": "12884905986",
+            "type": "payment",
+            "source_account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+            "from": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+            "to": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB",
+            "amount": "99999999959.9999700",
+            "asset_type": "native"
+          },
+          {
+            "id": "12884905987",
+            "type": "set_options",
+            "source_account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_created",
+            "account": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB",
+            "starting_balance": "20.0000000",
+            "operation": "12884905985"
+          },
+          {
+            "type": "account_debited",
+            "account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+            "amount": "20.0000000",
+            "asset_type": "native",
+            "operation": "12884905985"
+          },
+          {
+            "type": "account_credited",
+            "account": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB",
+            "amount": "99999999959.9999700",
+            "asset_type": "native",
+            "operation": "12884905986"
+          },
+          {
+            "type": "account_debited",
+            "account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+            "amount": "99999999959.9999700",
+            "asset_type": "native",
+            "operation": "12884905986"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a run of inflation",
+    "ledger": {
+      "sequence": 7863,
+      "hash": "84eaec5a57c46a45c8a3e13959d67a91a29f80fccd63ab124da293980cac5e5b",
+      "closed_at": "2015-10-01T04:16:50Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 1,
+      "paging_token": "33771327848448",
+      "fee_pool": "0.0152578",
+      "prev_hash": "74b7d67efe5082799ae1c8e233bd41cdb5bcba7687d51a530cd7e8a24c872384",
+      "total_coins": "100019072099.9848522",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 100000000,
+      "max_tx_set_size": 500,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "e2126485295ecf645cc6615267a83eb4daf8896289caea91038b4c0e6e1471c8",
+          "paging_token": "33771327852544",
+          "successful": true,
+          "source_account": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB",
+          "operation_count": 1,
+          "created_at": "2015-10-01T04:16:50Z",
+          "fee_charged": "100",
+          "ledger": 7863,
+          "max_fee": "100",
+          "memo_type": "text",
+          "source_account_sequence": "12884901892",
+          "fee_account": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB",
+          "signatures": [
+            "UQc3yHhlEA5DbWt8xu8R9EqujHH2uSvHeErZdfWPqY3uooA0qbPA8yVxFxvnLOyQ+qhYKy6pf8yRRgt8Nl7tBg=="
+          ],
+          "memo": ""
+        },
+        "operations": [
+          {
+            "id": "33771327852545",
+            "type": "inflation",
+            "source_account": "GALPCCZN4YXA3YMJHKL6CVIECKPLJJCTVMSNYWBTKJW4K5HQLYLDMZTB"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GAP2KHWUMOHY7IO37UJY7SEBIITJIDZS5DRIIQRPEUT4VUKHZQGIRWS4",
+            "amount": "19072099.9848522",
+            "asset_type": "native",
+            "operation": "33771327852545"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "an offer that was taken at once",
+    "ledger": {
+      "sequence": 12761110,
+      "hash": "18c4b6084f4ac57cc243397b742dfe807977b4fe17231ffc1bb589a804a2a5cd",
+      "closed_at": "2017-08-08T19:30:13Z",
+      "successful_transaction_count": 3,
+      "failed_transaction_count": 1,
+      "operation_count": 3,
+      "protocol_version": 8,
+      "paging_token": "54808550110658560",
+      "fee_pool": "1398419.3191287",
+      "prev_hash": "3cb53cc3ebb5540d8608f71001679b4deeb7a850d5aa82f182d851701a3b40fd",
+      "total_coins": "103156603304.6488287",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 100000000,
+      "max_tx_set_size": 50,
+      "tx_set_operation_count": 4
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "37cab32fa2e7ea9c3e197f468b100b44de1efa4973be567a65d0e429f29a8cfb",
+          "paging_token": "54808550110662656",
+          "successful": true,
+          "source_account": "GB7JKG66CJN3ACX5DX43FOZTTSOI7GZUP547I3BSXIJVUX3NRYUXHE6W",
+          "operation_count": 1,
+          "created_at": "2017-08-08T19:30:13Z",
+          "fee_charged": "100",
+          "ledger": 12761110,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "47265161609770486",
+          "fee_account": "GB7JKG66CJN3ACX5DX43FOZTTSOI7GZUP547I3BSXIJVUX3NRYUXHE6W",
+          "signatures": [
+            "wEwq0KRBBkuUijaJWh1FieQzroymDp+VtzNB2rsqSIi9YyZYdqEYptnVKN3DWkJ54Ep+suM4vW7ZudwTeJ70Dw=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "54808550110662657",
+            "type": "manage_sell_offer",
+            "source_account": "GB7JKG66CJN3ACX5DX43FOZTTSOI7GZUP547I3BSXIJVUX3NRYUXHE6W",
+            "amount": "11684.3331169",
+            "selling_asset_type": "native",
+            "buying_asset_type": "credit_alphanum4",
+            "buying_asset_code": "XRP",
+            "buying_asset_issuer": "GA7FCCMTTSUIC37PODEL6EOOSPDRILP6OQI5FWCWDDVDBLJV72W6RINZ",
+            "price": "0.1159533",
+            "offer_id": "0"
+          }
+        ],
+        "effects": [
+          {
+            "type": "trade",
+            "account": "GB7JKG66CJN3ACX5DX43FOZTTSOI7GZUP547I3BSXIJVUX3NRYUXHE6W",
+            "bought_amount": "1354.9726701",
+            "bought_asset_type": "credit_alphanum4",
+            "bought_asset_code": "XRP",
+            "bought_asset_issuer": "GA7FCCMTTSUIC37PODEL6EOOSPDRILP6OQI5FWCWDDVDBLJV72W6RINZ",
+            "sold_amount": "11684.3331169",
+            "sold_asset_type": "native",
+            "operation": "54808550110662657"
+          },
+          {
+            "type": "trade",
+            "account": "GDDNNC4SIEDN64YKJWN5VJH3OFMV4R3RWXRPT25BDR3T2HQWZMOWD6QJ",
+            "bought_amount": "11684.3331169",
+            "bought_asset_type": "native",
+            "sold_amount": "1354.9726701",
+            "sold_asset_type": "credit_alphanum4",
+            "sold_asset_code": "XRP",
+            "sold_asset_issuer": "GA7FCCMTTSUIC37PODEL6EOOSPDRILP6OQI5FWCWDDVDBLJV72W6RINZ",
+            "operation": "54808550110662657"
+          }
+        ]
+      },
+      {
+        "record": {
+          "hash": "f58aeec840f594fd866d762b3d7356926876a69bebf78971da9fce84f886c815",
+          "paging_token": "54808550110666752",
+          "successful": true,
+          "source_account": "GDDNNC4SIEDN64YKJWN5VJH3OFMV4R3RWXRPT25BDR3T2HQWZMOWD6QJ",
+          "operation_count": 1,
+          "created_at": "2017-08-08T19:30:13Z",
+          "fee_charged": "100",
+          "ledger": 12761110,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "50025476961349889",
+          "fee_account": "GDDNNC4SIEDN64YKJWN5VJH3OFMV4R3RWXRPT25BDR3T2HQWZMOWD6QJ",
+          "signatures": [
+            "87zLJmJO/0zag+iTbOCv1zLa4LFS0cVNXa43kF9htXwoOVxbWRBTtpKeovcPcaCeL/Wu3fhykQZXKNRRUr8+Ag=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "54808550110666753",
+            "type": "manage_sell_offer",
+            "source_account": "GDDNNC4SIEDN64YKJWN5VJH3OFMV4R3RWXRPT25BDR3T2HQWZMOWD6QJ",
+            "amount": "0.0000000",
+            "selling_asset_type": "credit_alphanum4",
+            "selling_asset_code": "XRP",
+            "selling_asset_issuer": "GA7FCCMTTSUIC37PODEL6EOOSPDRILP6OQI5FWCWDDVDBLJV72W6RINZ",
+            "buying_asset_type": "credit_alphanum4",
+            "buying_asset_code": "BTC",
+            "buying_asset_issuer": "GDXTJEK4JZNSTNQAWA53RZNS2GIKTDRPEUWDXELFMKU52XNECNVDVXDI",
+            "price": "0.0000569",
+            "offer_id": "73646"
+          }
+        ],
+        "effects": []
+      },
+      {
+        "record": {
+          "hash": "1b367d2cb8614b4db11dbb15fd5d2895f7a3e701f265c5ce08ba3624c5aad426",
+          "paging_token": "54808550110670848",
+          "successful": false,
+          "source_account": "GDUVG6FQGNA46ISWVMYSLPFD7I7M4TZD2R6KPHY4VVHVLGZE7OEOGL3L",
+          "operation_count": 1,
+          "created_at": "2017-08-08T19:30:13Z",
+          "fee_charged": "100",
+          "ledger": 12761110,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "54448180879689791",
+          "fee_account": "GDUVG6FQGNA46ISWVMYSLPFD7I7M4TZD2R6KPHY4VVHVLGZE7OEOGL3L",
+          "signatures": [
+            "/EtJBgzNrcV85+FK60bLAFclzcvuFgIB19jwzIdQDw2Ogb8cjnOGs31JbWNUcIf1wf8KiU1+WfkDKPvKReHzBA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "54808550110670849",
+            "type": "payment",
+            "source_account": "GDUVG6FQGNA46ISWVMYSLPFD7I7M4TZD2R6KPHY4VVHVLGZE7OEOGL3L",
+            "from": "GDUVG6FQGNA46ISWVMYSLPFD7I7M4TZD2R6KPHY4VVHVLGZE7OEOGL3L",
+            "to": "GCRV7G3WJI6CCNKZRUCC56IUY3SNUXJYDAWUJ7IZNFHL6IBGKJQ4HGCX",
+            "amount": "18.0000000",
+            "asset_type": "native"
+          }
+        ],
+        "effects": []
+      },
+      {
+        "record": {
+          "hash": "3985a626789c0dba4c6600cabe414c7b23b41d3e3e11c1c828944b906554d51d",
+          "paging_token": "54808550110674944",
+          "successful": true,
+          "source_account": "GC6APVH2HCFB7QLSTG3U55IYSW7ZRNSCTOZZYZJCNHWX2FONCNJNULYN",
+          "operation_count": 1,
+          "created_at": "2017-08-08T19:30:13Z",
+          "fee_charged": "100",
+          "ledger": 12761110,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "48896523332763885",
+          "fee_account": "GC6APVH2HCFB7QLSTG3U55IYSW7ZRNSCTOZZYZJCNHWX2FONCNJNULYN",
+          "signatures": [
+            "/kV2n3q03o2tw+//c9QOlTAF4BoFjMZMeHf6e0BVmTw030bv+XxjPhXjhbd10ttelh42NVh55AksWE3I4Kx6AA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "54808550110674945",
+            "type": "manage_sell_offer",
+            "source_account": "GC6APVH2HCFB7QLSTG3U55IYSW7ZRNSCTOZZYZJCNHWX2FONCNJNULYN",
+            "amount": "9431.8699644",
+            "selling_asset_type": "credit_alphanum4",
+            "selling_asset_code": "JPY",
+            "selling_asset_issuer": "GBVAOIACNSB7OVUXJYC5UE2D4YK2F7A24T7EE5YOMN4CE6GCHUTOUQXM",
+            "buying_asset_type": "native",
+            "price": "0.3803743",
+            "offer_id": "0"
+          }
+        ],
+        "effects": [
+          {
+            "type": "trade",
+            "account": "GC6APVH2HCFB7QLSTG3U55IYSW7ZRNSCTOZZYZJCNHWX2FONCNJNULYN",
+            "bought_amount": "3588.0000000",
+            "bought_asset_type": "native",
+            "sold_amount": "9431.8699644",
+            "sold_asset_type": "credit_alphanum4",
+            "sold_asset_code": "JPY",
+            "sold_asset_issuer": "GBVAOIACNSB7OVUXJYC5UE2D4YK2F7A24T7EE5YOMN4CE6GCHUTOUQXM",
+            "operation": "54808550110674945"
+          },
+          {
+            "type": "trade",
+            "account": "GB7JKG66CJN3ACX5DX43FOZTTSOI7GZUP547I3BSXIJVUX3NRYUXHE6W",
+            "bought_amount": "9431.8699644",
+            "bought_asset_type": "credit_alphanum4",
+            "bought_asset_code": "JPY",
+            "bought_asset_issuer": "GBVAOIACNSB7OVUXJYC5UE2D4YK2F7A24T7EE5YOMN4CE6GCHUTOUQXM",
+            "sold_amount": "3588.0000000",
+            "sold_asset_type": "native",
+            "operation": "54808550110674945"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a merged account",
+    "ledger": {
+      "sequence": 18962484,
+      "hash": "a4f8af9095abba35a3dd1819ea3909b4f883779677becb719f00bc2013d33d09",
+      "closed_at": "2018-07-17T00:00:04Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 9,
+      "paging_token": "81443248630923264",
+      "fee_pool": "1416017.0651567",
+      "prev_hash": "d7f36e076e25f638b0e8a2c20ebd1505a9477421751e3e14be1e0e1af4413818",
+      "total_coins": "104125061584.2552521",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 50,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "79a5db4441bab87a3642124269e0a0ac511f500d2ddd8b37279f40c49e403067",
+          "paging_token": "81443248630927360",
+          "successful": true,
+          "source_account": "GBEHQ5EQJCTCK3GHWTHIEG4HUVCWF6ZJVI372TNICQPCI5UKKHH6VD32",
+          "operation_count": 1,
+          "created_at": "2018-07-17T00:00:04Z",
+          "fee_charged": "100",
+          "ledger": 18962484,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "79208482657533953",
+          "fee_account": "GBEHQ5EQJCTCK3GHWTHIEG4HUVCWF6ZJVI372TNICQPCI5UKKHH6VD32",
+          "signatures": [
+            "vjxmJZGx2FPQboIB1IMvtuoAryS5VLdX7VY9i78jLCF5MHX+Zk2qmL+whufzOzM1qcwkdNc8ho+vzC7Ye1J2Dw=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "81443248630927361",
+            "type": "account_merge",
+            "source_account": "GBEHQ5EQJCTCK3GHWTHIEG4HUVCWF6ZJVI372TNICQPCI5UKKHH6VD32",
+            "account": "GBEHQ5EQJCTCK3GHWTHIEG4HUVCWF6ZJVI372TNICQPCI5UKKHH6VD32",
+            "into": "GBIDGDSVQXAHGZNOETS7ADUMWCDSQJU4R53EZRK6ONP3BA42UJL5PAHR"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_debited",
+            "account": "GBEHQ5EQJCTCK3GHWTHIEG4HUVCWF6ZJVI372TNICQPCI5UKKHH6VD32",
+            "amount": "1.0000000",
+            "asset_type": "native",
+            "operation": "81443248630927361"
+          },
+          {
+            "type": "account_credited",
+            "account": "GBIDGDSVQXAHGZNOETS7ADUMWCDSQJU4R53EZRK6ONP3BA42UJL5PAHR",
+            "amount": "1.0000000",
+            "asset_type": "native",
+            "operation": "81443248630927361"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a saved note",
+    "ledger": {
+      "sequence": 19058723,
+      "hash": "e4c569c20498203c390b05cc0a2fe00ca83a751050afa4926383fdb2145f1765",
+      "closed_at": "2018-07-22T13:42:45Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 9,
+      "paging_token": "81856591988523008",
+      "fee_pool": "1416062.4842738",
+      "prev_hash": "bf5b01e264427fb43852ea62be8ffcf4d6be33b56d04d34d3b689655d0052eb6",
+      "total_coins": "104125061584.2552521",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 50,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "49b85fd10cc8cd544a5cc9308dbc680dcb6bcd0c88b7adb085aa1eb8c3a53125",
+          "paging_token": "81856591988527104",
+          "successful": true,
+          "source_account": "GBGPP65NBEZEOMWCCUQ4OXPC3HC7PJVQNKJWID56W3UQYQHZZIXMAED6",
+          "operation_count": 1,
+          "created_at": "2018-07-22T13:42:45Z",
+          "fee_charged": "100",
+          "ledger": 19058723,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "78090588569855021",
+          "fee_account": "GBGPP65NBEZEOMWCCUQ4OXPC3HC7PJVQNKJWID56W3UQYQHZZIXMAED6",
+          "signatures": [
+            "cDWUsxRwAn1xc0OncPnicFFThFYACmcP9ORVwMYQocrW5OJ5UrwThtALO/0NVMQKhf4+94+Fl8g7Aiz3uMfmCQ==",
+            "psLJPDIxH05OnzqbLXYbSCZCNF283q54YBXKtLYGYKOVUDvBRMCkKaJk6yJnKcLiAbadpbdfC72GO7oSCGYmDQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "81856591988527105",
+            "type": "manage_data",
+            "source_account": "GAGA7RRXJ3PBP2COTU7O5FMNDDZUXWVO7RWYWR2XODEAZVRJAWZEYMQ4"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "more transactions than a page shows at first",
+    "ledger": {
+      "sequence": 19721702,
+      "hash": "7a03de53d619af80f130561392e7e5373c968ca7c7a67fb040e5f04034c01a19",
+      "closed_at": "2018-08-29T23:55:10Z",
+      "successful_transaction_count": 19,
+      "failed_transaction_count": 8,
+      "operation_count": 26,
+      "protocol_version": 9,
+      "paging_token": "84704065111457792",
+      "fee_pool": "1374155.4087328",
+      "prev_hash": "cbdb8f9f05f0753210f9bae251f437f2eb700866efb9e0ffa8cd9a4ee7ac2c32",
+      "total_coins": "104244271426.3824280",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 50,
+      "tx_set_operation_count": 34
+    }
+  },
+  {
+    "about": "a payment that failed",
+    "ledger": {
+      "sequence": 22208827,
+      "hash": "d369ee3066199e6e754ae534cce3c25a5b44c944ebdf8afbadd129cf267bd13b",
+      "closed_at": "2019-01-29T00:00:05Z",
+      "successful_transaction_count": 0,
+      "failed_transaction_count": 1,
+      "operation_count": 0,
+      "protocol_version": 10,
+      "paging_token": "95386185647521792",
+      "fee_pool": "1336829.9990632",
+      "prev_hash": "956c81348285266088d007e2f5f7cbb49d97d73142fb02e26895c7957782ccb0",
+      "total_coins": "104682543031.7654733",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 50,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "0daf63dc45a96aa0730f5d4b3494c3b2c43f79f2879179b21eeb4313d20e0421",
+          "paging_token": "95386185647525888",
+          "successful": false,
+          "source_account": "GA5J3K27YIHCO2OJLN5JPV2YBJYCXXKAJIIRP46KNDCT7FO6YXNMLFO4",
+          "operation_count": 1,
+          "created_at": "2019-01-29T00:00:05Z",
+          "fee_charged": "100",
+          "ledger": 22208827,
+          "max_fee": "100",
+          "memo_type": "return",
+          "memo": "dOWcT2sB4moSfPgT/PpvstVmu9YTw6L7yzE39w+teTU=",
+          "source_account_sequence": "92144687929886109",
+          "fee_account": "GA5J3K27YIHCO2OJLN5JPV2YBJYCXXKAJIIRP46KNDCT7FO6YXNMLFO4",
+          "signatures": [
+            "M1vonfEEHfbUftnofCE1TZ9KE5J9c+iazJyyJtYdIEfqv6jR9lCL01cOkNhhJe80oPVaoZvAee0ZVwJFN71UBQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "95386185647525889",
+            "type": "payment",
+            "source_account": "GA5J3K27YIHCO2OJLN5JPV2YBJYCXXKAJIIRP46KNDCT7FO6YXNMLFO4",
+            "from": "GA5J3K27YIHCO2OJLN5JPV2YBJYCXXKAJIIRP46KNDCT7FO6YXNMLFO4",
+            "to": "GBERMYIQQ6IRI32MCK3CA4VMIWVQTV7UUWGNOZQKIIZYCZAQLFMNGVJZ",
+            "amount": "0.2000000",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "XRP",
+            "asset_issuer": "GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "a new trustline and new settings",
+    "ledger": {
+      "sequence": 25971464,
+      "hash": "6347515af30e82583b0422376e9f13f9f2a0405056cbd1e1ce3dbb451b2f5a32",
+      "closed_at": "2019-09-24T00:00:07Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 2,
+      "protocol_version": 11,
+      "paging_token": "111546588509241344",
+      "fee_pool": "1685203.2874802",
+      "prev_hash": "4e0b6b22a4e9b2d0632f075c67f3fece2eed06cb8300d78f40c4a156edcc067d",
+      "total_coins": "105363498961.6140711",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 2
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "a54fd794bf35da0ea291f4673607384405eb0f21701d332a2917f16d3b850a30",
+          "paging_token": "111546588509245440",
+          "successful": true,
+          "source_account": "GD33AD7P7JP4UNDPDXN2PD2WP7UZJBDN5D4TKK3SG4WLPPL3BVRFL2OO",
+          "operation_count": 2,
+          "created_at": "2019-09-24T00:00:07Z",
+          "fee_charged": "200",
+          "ledger": 25971464,
+          "max_fee": "200",
+          "memo_type": "none",
+          "source_account_sequence": "103528670547207219",
+          "fee_account": "GD33AD7P7JP4UNDPDXN2PD2WP7UZJBDN5D4TKK3SG4WLPPL3BVRFL2OO",
+          "signatures": [
+            "ElednkkVOi/l5KIw1jOrfCRe3v7kekCxkxnkSIzpVjoiUJ9hsSlfpdlniedW49k9Tt7pHGougXkg8adEQTvlCA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "111546588509245441",
+            "type": "change_trust",
+            "source_account": "GD33AD7P7JP4UNDPDXN2PD2WP7UZJBDN5D4TKK3SG4WLPPL3BVRFL2OO",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "XMATK",
+            "asset_issuer": "GAB66NHLWO2X4CEO6V6KOO3MCHGX6ZTU6PIG32PEFR4L3R7U4PWFIAS7",
+            "trustor": "GD33AD7P7JP4UNDPDXN2PD2WP7UZJBDN5D4TKK3SG4WLPPL3BVRFL2OO",
+            "trustee": "GAB66NHLWO2X4CEO6V6KOO3MCHGX6ZTU6PIG32PEFR4L3R7U4PWFIAS7",
+            "limit": "100000000.0000000"
+          },
+          {
+            "id": "111546588509245442",
+            "type": "set_options",
+            "source_account": "GD33AD7P7JP4UNDPDXN2PD2WP7UZJBDN5D4TKK3SG4WLPPL3BVRFL2OO"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "offers that wait for a taker",
+    "ledger": {
+      "sequence": 36784002,
+      "hash": "aafc0eb878fa717426a8885a9a23e148e444b5635674f364c5cfd7ebdcd3943b",
+      "closed_at": "2021-08-09T22:14:21Z",
+      "successful_transaction_count": 2,
+      "failed_transaction_count": 0,
+      "operation_count": 2,
+      "protocol_version": 17,
+      "paging_token": "157986085605998592",
+      "fee_pool": "1883670.6801158",
+      "prev_hash": "8ddfe976da7d347efa36e35663bba68181419d44a6fe971f464d6e749ed7c293",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 2
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "76b038084d980c9707f09c700b8504ddb2485c1708da9a799e1a25bfb63f3852",
+          "paging_token": "157986085606002688",
+          "successful": true,
+          "source_account": "GAJ7NKB4KSRPAQJ6WKWSTVZRPMFRPHDHQX734IICR2XJUCU33EL5W5AZ",
+          "operation_count": 1,
+          "created_at": "2021-08-09T22:14:21Z",
+          "fee_charged": "100",
+          "ledger": 36784002,
+          "max_fee": "300",
+          "memo_type": "none",
+          "source_account_sequence": "118414911235397454",
+          "fee_account": "GAJ7NKB4KSRPAQJ6WKWSTVZRPMFRPHDHQX734IICR2XJUCU33EL5W5AZ",
+          "signatures": [
+            "Kz6Zmtls7/L9ekDTMTXmMn1dnfa9T9JvDJSkHe3JGfCT51OPMxlhCZmMGCobtQG5v7RSqzC+ENBMhcnecadiBg=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "157986085606002689",
+            "type": "manage_buy_offer",
+            "source_account": "GAJ7NKB4KSRPAQJ6WKWSTVZRPMFRPHDHQX734IICR2XJUCU33EL5W5AZ",
+            "amount": "0.0020000",
+            "selling_asset_type": "credit_alphanum4",
+            "selling_asset_code": "BTC",
+            "selling_asset_issuer": "GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5",
+            "buying_asset_type": "native",
+            "price": "0.0000065",
+            "offer_id": "0"
+          }
+        ],
+        "effects": []
+      },
+      {
+        "record": {
+          "hash": "7dcaa1aab2e0317e6c06e9f546fb83337673a8c11ddb22b1a47b66401192955d",
+          "paging_token": "157986085606006784",
+          "successful": true,
+          "source_account": "GD3JPONF2MIUQBMESNDMWKLLZ2ED7775CGQFM6OHGIFRNZ6RSILKPUJA",
+          "operation_count": 1,
+          "created_at": "2021-08-09T22:14:21Z",
+          "fee_charged": "100",
+          "ledger": 36784002,
+          "max_fee": "100",
+          "memo_type": "text",
+          "memo": "Auto-offer",
+          "source_account_sequence": "143185916066980070",
+          "fee_account": "GD3JPONF2MIUQBMESNDMWKLLZ2ED7775CGQFM6OHGIFRNZ6RSILKPUJA",
+          "signatures": [
+            "8ATUE56I8rgiqrhJDc8tm5q75qKA70S5vn4owFQJPGCvJfTh0+47HZn9mmgBcr6qd1q/+a0cOMK70KbK5cLUAQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "157986085606006785",
+            "type": "create_passive_sell_offer",
+            "source_account": "GD3JPONF2MIUQBMESNDMWKLLZ2ED7775CGQFM6OHGIFRNZ6RSILKPUJA",
+            "amount": "10083.8253178",
+            "selling_asset_type": "native",
+            "buying_asset_type": "credit_alphanum12",
+            "buying_asset_code": "CLEAR",
+            "buying_asset_issuer": "GB6ROSEWBGPBTW5KKHDNG2PZD6GZUYCAU2ATBVWCYPJFNVQ2CFLBBSII",
+            "price": "0.2975061"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "a payment that a pool converted",
+    "ledger": {
+      "sequence": 38918910,
+      "hash": "3ee8ed2a7f198fd62219618a7c6aac96c4d8c2de6aafd3d25b7edb1c14df7bbe",
+      "closed_at": "2021-12-28T00:57:33Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 18,
+      "paging_token": "167155445645967360",
+      "fee_pool": "2607060.0260876",
+      "prev_hash": "fb1d20affff824377917c5b00e1d71fe2f75c39cbf1f30d35d609be82d10e763",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "a8eb213fac4e085c1fef828aa9612c14ff28cca694f6a3e0ae6f4f8bd5ff0be2",
+          "paging_token": "167155445645971456",
+          "successful": true,
+          "source_account": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+          "operation_count": 1,
+          "created_at": "2021-12-28T00:57:33Z",
+          "fee_charged": "100",
+          "ledger": 38918910,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "164825799550107744",
+          "fee_account": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+          "signatures": [
+            "TzTkJsd9L5FqHEERjiSUY4mPBQ0wPmMY4rYcaBpZjaO17ewzAXvPraF9M41HANiveLEl1q74zy6eniNoL/36Ag=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "167155445645971457",
+            "type": "path_payment_strict_receive",
+            "source_account": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+            "from": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+            "to": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+            "amount": "20.0000000",
+            "asset_type": "native",
+            "source_asset_type": "credit_alphanum4",
+            "source_asset_code": "yXLM",
+            "source_asset_issuer": "GARDNV3Q7YGT4AKSDF25LT32YSCCW4EV22Y2TV3I2PU2MMXJTEDL5T55",
+            "source_amount": "20.0823045",
+            "source_max": "20.1000000",
+            "path": []
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+            "amount": "20.0000000",
+            "asset_type": "native",
+            "operation": "167155445645971457"
+          },
+          {
+            "type": "account_debited",
+            "account": "GDD2DMXHFPAZXA7JDNAVEVURGLAQBWMHGQ5J7BDLJAJX3ROUGJLYJY5E",
+            "amount": "20.0823045",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "yXLM",
+            "asset_issuer": "GARDNV3Q7YGT4AKSDF25LT32YSCCW4EV22Y2TV3I2PU2MMXJTEDL5T55",
+            "operation": "167155445645971457"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a claimed balance",
+    "ledger": {
+      "sequence": 46831507,
+      "hash": "768a7be602d295550793f0e860e7b519a7b63f3f6cf0e761e3f4f1a21b115e49",
+      "closed_at": "2023-06-19T22:59:09Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 3,
+      "protocol_version": 19,
+      "paging_token": "201139790987395072",
+      "fee_pool": "4063598.9979584",
+      "prev_hash": "d550185ce55a565051531d20358b7b7f753db3e4d4e3e738e30e98817ce4fe0d",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 3
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "a269cf092f7439a74fad28e1a5083b91abe16171f766ba8d1031ce6c539136bb",
+          "paging_token": "201139790987399168",
+          "successful": true,
+          "source_account": "GA7YMPJS5K3QANUZYZM7VLNYFEFFZWTCFD4JFFNKM22DESUCPQR6B2GQ",
+          "operation_count": 3,
+          "created_at": "2023-06-19T22:59:09Z",
+          "fee_charged": "300",
+          "ledger": 46831507,
+          "max_fee": "300000",
+          "memo_type": "none",
+          "source_account_sequence": "164855988875186414",
+          "fee_account": "GA7YMPJS5K3QANUZYZM7VLNYFEFFZWTCFD4JFFNKM22DESUCPQR6B2GQ",
+          "signatures": [
+            "Cwrb4/JePaGR5KT8bS4RAiqFY3l196jISINgy3T2wGaBjWgMOHqkqEVMeILdHaEtM6kfJG1cdL8wXUA4AWlMCA==",
+            "jNYq2ohXGJzpqL7ZfyaIE4hflOFtvHirdOwXaAr0x9KHDnjvxvQp+NtZztG6vKXWpSO5Hy6cLgqvcCfp+dS5BA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "201139790987399169",
+            "type": "set_trust_line_flags",
+            "source_account": "GAXSGZ2JM3LNWOO4WRGADISNMWO4HQLG4QBGUZRKH5ZHL3EQBGX73ICE",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "upvoteICE",
+            "asset_issuer": "GAXSGZ2JM3LNWOO4WRGADISNMWO4HQLG4QBGUZRKH5ZHL3EQBGX73ICE",
+            "trustor": "GA7YMPJS5K3QANUZYZM7VLNYFEFFZWTCFD4JFFNKM22DESUCPQR6B2GQ"
+          },
+          {
+            "id": "201139790987399170",
+            "type": "claim_claimable_balance",
+            "source_account": "GA7YMPJS5K3QANUZYZM7VLNYFEFFZWTCFD4JFFNKM22DESUCPQR6B2GQ"
+          },
+          {
+            "id": "201139790987399171",
+            "type": "set_trust_line_flags",
+            "source_account": "GAXSGZ2JM3LNWOO4WRGADISNMWO4HQLG4QBGUZRKH5ZHL3EQBGX73ICE",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "upvoteICE",
+            "asset_issuer": "GAXSGZ2JM3LNWOO4WRGADISNMWO4HQLG4QBGUZRKH5ZHL3EQBGX73ICE",
+            "trustor": "GA7YMPJS5K3QANUZYZM7VLNYFEFFZWTCFD4JFFNKM22DESUCPQR6B2GQ"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GA7YMPJS5K3QANUZYZM7VLNYFEFFZWTCFD4JFFNKM22DESUCPQR6B2GQ",
+            "amount": "853073.9726027",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "upvoteICE",
+            "asset_issuer": "GAXSGZ2JM3LNWOO4WRGADISNMWO4HQLG4QBGUZRKH5ZHL3EQBGX73ICE",
+            "operation": "201139790987399170"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a failed transaction that somebody else paid for",
+    "ledger": {
+      "sequence": 50528024,
+      "hash": "e435490308119e23caca06a3d23c84b08267f5872c40fd9e5e921b30155c0c56",
+      "closed_at": "2024-02-25T11:43:05Z",
+      "successful_transaction_count": 0,
+      "failed_transaction_count": 1,
+      "operation_count": 0,
+      "protocol_version": 20,
+      "paging_token": "217016210611503104",
+      "fee_pool": "4435507.0463338",
+      "prev_hash": "d22d13b55fc0c86479a77251754b3379a203751e5801a00f873ee287cd15b250",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "ae489ecf2819199d2213946632f6749b0f4369bba65af70669ce926a27842257",
+          "paging_token": "217016210611507200",
+          "successful": false,
+          "source_account": "GC67PXDOMCNYK44VP3SAPZBB633QLDGXY6UFHRCPX37UFUAW2GHS3KOF",
+          "operation_count": 1,
+          "created_at": "2024-02-25T11:43:05Z",
+          "fee_charged": "200",
+          "ledger": 50528024,
+          "max_fee": "2000",
+          "memo_type": "none",
+          "source_account_sequence": "207372376944463731",
+          "fee_account": "GAON23LEC5MNOXF6GPNGKZT2456H6KKTJZS3SW22NE2AO3Q6AOKXBDXF",
+          "signatures": [
+            "oAVFvXZ1k6g1cEJofi1BtoPeZDaIlVx6aP52bqkewqkxzmf7n4hfdTpRUYHUqfucI85Q+qqHH2NNr/Bw+/r8BQ=="
+          ],
+          "envelope_xdr": "AAAABQAAAAAc3W1kF1jXXL4z2mVmeud8fylTTmW5W1ppNAduHgOVcAAAAAAAAAfQAAAAAgAAAQAAABaqQSdtQ7333G5gm4VzlX7kB+Qh9vcFjNfHqFPET77/QtAW0Y8tAAAB9ALgvBQAAM9zAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAAHN1tZBdY11y+M9plZnrnfH8pU05luVtaaTQHbh4DlXAAAAACAAAAAAAAAAAAWKD8AAAAABzdbWQXWNdcvjPaZWZ653x/KVNOZblbWmk0B24eA5VwAAAAAAAAAAAAWKD8AAAAAQAAAAJBSURPR0UAAAAAAAAAAAAAXeGpOChN+hKSA5G2D1IvypsTIYoFQCF3sZKG1X+SgKgAAAAAAAAAAhbRjy0AAABAZX98rNL3aeTUTvslCO+tQPxBkqK4GMmtF/C/qVb9fzMIilXFU8d6R759pC2xijh/IYZ+iuWL4QB/1yNda1LpAR4DlXAAAABAyzoAQk5IG1KfrBlldNA+Pn/MkLgFP+cLqtSWWy5ZaAkODYuFupJZ/akY1xlDKoccArDXMUj1LSOz1tIAIAhiAAAAAAAAAAABHgOVcAAAAECgBUW9dnWTqDVwQmh+LUG2g95kNoiVXHpo/nZuqR7CqTHOZ/ufiF91OlFRgdSp+5wjzlD6qocfY02v8HD7+vwF",
+          "result_xdr": "AAAAAAAAAMj////zeKWq2bfoV0pE8gJIrgRvPk1vrEZ0AmX5YErR4Mf8TwMAAAAAAAAAZP////8AAAABAAAAAAAAAAL////0AAAAAAAAAAA=",
+          "fee_meta_xdr": "AAAAAgAAAAMDAv8XAAAAAAAAAAAc3W1kF1jXXL4z2mVmeud8fylTTmW5W1ppNAduHgOVcAAAAABP3felAtuYbAABPw8AAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAADAAAAAAMA64AAAAAAZc7tmwAAAAAAAAABAwL/GAAAAAAAAAAAHN1tZBdY11y+M9plZnrnfH8pU05luVtaaTQHbh4DlXAAAAAAT9323QLbmGwAAT8PAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAwAAAAADAOuAAAAAAGXO7ZsAAAAA",
+          "fee_bump_transaction": {
+            "signatures": [
+              "oAVFvXZ1k6g1cEJofi1BtoPeZDaIlVx6aP52bqkewqkxzmf7n4hfdTpRUYHUqfucI85Q+qqHH2NNr/Bw+/r8BQ=="
+            ]
+          },
+          "inner_transaction": {
+            "signatures": [
+              "ZX98rNL3aeTUTvslCO+tQPxBkqK4GMmtF/C/qVb9fzMIilXFU8d6R759pC2xijh/IYZ+iuWL4QB/1yNda1LpAQ==",
+              "yzoAQk5IG1KfrBlldNA+Pn/MkLgFP+cLqtSWWy5ZaAkODYuFupJZ/akY1xlDKoccArDXMUj1LSOz1tIAIAhiAA=="
+            ]
+          }
+        },
+        "inner": "78a5aad9b7e8574a44f20248ae046f3e4d6fac46740265f9604ad1e0c7fc4f03",
+        "operations": [
+          {
+            "id": "217016210611507201",
+            "type": "path_payment_strict_receive",
+            "source_account": "GAON23LEC5MNOXF6GPNGKZT2456H6KKTJZS3SW22NE2AO3Q6AOKXBDXF",
+            "from": "GAON23LEC5MNOXF6GPNGKZT2456H6KKTJZS3SW22NE2AO3Q6AOKXBDXF",
+            "to": "GAON23LEC5MNOXF6GPNGKZT2456H6KKTJZS3SW22NE2AO3Q6AOKXBDXF",
+            "amount": "0.5808380",
+            "asset_type": "native",
+            "source_asset_type": "native",
+            "source_amount": "0.0000000",
+            "source_max": "0.5808380",
+            "path": [
+              {
+                "asset_code": "AIDOGE",
+                "asset_issuer": "GBO6DKJYFBG7UEUSAOI3MD2SF7FJWEZBRICUAILXWGJINVL7SKAKQ7X7",
+                "asset_type": "credit_alphanum12"
+              }
+            ]
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "a balance that is taken back before it was claimed",
+    "ledger": {
+      "sequence": 52043624,
+      "hash": "edf71bade0d95bba865c9fabd72180c36b16a5662bfe484f43fb90bdc997e164",
+      "closed_at": "2024-06-09T10:38:56Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 20,
+      "paging_token": "223525663045320704",
+      "fee_pool": "4721814.8742521",
+      "prev_hash": "15489f17641b08135b0631694b2e08270118fe3da355bb084aac1295e1f0762b",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "40a99a782b8341ddb17d9980ed3d20f0e468cdafd66386de50114f450a49e72c",
+          "paging_token": "223525663045324800",
+          "successful": true,
+          "source_account": "GBKS5MBPAGFYUA4W27BV5F4EYB6JB4DARYGAXIHM7HWCJSXJ33ZKCBTC",
+          "operation_count": 1,
+          "created_at": "2024-06-09T10:38:56Z",
+          "fee_charged": "100",
+          "ledger": 52043624,
+          "max_fee": "5000",
+          "memo_type": "none",
+          "source_account_sequence": "222674344692678969",
+          "fee_account": "GBKS5MBPAGFYUA4W27BV5F4EYB6JB4DARYGAXIHM7HWCJSXJ33ZKCBTC",
+          "signatures": [
+            "8EF8Nal/j4QDq8aKY0n0aUmN7TSQ+JDcagpM+Rnwi8v4qY12R4dtILnoStVF9mjM02Gl8OQ/y0mi+7nX0eT9Bw=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "223525663045324801",
+            "type": "clawback_claimable_balance",
+            "source_account": "GBKS5MBPAGFYUA4W27BV5F4EYB6JB4DARYGAXIHM7HWCJSXJ33ZKCBTC"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GBKS5MBPAGFYUA4W27BV5F4EYB6JB4DARYGAXIHM7HWCJSXJ33ZKCBTC",
+            "amount": "55.5555500",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "BTCXRP",
+            "asset_issuer": "GBKS5MBPAGFYUA4W27BV5F4EYB6JB4DARYGAXIHM7HWCJSXJ33ZKCBTC",
+            "operation": "223525663045324801"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "an issuer that takes something back",
+    "ledger": {
+      "sequence": 55942952,
+      "hash": "c8c869cf4f507465e432082cb66c16d4e9af6ca8671055faf9265720b07394f2",
+      "closed_at": "2025-02-28T18:29:47Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 3,
+      "protocol_version": 22,
+      "paging_token": "240273149281697792",
+      "fee_pool": "5264117.1653932",
+      "prev_hash": "27f2dc4c59c2602505a21016d8b135a2bc0c3eb5e75e36bc5622dc7f9a0cbcd2",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 3
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "342efdf6283504fef6ef2c11c14d7f65584346f4a1eff197d8d7cd4c0ed52cea",
+          "paging_token": "240273149281701888",
+          "successful": true,
+          "source_account": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+          "operation_count": 3,
+          "created_at": "2025-02-28T18:29:47Z",
+          "fee_charged": "300",
+          "ledger": 55942952,
+          "max_fee": "1800",
+          "memo_type": "none",
+          "source_account_sequence": "237938993470113406",
+          "fee_account": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+          "signatures": [
+            "IYs6gDwkhrvzZkqod2zNIqOVnfvFsxBqiLFErlN/u8DeU7uYkzHyy4fhio9qwV2r/r0KNWNu+iW9nXtnQ2NKCA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "240273149281701889",
+            "type": "allow_trust",
+            "source_account": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "WPM",
+            "asset_issuer": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "trustor": "GDR3JM7SJOHM3WV7QLHOFUO3SZYZX3VZTKWZCKWI7H564ZCGJBRUHLOR",
+            "trustee": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R"
+          },
+          {
+            "id": "240273149281701890",
+            "type": "clawback",
+            "source_account": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "from": "GDR3JM7SJOHM3WV7QLHOFUO3SZYZX3VZTKWZCKWI7H564ZCGJBRUHLOR",
+            "amount": "0.0018148",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "WPM",
+            "asset_issuer": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R"
+          },
+          {
+            "id": "240273149281701891",
+            "type": "allow_trust",
+            "source_account": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "WPM",
+            "asset_issuer": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "trustor": "GDR3JM7SJOHM3WV7QLHOFUO3SZYZX3VZTKWZCKWI7H564ZCGJBRUHLOR",
+            "trustee": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "amount": "0.0018148",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "WPM",
+            "asset_issuer": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "operation": "240273149281701890"
+          },
+          {
+            "type": "account_debited",
+            "account": "GDR3JM7SJOHM3WV7QLHOFUO3SZYZX3VZTKWZCKWI7H564ZCGJBRUHLOR",
+            "amount": "0.0018148",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "WPM",
+            "asset_issuer": "GAU3GKFQCJUUQBLG6M7B2FSNMMFYGXR53KW6V3J5QSRYWIQPJUWFDU6R",
+            "operation": "240273149281701890"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "something put into a pool",
+    "ledger": {
+      "sequence": 65674599,
+      "hash": "9382210f4a1d1b501d4bd4f39cd23f548a7b536ec1ca40625fac4615155d4fd9",
+      "closed_at": "2026-11-26T02:10:59Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282070254882914304",
+      "fee_pool": "11103709.0150288",
+      "prev_hash": "3c106f81f45031c5a5cb38c45147255aa2bf8378b77eb377473c4ba578cc2cb8",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "1d5c93cc6743c43432f621c4c4a68ba875a17d009e47b5e8791d25e222f4d30f",
+          "paging_token": "282070254882918400",
+          "successful": true,
+          "source_account": "GABHCRYY6PFADM2K776SBJU2N3KLVPXVURF75LGGR2HQWL2B2ZBGHQUR",
+          "operation_count": 1,
+          "created_at": "2026-11-26T02:10:59Z",
+          "fee_charged": "100",
+          "ledger": 65674599,
+          "max_fee": "100000",
+          "memo_type": "none",
+          "source_account_sequence": "276038261078491492",
+          "fee_account": "GABHCRYY6PFADM2K776SBJU2N3KLVPXVURF75LGGR2HQWL2B2ZBGHQUR",
+          "signatures": [
+            "7T6U5D8Y4eyd51+d7ECJVGZN6dfHRs+Q1EZOdj0wvPAN4S6jfglE/ZJ21XtwAqUO06m02yZD5N89ezHpOYZ4AQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282070254882918401",
+            "type": "liquidity_pool_deposit",
+            "source_account": "GABHCRYY6PFADM2K776SBJU2N3KLVPXVURF75LGGR2HQWL2B2ZBGHQUR",
+            "reserves_deposited": [
+              {
+                "amount": "27.7632796",
+                "asset": "native"
+              },
+              {
+                "amount": "3472760.7380974",
+                "asset": "LDEX:GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "liquidity_pool_deposited",
+            "account": "GABHCRYY6PFADM2K776SBJU2N3KLVPXVURF75LGGR2HQWL2B2ZBGHQUR",
+            "reserves_deposited": [
+              {
+                "amount": "27.7632796",
+                "asset": "native"
+              },
+              {
+                "amount": "3472760.7380974",
+                "asset": "LDEX:GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N"
+              }
+            ],
+            "operation": "282070254882918401"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a contract that pays an account",
+    "ledger": {
+      "sequence": 65678656,
+      "hash": "b33430bdb08e47ac316496aba45e1bc9af24f8bca3df713d3a6f47681a513b8e",
+      "closed_at": "2026-11-26T07:49:05Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282087679565234176",
+      "fee_pool": "11104804.7319497",
+      "prev_hash": "f7776d9c6fa3c7a78c2b08f927ba7b47770d5a0543e8a6f69fc3af895da32513",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "6aa5012e772c0e6905f077dc7a6cd2fa0bd2103f0614b8b4f5a3f3a5c69c8674",
+          "paging_token": "282087679565238272",
+          "successful": true,
+          "source_account": "GB6TDIKQQJ7HTNM3AD4PCCSNXTHCU3PS7RRMU7N366F3AEU46VNYHJXU",
+          "operation_count": 1,
+          "created_at": "2026-11-26T07:49:05Z",
+          "fee_charged": "210090",
+          "ledger": 65678656,
+          "max_fee": "745054",
+          "memo_type": "none",
+          "source_account_sequence": "279739552225035339",
+          "fee_account": "GB6TDIKQQJ7HTNM3AD4PCCSNXTHCU3PS7RRMU7N366F3AEU46VNYHJXU",
+          "signatures": [
+            "N6EM9Rxk9MjDyPt0Z5yssy3W7RH5ulZLz4GR5MiqHJuDsdTBYQAzH4yJ6RyQ/Q4+sNyXzvv7EBU3g/b0At//DQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282087679565238273",
+            "type": "invoke_host_function",
+            "source_account": "GB6TDIKQQJ7HTNM3AD4PCCSNXTHCU3PS7RRMU7N366F3AEU46VNYHJXU",
+            "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+            "parameters": [
+              {
+                "value": "AAAAEgAAAAGXZfW4lXVkw3UNOcAwZyVUR4OdbqD9LX7Ttpqp5rWBCg=="
+              },
+              {
+                "value": "AAAADwAAAAh3aXRoZHJhdw=="
+              },
+              {
+                "value": "AAAACQAAAAAAAAAAAAAAAADkPck="
+              },
+              {
+                "value": "AAAACQAAAAAAAABhWA55zeHP+qc="
+              },
+              {
+                "value": "AAAAEgAAAAEltPzYWa7C+mNIQ4xImzw8EMmLbSG+T9PLMMtolT75dw=="
+              },
+              {
+                "value": "AAAAEgAAAAAAAAAAKIHbde71Qo0EfYfMJG0kbUHOY8/5SEqvlekaqtOzfmo="
+              },
+              {
+                "value": "AAAADQAAAEH3WYIfgBQ1E8KV4wqPg/7QrabA5RyhxnNant466jbK6TC01zZMGzpcEXog05wv5L+tOHr4ADWbTmctJCnYPaOfAQAAAA=="
+              }
+            ],
+            "asset_balance_changes": [
+              {
+                "type": "transfer",
+                "from": "CCLWL5NYSV2WJQ3VBU44AMDHEVKEPA45N2QP2LL62O3JVKPGWWAQUVAG",
+                "to": "GAUIDW3V532UFDIEPWD4YJDNERWUDTTDZ74UQSVPSXURVKWTWN7GUNBP",
+                "amount": "1.4958025",
+                "asset_type": "native"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "contract_debited",
+            "account": "GB6TDIKQQJ7HTNM3AD4PCCSNXTHCU3PS7RRMU7N366F3AEU46VNYHJXU",
+            "contract": "CCLWL5NYSV2WJQ3VBU44AMDHEVKEPA45N2QP2LL62O3JVKPGWWAQUVAG",
+            "amount": "1.4958025",
+            "asset_type": "native",
+            "operation": "282087679565238273"
+          },
+          {
+            "type": "account_credited",
+            "account": "GAUIDW3V532UFDIEPWD4YJDNERWUDTTDZ74UQSVPSXURVKWTWN7GUNBP",
+            "amount": "1.4958025",
+            "asset_type": "native",
+            "operation": "282087679565238273"
+          },
+          {
+            "type": "account_created",
+            "account": "GAUIDW3V532UFDIEPWD4YJDNERWUDTTDZ74UQSVPSXURVKWTWN7GUNBP",
+            "starting_balance": "1.4958025",
+            "operation": "282087679565238273"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a balance to be claimed later",
+    "ledger": {
+      "sequence": 65682605,
+      "hash": "ec75123cd5fbf8a402103fe195967880558d6af6484f137444c254b93ea50975",
+      "closed_at": "2026-11-26T13:18:11Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 3,
+      "protocol_version": 30,
+      "paging_token": "282104640391086080",
+      "fee_pool": "11106406.0766734",
+      "prev_hash": "1bf2de27ed47e43ed2ca816e2f3b93ec5d48060ef922031a9c4c8e6f247688cc",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 3
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "94d2a2df4a19455cb2b56db45f90ae66ca51169f8055e9306d9f2c416963e629",
+          "paging_token": "282104640391090176",
+          "successful": true,
+          "source_account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+          "operation_count": 3,
+          "created_at": "2026-11-26T13:18:11Z",
+          "fee_charged": "300",
+          "ledger": 65682605,
+          "max_fee": "300",
+          "memo_type": "text",
+          "memo": "\u2728\u00d72 batch",
+          "source_account_sequence": "183565459124562465",
+          "fee_account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+          "signatures": [
+            "ed2ET3XQDzC5ek+C2jWAZ5XaAe5LeLrT0JCnx6BwIo1agrNer+7HHkRM/uUOenRx/y4Xtj4g4x6+APlEPqgwDQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282104640391090177",
+            "type": "payment",
+            "source_account": "GDQUAEJNXRLZKOKVVVWDGBIOUXKYKQD42NO7CVXLLGI4LFH4PQDYPBAK",
+            "from": "GDQUAEJNXRLZKOKVVVWDGBIOUXKYKQD42NO7CVXLLGI4LFH4PQDYPBAK",
+            "to": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "amount": "0.0000005",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "STARDUST",
+            "asset_issuer": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU"
+          },
+          {
+            "id": "282104640391090178",
+            "type": "change_trust",
+            "source_account": "GDQUAEJNXRLZKOKVVVWDGBIOUXKYKQD42NO7CVXLLGI4LFH4PQDYPBAK",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "STARDUST",
+            "asset_issuer": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "trustor": "GDQUAEJNXRLZKOKVVVWDGBIOUXKYKQD42NO7CVXLLGI4LFH4PQDYPBAK",
+            "trustee": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "limit": "0.0000000"
+          },
+          {
+            "id": "282104640391090179",
+            "type": "create_claimable_balance",
+            "source_account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "amount": "0.5108897",
+            "asset": "STARDUST:GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "amount": "0.0000005",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "STARDUST",
+            "asset_issuer": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "operation": "282104640391090177"
+          },
+          {
+            "type": "account_debited",
+            "account": "GDQUAEJNXRLZKOKVVVWDGBIOUXKYKQD42NO7CVXLLGI4LFH4PQDYPBAK",
+            "amount": "0.0000005",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "STARDUST",
+            "asset_issuer": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "operation": "282104640391090177"
+          },
+          {
+            "type": "account_debited",
+            "account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "amount": "0.5108897",
+            "asset_type": "credit_alphanum12",
+            "asset_code": "STARDUST",
+            "asset_issuer": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "operation": "282104640391090179"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a merged account with a number for a customer",
+    "ledger": {
+      "sequence": 65687253,
+      "hash": "2e2873ea8fc3c86edfb03aa657ef33c0ef6f59b2a06cdedd860d96b931c5fb1a",
+      "closed_at": "2026-11-26T19:45:34Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282124603399077888",
+      "fee_pool": "11108353.6922630",
+      "prev_hash": "b08bbf13e82079b044a03f45c168e56c9b566ee8b01fb8c151d8a780f3cd364c",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "a740a175773fd22c28612c91707b9d2be16b53d79fdabd045173f144afaadf4b",
+          "paging_token": "282124603399081984",
+          "successful": true,
+          "source_account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+          "operation_count": 1,
+          "created_at": "2026-11-26T19:45:34Z",
+          "fee_charged": "100",
+          "ledger": 65687253,
+          "max_fee": "100",
+          "memo_type": "text",
+          "memo": "\ud83e\uddf9 spam swept",
+          "source_account_sequence": "183565459124563541",
+          "fee_account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+          "signatures": [
+            "AJIkaxB9kxBZZnMRgLO+0uApFdwsk2NNykBXh+AsrHFCqZHtu46wtxt81z/doRMqLHKOXwLQZpZGs5zWa6n4CQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282124603399081985",
+            "type": "account_merge",
+            "source_account": "GDHDS76VRBCH7L43FXKOQZI5QUWJZ6R6VTRZO2ZUBRIJMWE35J3BAJQU",
+            "account": "GDHDS76VRBCH7L43FXKOQZI5QUWJZ6R6VTRZO2ZUBRIJMWE35J3BAJQU",
+            "into": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_debited",
+            "account": "GDHDS76VRBCH7L43FXKOQZI5QUWJZ6R6VTRZO2ZUBRIJMWE35J3BAJQU",
+            "amount": "0.0125709",
+            "asset_type": "native",
+            "operation": "282124603399081985"
+          },
+          {
+            "type": "account_credited",
+            "account": "GD3ZN2T6QQMKLAGKKMWHHY4FITANVJBTREEJERHTWGWF2GSBPOSHGCLU",
+            "amount": "0.0125709",
+            "asset_type": "native",
+            "operation": "282124603399081985"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a new contract with arguments",
+    "ledger": {
+      "sequence": 65713487,
+      "hash": "e6bd8ed351ca730cbb42615b1aa2880d710621e074742487587e232f387cb9e5",
+      "closed_at": "2026-11-28T08:11:55Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282237277571121152",
+      "fee_pool": "11119434.3595253",
+      "prev_hash": "222cdfb20077bddb314b58a598514d964612311b68bb1656f4875029e798455c",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "9091b421ce74d8e6f621d15babc39355364214ebf060dc635a36b953f235091b",
+          "paging_token": "282237277571125248",
+          "successful": true,
+          "source_account": "GA3QCDYSE67O6WL6EP5O6MGXQOXBD7E2GNIWNKMJKTBRIXNHIKR2NBVQ",
+          "operation_count": 1,
+          "created_at": "2026-11-28T08:11:55Z",
+          "fee_charged": "305145",
+          "ledger": 65713487,
+          "max_fee": "355075",
+          "memo_type": "none",
+          "source_account_sequence": "282237260391251969",
+          "fee_account": "GA3QCDYSE67O6WL6EP5O6MGXQOXBD7E2GNIWNKMJKTBRIXNHIKR2NBVQ",
+          "signatures": [
+            "b6qzKM2STwYSBNE/CWAPxNvcZUewblNabRV2mgsBJ5uKa5HPbkjwRD/sM4qYrYBuqlqh9T7k+7rEgxcMjQypCw=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282237277571125249",
+            "type": "invoke_host_function",
+            "source_account": "GA3QCDYSE67O6WL6EP5O6MGXQOXBD7E2GNIWNKMJKTBRIXNHIKR2NBVQ",
+            "address": "GA3QCDYSE67O6WL6EP5O6MGXQOXBD7E2GNIWNKMJKTBRIXNHIKR2NBVQ",
+            "function": "HostFunctionTypeHostFunctionTypeCreateContractV2",
+            "parameters": [
+              {
+                "value": "AAAAEgAAAAAAAAAANwEPEie+71l+I/rvMNeDrhH8mjNRZqmJVMMUXadCo6Y="
+              },
+              {
+                "value": "AAAAAQ=="
+              }
+            ],
+            "asset_balance_changes": []
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "a new contract",
+    "ledger": {
+      "sequence": 65811709,
+      "hash": "1e2b72a5e42cd8d884ddc56ecd142394d9dd0e6335a440950e6b0ee104bd6874",
+      "closed_at": "2026-12-04T00:37:51Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282659137848868864",
+      "fee_pool": "11154057.7522167",
+      "prev_hash": "969735ea4fa075239192d157dd041f6e4ebe1f02021f1d7dec118225b2989ffe",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "7a99ef5c10bd523633ce20d64639c91d70e0b793255e0c2a59ba302a3b9288e1",
+          "paging_token": "282659137848872960",
+          "successful": true,
+          "source_account": "GDMFUM2HJYX5VFUYUVNQ7JDP7IEGGBXK3RKO7NYSBNRUN5UQSUS66RLQ",
+          "operation_count": 1,
+          "created_at": "2026-12-04T00:37:51Z",
+          "fee_charged": "178052",
+          "ledger": 65811709,
+          "max_fee": "209096",
+          "memo_type": "none",
+          "source_account_sequence": "282649083330429004",
+          "fee_account": "GDMFUM2HJYX5VFUYUVNQ7JDP7IEGGBXK3RKO7NYSBNRUN5UQSUS66RLQ",
+          "signatures": [
+            "IE4jzSr/F1SvZQKGWgTXVPpjmcmNh7hV1tD73u7QvrTRa0WpNmStg9s6nnSPbqLHcSj8TfzqgvBrDovuOxjvDA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282659137848872961",
+            "type": "invoke_host_function",
+            "source_account": "GDMFUM2HJYX5VFUYUVNQ7JDP7IEGGBXK3RKO7NYSBNRUN5UQSUS66RLQ",
+            "address": "GDMFUM2HJYX5VFUYUVNQ7JDP7IEGGBXK3RKO7NYSBNRUN5UQSUS66RLQ",
+            "function": "HostFunctionTypeHostFunctionTypeCreateContract",
+            "asset_balance_changes": []
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "a payment that offers and pools converted, paid for by somebody else",
+    "ledger": {
+      "sequence": 65838796,
+      "hash": "1127bba95fdc4125d44f336eee975d63525bd9093cb2424f59e197f18e02d562",
+      "closed_at": "2026-12-05T14:15:23Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282775475628015616",
+      "fee_pool": "11169529.0962657",
+      "prev_hash": "ca06022eff4a61d718bfd53889b9ee80e59a2ba2ae97478d081911bcb76de148",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "2e4f2b4dcc07938f0a71c03b69a36423a755d6f2bc63acdf048983dfdc83f3b0",
+          "paging_token": "282775475628019712",
+          "successful": true,
+          "source_account": "GAHAPIEF6JPP22IEEY3ZMFI6RPL5H27GUHYPCQLRWVFZ2BIVKXAFHOVU",
+          "operation_count": 1,
+          "created_at": "2026-12-05T14:15:23Z",
+          "fee_charged": "12740",
+          "ledger": 65838796,
+          "max_fee": "20000",
+          "memo_type": "none",
+          "source_account_sequence": "274469850691155512",
+          "fee_account": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+          "signatures": [
+            "VhMklwcH/GxGPHDLJoy5erPdQdPahqjKhMm5K8fa1Tw56+YM+vqJrsr58Y7rtHOUJ0Xazo/bg/nTS5kg6aKRAQ=="
+          ],
+          "fee_bump_transaction": {
+            "signatures": [
+              "VhMklwcH/GxGPHDLJoy5erPdQdPahqjKhMm5K8fa1Tw56+YM+vqJrsr58Y7rtHOUJ0Xazo/bg/nTS5kg6aKRAQ=="
+            ]
+          },
+          "inner_transaction": {
+            "signatures": [
+              "rl8Hk+tVhZyYPAiRu1O3dTXanbxLwYGIIieMlaGn9eZrHwudZ9JfkxokGEOYpW+IeQ6hxknFwqSdBbaH7FvsBw==",
+              "Pz40VBvGmKhvxBTGVb4Q39SVLUkdXkjfbGDBJ63bSnyn5pijh7WhjiF+6odQZAHVUdARkmSGENdZOOGf5IzkBg=="
+            ]
+          }
+        },
+        "inner": "5cc1b6d1030272176aa92b2d780da461b0dc71818d7974c3335a6b6b2b5a606c",
+        "operations": [
+          {
+            "id": "282775475628019713",
+            "type": "path_payment_strict_send",
+            "source_account": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+            "from": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+            "to": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+            "amount": "107.7402900",
+            "asset_type": "native",
+            "source_asset_type": "native",
+            "source_amount": "107.7148074",
+            "destination_min": "107.7148275",
+            "path": [
+              {
+                "asset_code": "VELO",
+                "asset_issuer": "GDM4RQUQQUVSKQA7S6EM7XBZP3FCGH4Q7CL6TABQ7B2BEJ5ERARM2M5M",
+                "asset_type": "credit_alphanum4"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+            "amount": "107.7402900",
+            "asset_type": "native",
+            "operation": "282775475628019713"
+          },
+          {
+            "type": "account_debited",
+            "account": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+            "amount": "107.7148074",
+            "asset_type": "native",
+            "operation": "282775475628019713"
+          },
+          {
+            "type": "trade",
+            "account": "GD77RS525TLPXBSFTZSHDEVDSCDO3NQBTATLRJQVHBOTKUC2PMGPTQEF",
+            "bought_amount": "5710.9044448",
+            "bought_asset_type": "credit_alphanum4",
+            "bought_asset_code": "VELO",
+            "bought_asset_issuer": "GDM4RQUQQUVSKQA7S6EM7XBZP3FCGH4Q7CL6TABQ7B2BEJ5ERARM2M5M",
+            "sold_amount": "107.7148074",
+            "sold_asset_type": "native",
+            "operation": "282775475628019713"
+          },
+          {
+            "type": "trade",
+            "account": "GBHDOAFFKAL2GK6MMZZICTSZNZ5P7GA6TNAF5MXB3XATYDENYUKUJ347",
+            "bought_amount": "107.7148074",
+            "bought_asset_type": "native",
+            "sold_amount": "5710.9044448",
+            "sold_asset_type": "credit_alphanum4",
+            "sold_asset_code": "VELO",
+            "sold_asset_issuer": "GDM4RQUQQUVSKQA7S6EM7XBZP3FCGH4Q7CL6TABQ7B2BEJ5ERARM2M5M",
+            "operation": "282775475628019713"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "something taken out of a pool",
+    "ledger": {
+      "sequence": 65849539,
+      "hash": "8a4a1b6f5c17c1368a8f86d8bb9c28bb72477529164522ae8941e566bcfcea88",
+      "closed_at": "2026-12-06T05:10:48Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282821616461676544",
+      "fee_pool": "11174726.9308525",
+      "prev_hash": "d7ecbbb7b5ea0644b97ab1aa3ac93134450293983469c8c9477b463dd4e26ae4",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "2f79d6cc55e041cdea857faa8fd8de600b50732862f052b27ccc41a18f978723",
+          "paging_token": "282821616461680640",
+          "successful": true,
+          "source_account": "GCBPVUHEFMCPE7TDXYL4RKQD2JB64WKY6JKQZBRDG3O76VRQEJXB5EZI",
+          "operation_count": 1,
+          "created_at": "2026-12-06T05:10:48Z",
+          "fee_charged": "100",
+          "ledger": 65849539,
+          "max_fee": "100000",
+          "memo_type": "none",
+          "source_account_sequence": "183701656829955565",
+          "fee_account": "GCBPVUHEFMCPE7TDXYL4RKQD2JB64WKY6JKQZBRDG3O76VRQEJXB5EZI",
+          "signatures": [
+            "31Itw08rSdJoYkVbfNWe88m/bhPAfSDttfcdDU7UhNIefOxj0aBa070tl3EjT3fIyOO+NwMSLkmcerJJoswtAQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282821616461680641",
+            "type": "liquidity_pool_withdraw",
+            "source_account": "GCBPVUHEFMCPE7TDXYL4RKQD2JB64WKY6JKQZBRDG3O76VRQEJXB5EZI",
+            "reserves_received": [
+              {
+                "amount": "297.6626213",
+                "asset": "native"
+              },
+              {
+                "amount": "46054476.5783633",
+                "asset": "LDEX:GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "liquidity_pool_withdrew",
+            "account": "GCBPVUHEFMCPE7TDXYL4RKQD2JB64WKY6JKQZBRDG3O76VRQEJXB5EZI",
+            "reserves_received": [
+              {
+                "amount": "297.6626213",
+                "asset": "native"
+              },
+              {
+                "amount": "46054476.5783633",
+                "asset": "LDEX:GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N"
+              }
+            ],
+            "operation": "282821616461680641"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a deposit handed over, and a contract that makes new coins",
+    "ledger": {
+      "sequence": 65858885,
+      "hash": "112042bc4f98fbf38c5a78bd38e2e22ae332ffec1f34010d588e43ed83840142",
+      "closed_at": "2026-12-06T18:14:24Z",
+      "successful_transaction_count": 2,
+      "failed_transaction_count": 0,
+      "operation_count": 2,
+      "protocol_version": 30,
+      "paging_token": "282861757226024960",
+      "fee_pool": "11178074.9932372",
+      "prev_hash": "153fe0fcc0df8f467fb2753694c4e33f31f2ede49af7c8231c1854423d3f66c9",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 2
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "bd770a0617e548d88e35e145f4a7ab82fb2ee6ac6219e1664d86238c37709e81",
+          "paging_token": "282861757226029056",
+          "successful": true,
+          "source_account": "GAMFOVIEPFUTIYH4UEQ2D3RTIIWYS5I7T7PZ6OXTDUSTTATQJJ4BO6NY",
+          "operation_count": 1,
+          "created_at": "2026-12-06T18:14:24Z",
+          "fee_charged": "100",
+          "ledger": 65858885,
+          "max_fee": "100",
+          "memo_type": "none",
+          "source_account_sequence": "214194417098031322",
+          "fee_account": "GAMFOVIEPFUTIYH4UEQ2D3RTIIWYS5I7T7PZ6OXTDUSTTATQJJ4BO6NY",
+          "signatures": [
+            "w+avyOGt0MFZz1Sb8Hrf4i26zTa5b65EqDljNcTKMzbt83bFsZpaYMr8RcQQKGOVTGTUgPrOexQ0tdkeUoucAw=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282861757226029057",
+            "type": "revoke_sponsorship",
+            "source_account": "GAMFOVIEPFUTIYH4UEQ2D3RTIIWYS5I7T7PZ6OXTDUSTTATQJJ4BO6NY"
+          }
+        ],
+        "effects": []
+      },
+      {
+        "record": {
+          "hash": "c262ab1ae4c336b04a609e66e4e866a2dbc10f19c812f8180e096237e153b3ea",
+          "paging_token": "282861757226033152",
+          "successful": true,
+          "source_account": "GDEBUPMGRYTNLWCXLCDPI33ZUISNQRL3ERSVKBWHQNJHC5C74YGOGIGN",
+          "operation_count": 1,
+          "created_at": "2026-12-06T18:14:24Z",
+          "fee_charged": "6629",
+          "ledger": 65858885,
+          "max_fee": "11515",
+          "memo_type": "none",
+          "source_account_sequence": "264958568304898358",
+          "fee_account": "GA2JRQOF6EA3HQWDCEDBPPMLYPJCFLDDGYZLEQGMS5SOBQIB3BAFHVAW",
+          "signatures": [
+            "x7GKKWB4QrP26CPWE3VRlNwoV6nq68Qw2Qq9R6YW/xdYv1NG94mYE+BwTTC1eu9N1GSFGO3eBzWupqJklKUQAw=="
+          ],
+          "fee_bump_transaction": {
+            "signatures": [
+              "x7GKKWB4QrP26CPWE3VRlNwoV6nq68Qw2Qq9R6YW/xdYv1NG94mYE+BwTTC1eu9N1GSFGO3eBzWupqJklKUQAw=="
+            ]
+          },
+          "inner_transaction": {
+            "signatures": [
+              "ms6lT1qLeXKnPhIdwFBIRUFb2fWPrK8mqXZkYyTruvJtHtx5ta3wHembCe1I6Gdaj2YxhoZZnE6oUju9YtN5AA=="
+            ]
+          }
+        },
+        "inner": "7c5e6f452e7c0a5cfbdb67dd200fc1bc33bc972d69de5110acc4be73b65aa5c6",
+        "operations": [
+          {
+            "id": "282861757226033153",
+            "type": "invoke_host_function",
+            "source_account": "GDEBUPMGRYTNLWCXLCDPI33ZUISNQRL3ERSVKBWHQNJHC5C74YGOGIGN",
+            "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+            "parameters": [
+              {
+                "value": "AAAAEgAAAAHX/kS9CvEdYCsQkfL0ofTfIS1ETQMh6jKts8wcu6sKBA=="
+              },
+              {
+                "value": "AAAADwAAAAdoYXJ2ZXN0AA=="
+              },
+              {
+                "value": "AAAAEgAAAAAAAAAARm6q35RoPHnZkqOEuUifVhGLd0CINxDyxPx6U7VxZZg="
+              },
+              {
+                "value": "AAAAAwADJyE="
+              }
+            ],
+            "asset_balance_changes": [
+              {
+                "type": "mint",
+                "to": "GBDG5KW7SRUDY6OZSKRYJOKIT5LBDC3XICEDOEHSYT6HUU5VOFSZRAAX",
+                "amount": "0.1611084",
+                "asset_type": "credit_alphanum4",
+                "asset_code": "KALE",
+                "asset_issuer": "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_credited",
+            "account": "GBDG5KW7SRUDY6OZSKRYJOKIT5LBDC3XICEDOEHSYT6HUU5VOFSZRAAX",
+            "amount": "0.1611084",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "KALE",
+            "asset_issuer": "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE",
+            "operation": "282861757226033153"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "the code of a contract",
+    "ledger": {
+      "sequence": 65872480,
+      "hash": "234df1ce8153a241c218c44b7b2fbf66a9b1fc0e5898bb6fe0946be29661faeb",
+      "closed_at": "2026-12-07T13:24:37Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "282920147306414080",
+      "fee_pool": "11181876.0634239",
+      "prev_hash": "f3c01da362d472afa90df798692fc3ec9f00bac4d716a2f5bd700eee4c1596b6",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "0f17b47408ff574b91f6663299acb84cacad215d14d465fb76e8cfdd48c619fd",
+          "paging_token": "282920147306418176",
+          "successful": true,
+          "source_account": "GAYXVRJRYB4IA2BFFAQTZT3KBH6WGJ45YVS3NF6BAS37X2IDMTW5GBHK",
+          "operation_count": 1,
+          "created_at": "2026-12-07T13:24:37Z",
+          "fee_charged": "23881417",
+          "ledger": 65872480,
+          "max_fee": "27467461",
+          "memo_type": "none",
+          "source_account_sequence": "282908477880270858",
+          "fee_account": "GAYXVRJRYB4IA2BFFAQTZT3KBH6WGJ45YVS3NF6BAS37X2IDMTW5GBHK",
+          "signatures": [
+            "9DJSlOdy2C9BWnDfB9w/Z1iN+bqCar1bqCRzbDyjDh32Xe28B6CeXltoKtzy/5ONbnxKC/Q2oOeCuqQqSD1gDA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "282920147306418177",
+            "type": "invoke_host_function",
+            "source_account": "GAYXVRJRYB4IA2BFFAQTZT3KBH6WGJ45YVS3NF6BAS37X2IDMTW5GBHK",
+            "function": "HostFunctionTypeHostFunctionTypeUploadContractWasm",
+            "asset_balance_changes": []
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "data that is kept longer",
+    "ledger": {
+      "sequence": 65891699,
+      "hash": "755d6867c9f8a516f6f3946f81e4d70171349cfac76bd125dc4432fcdeed7650",
+      "closed_at": "2026-12-08T17:09:01Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "283002692282875904",
+      "fee_pool": "11188977.1761469",
+      "prev_hash": "ee1eabe5dc35e4f4e85f1e912c5f8df2b2566b8e7e0cecf158e304a724273b95",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "f9324e4b9786d456402e278ac9d584386b150136b87d9ecb0386a07d5a263322",
+          "paging_token": "283002692282880000",
+          "successful": true,
+          "source_account": "GCGVKY5BDVHLRTS4TRHY2LUIXKDWSU6AVKSTPKUKG7KU65EPFXY3TZPU",
+          "operation_count": 1,
+          "created_at": "2026-12-08T17:09:01Z",
+          "fee_charged": "43683091",
+          "ledger": 65891699,
+          "max_fee": "50240426",
+          "memo_type": "none",
+          "source_account_sequence": "278945563095871546",
+          "fee_account": "GCGVKY5BDVHLRTS4TRHY2LUIXKDWSU6AVKSTPKUKG7KU65EPFXY3TZPU",
+          "signatures": [
+            "goRhfITx9ErA2JPLEhbZQU4INJGwEUCzXy03sxXy5se6BVT6vMT8RtH7qDG4177KT4FtBba1A/dKeUt4DApYCA=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "283002692282880001",
+            "type": "extend_footprint_ttl",
+            "source_account": "GCGVKY5BDVHLRTS4TRHY2LUIXKDWSU6AVKSTPKUKG7KU65EPFXY3TZPU"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "an account that somebody else pays the deposit for",
+    "ledger": {
+      "sequence": 65909620,
+      "hash": "37b4c480eef555e1d7abc542f0405068f7fa304840cb3b947bcf66971a99bd03",
+      "closed_at": "2026-12-09T18:02:36Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 3,
+      "protocol_version": 30,
+      "paging_token": "283079662391787520",
+      "fee_pool": "11194100.0308741",
+      "prev_hash": "77d94824db61b8c89c4081dd27f94cc2ad7a7892462c86d5e6d33c1776b72e05",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 3
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "afb090b3ad98786735c6d3020bebb5c771133c1fee9330589f83e387fc5838ab",
+          "paging_token": "283079662391791616",
+          "successful": true,
+          "source_account": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML",
+          "operation_count": 3,
+          "created_at": "2026-12-09T18:02:36Z",
+          "fee_charged": "300",
+          "ledger": 65909620,
+          "max_fee": "300",
+          "memo_type": "none",
+          "source_account_sequence": "256067419066556294",
+          "fee_account": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML",
+          "signatures": [
+            "r6umrVtPjIFXiK9jf9P5LJAn8nR/uDqBsjICVIfHFNt7Mb6LtsVzuIPxGalTqHpqoviBHo700mNRHo8u5s1uBw==",
+            "eIO3o/QkjEzSaVffDB2w7SDrl/oOGRN1o3tbl57UrNocBoEpWg+sLKhjTC+KkqfMOMXtW2wI1WZcVQZ3SnS6CQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "283079662391791617",
+            "type": "begin_sponsoring_future_reserves",
+            "source_account": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML",
+            "sponsored_id": "GD72NJSQA6L7EUTP7Y4GDSXFAWVVWNPQ5QV5IBCWZLQ5X3WWJVGP64F7"
+          },
+          {
+            "id": "283079662391791618",
+            "type": "create_account",
+            "source_account": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML",
+            "funder": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML",
+            "account": "GD72NJSQA6L7EUTP7Y4GDSXFAWVVWNPQ5QV5IBCWZLQ5X3WWJVGP64F7",
+            "starting_balance": "0.0000000"
+          },
+          {
+            "id": "283079662391791619",
+            "type": "end_sponsoring_future_reserves",
+            "source_account": "GD72NJSQA6L7EUTP7Y4GDSXFAWVVWNPQ5QV5IBCWZLQ5X3WWJVGP64F7",
+            "begin_sponsor": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML"
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_created",
+            "account": "GD72NJSQA6L7EUTP7Y4GDSXFAWVVWNPQ5QV5IBCWZLQ5X3WWJVGP64F7",
+            "starting_balance": "0.0000000",
+            "operation": "283079662391791618"
+          },
+          {
+            "type": "account_debited",
+            "account": "GCWZQFFE2PU76RPJQ6HU3Z7N5TAPLKQCL6TELGB7USQUQTFGSQSOIVML",
+            "amount": "0.0000000",
+            "asset_type": "native",
+            "operation": "283079662391791618"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "new coins for a contract",
+    "ledger": {
+      "sequence": 65932643,
+      "hash": "8a64cfbc46479b6f7b65e2fdfd280f0744eba0ddc2dff2e24a08eb1c49ac196f",
+      "closed_at": "2026-12-11T02:01:22Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "283178545423843328",
+      "fee_pool": "11202897.1005924",
+      "prev_hash": "68528862299fc7b2f32fb010cfd061ccdef6b0378248d4c0032ee9deff424d68",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "145c1c48ed3a2843d5488c8c054bab1eae6660e3f4c2d597d696f44bf7fb2afd",
+          "paging_token": "283178545423847424",
+          "successful": true,
+          "source_account": "GAYILQFWYNI74X6ARQ4ILPSLVIXXCJLN5DPCUOUC27UUR2TAJH5YGXUK",
+          "operation_count": 1,
+          "created_at": "2026-12-11T02:01:22Z",
+          "fee_charged": "5920",
+          "ledger": 65932643,
+          "max_fee": "10804",
+          "memo_type": "none",
+          "source_account_sequence": "262902743554053010",
+          "fee_account": "GA2JRQOF6EA3HQWDCEDBPPMLYPJCFLDDGYZLEQGMS5SOBQIB3BAFHVAW",
+          "signatures": [
+            "HaZ/AOY3gkpuzaGfjrQkK1PvhjwG71AZtLS/NffCRBuQ2qs6YEOcIP9ehAsRFf+81CibHfKLO3lT2GaJDxz/CA=="
+          ],
+          "fee_bump_transaction": {
+            "signatures": [
+              "HaZ/AOY3gkpuzaGfjrQkK1PvhjwG71AZtLS/NffCRBuQ2qs6YEOcIP9ehAsRFf+81CibHfKLO3lT2GaJDxz/CA=="
+            ]
+          },
+          "inner_transaction": {
+            "signatures": [
+              "mKLGvy5+1oNKZyW0cnaPXjys6mSnJ0QsL8lQjn9VdLzMcEbIMMq/N13RSuJrV3XpYJCfoE4bRokWXpfgxUxqAw=="
+            ]
+          }
+        },
+        "inner": "21540df86d502a34894b95c75aa8d786bc434cce91f4df74e2e7178c5dbe6c32",
+        "operations": [
+          {
+            "id": "283178545423847425",
+            "type": "invoke_host_function",
+            "source_account": "GAYILQFWYNI74X6ARQ4ILPSLVIXXCJLN5DPCUOUC27UUR2TAJH5YGXUK",
+            "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+            "parameters": [
+              {
+                "value": "AAAAEgAAAAHX/kS9CvEdYCsQkfL0ofTfIS1ETQMh6jKts8wcu6sKBA=="
+              },
+              {
+                "value": "AAAADwAAAAdoYXJ2ZXN0AA=="
+              },
+              {
+                "value": "AAAAEgAAAAE7xPGA6PA2pcsyVcU2opYgBtt1ZLYIByM74MD9l+wfcw=="
+              },
+              {
+                "value": "AAAAAwADK7s="
+              }
+            ],
+            "asset_balance_changes": [
+              {
+                "type": "mint",
+                "to": "CA54J4MA5DYDNJOLGJK4KNVCSYQANW3VMS3AQBZDHPQMB7MX5QPXG4C5",
+                "amount": "0.0813032",
+                "asset_type": "credit_alphanum4",
+                "asset_code": "KALE",
+                "asset_issuer": "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "contract_credited",
+            "account": "GAYILQFWYNI74X6ARQ4ILPSLVIXXCJLN5DPCUOUC27UUR2TAJH5YGXUK",
+            "contract": "CA54J4MA5DYDNJOLGJK4KNVCSYQANW3VMS3AQBZDHPQMB7MX5QPXG4C5",
+            "amount": "0.0813032",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "KALE",
+            "asset_issuer": "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE",
+            "operation": "283178545423847425"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "about": "a deposit that failed to be paid by somebody else",
+    "ledger": {
+      "sequence": 66066911,
+      "hash": "766256a2b3ee4aba48fa41f12b22b1f508395521a5486fb32807259bf7d537a4",
+      "closed_at": "2026-12-18T20:31:52Z",
+      "successful_transaction_count": 0,
+      "failed_transaction_count": 1,
+      "operation_count": 0,
+      "protocol_version": 30,
+      "paging_token": "283755222092742656",
+      "fee_pool": "11291785.7472380",
+      "prev_hash": "d0b066b79c576b4f9fe1360d1e3c8f3bf0a62829cc3bb3ec033ef0361ea6e47c",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 4
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "53177ace1764f6d3e3adf71a9b0bab8bb549a6ab333cbc29c0c86f9c7e709e9b",
+          "paging_token": "283755222092746752",
+          "successful": false,
+          "source_account": "GA2W4SQTFS3DUTPEV4FTTHQOQIJV5IXSR3NE5SXQCYV7BXF6W2YVPLDT",
+          "operation_count": 4,
+          "created_at": "2026-12-18T20:31:52Z",
+          "fee_charged": "400",
+          "ledger": 66066911,
+          "max_fee": "400",
+          "memo_type": "none",
+          "source_account_sequence": "243851329485724354",
+          "fee_account": "GA2W4SQTFS3DUTPEV4FTTHQOQIJV5IXSR3NE5SXQCYV7BXF6W2YVPLDT",
+          "signatures": [
+            "Bu8T9iXb3SFCO9goDHtLDE6vrwlaUDx6eWHj2jRlkP+KkocFbyPoq+6YC2ivuDQn5vCPSXfF+x5PakEdfWBUBg==",
+            "pfvZkft6XAarks4pUbY5f52/YFGx0coZBbjQFSeqmIUYOQjj9el4r/rKUwkylHILUN2PFH7CL87iVZhz+DozAg=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "283755222092746753",
+            "type": "begin_sponsoring_future_reserves",
+            "source_account": "GA2W4SQTFS3DUTPEV4FTTHQOQIJV5IXSR3NE5SXQCYV7BXF6W2YVPLDT",
+            "sponsored_id": "GAGLWZO2YRVC6FXS5WPLXZEZ3QLXRZILAGSGSLWBG7FAFU2WFTTBFCJ4"
+          },
+          {
+            "id": "283755222092746754",
+            "type": "create_account",
+            "source_account": "GA2W4SQTFS3DUTPEV4FTTHQOQIJV5IXSR3NE5SXQCYV7BXF6W2YVPLDT",
+            "funder": "GA2W4SQTFS3DUTPEV4FTTHQOQIJV5IXSR3NE5SXQCYV7BXF6W2YVPLDT",
+            "account": "GAGLWZO2YRVC6FXS5WPLXZEZ3QLXRZILAGSGSLWBG7FAFU2WFTTBFCJ4",
+            "starting_balance": "0.0000001"
+          },
+          {
+            "id": "283755222092746755",
+            "type": "change_trust",
+            "source_account": "GAGLWZO2YRVC6FXS5WPLXZEZ3QLXRZILAGSGSLWBG7FAFU2WFTTBFCJ4",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "USDC",
+            "asset_issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+            "trustor": "GAGLWZO2YRVC6FXS5WPLXZEZ3QLXRZILAGSGSLWBG7FAFU2WFTTBFCJ4",
+            "trustee": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+            "limit": "922337203685.4775807"
+          },
+          {
+            "id": "283755222092746756",
+            "type": "end_sponsoring_future_reserves",
+            "source_account": "GAGLWZO2YRVC6FXS5WPLXZEZ3QLXRZILAGSGSLWBG7FAFU2WFTTBFCJ4"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "data that is brought back",
+    "ledger": {
+      "sequence": 66107523,
+      "hash": "b22b03c761255161e8a187d0fee62548ca2f6562585da010c7fd76e034efbd5b",
+      "closed_at": "2026-12-21T04:56:39Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "283929649304567808",
+      "fee_pool": "11304213.2877667",
+      "prev_hash": "99d708738f70ef6e30ded356766314733fa98d99fa3401d3d7094ffdf8e9d425",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "eb2df9f71eeffb33073bd24eaa8fc85dd558a5559801c136a0b6baca3cde465f",
+          "paging_token": "283929649304571904",
+          "successful": true,
+          "source_account": "GD64EFSFFOR2ZWK5EI6635OXUANV3VQBMW5XG3ZTPWFBWQ2CD4B66XSW",
+          "operation_count": 1,
+          "created_at": "2026-12-21T04:56:39Z",
+          "fee_charged": "278162",
+          "ledger": 66107523,
+          "max_fee": "423309",
+          "memo_type": "none",
+          "source_account_sequence": "278633009735794742",
+          "fee_account": "GD64EFSFFOR2ZWK5EI6635OXUANV3VQBMW5XG3ZTPWFBWQ2CD4B66XSW",
+          "signatures": [
+            "0zGdP1BDKOQ2rSZQSQ2kcEi3bKaRAIaGs54O+QEGJe8/I5ilZ2a+9cou9llmKFp3UqbfN0NivFczE714bcPnCQ=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "283929649304571905",
+            "type": "restore_footprint",
+            "source_account": "GD64EFSFFOR2ZWK5EI6635OXUANV3VQBMW5XG3ZTPWFBWQ2CD4B66XSW"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "a number that is skipped",
+    "ledger": {
+      "sequence": 66141152,
+      "hash": "0904b4681e420b3a132c573831b16758d54dcde5dfcfc71d08211670e081090e",
+      "closed_at": "2026-12-23T03:39:27Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "284074084759764992",
+      "fee_pool": "11315408.5798982",
+      "prev_hash": "35caee421108651dbe136290e70fec5f01050fdcbecc9f5973582774d4fdca4a",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "507864385859cb550f61bd466957723e80ba7660c8c321ef0c5f3d7079d8627b",
+          "paging_token": "284074084759769088",
+          "successful": true,
+          "source_account": "GCSGO2FJCQCYUTGAVHLGHPIPCZGW5A2JP5ZRT4V76FCFMXZDIMZJC47A",
+          "operation_count": 1,
+          "created_at": "2026-12-23T03:39:27Z",
+          "fee_charged": "100",
+          "ledger": 66141152,
+          "max_fee": "100",
+          "memo_type": "hash",
+          "memo": "IFUYUoQdfBDV0QczSN4hKoElh7mUMCh5a4biB0Ne0cE=",
+          "source_account_sequence": "271856732458713188",
+          "fee_account": "GCSGO2FJCQCYUTGAVHLGHPIPCZGW5A2JP5ZRT4V76FCFMXZDIMZJC47A",
+          "signatures": [
+            "bPz9CiSTJH/iSvXlVN5ecXQSwcnKMHJZikmr9gF8ataWtjH2CCwARuxm9JhgvsOGvIwP2iWsi+Vb3rwI00YdAw=="
+          ]
+        },
+        "operations": [
+          {
+            "id": "284074084759769089",
+            "type": "bump_sequence",
+            "source_account": "GCSGO2FJCQCYUTGAVHLGHPIPCZGW5A2JP5ZRT4V76FCFMXZDIMZJC47A"
+          }
+        ],
+        "effects": []
+      }
+    ]
+  },
+  {
+    "about": "coins that are destroyed",
+    "ledger": {
+      "sequence": 66181377,
+      "hash": "32205669fbe363671ca98c90917025f172ba55637e61e2ef56eb5356ede83992",
+      "closed_at": "2026-12-25T11:32:04Z",
+      "successful_transaction_count": 1,
+      "failed_transaction_count": 0,
+      "operation_count": 1,
+      "protocol_version": 30,
+      "paging_token": "284246849819246592",
+      "fee_pool": "11327652.6436767",
+      "prev_hash": "ddcc4eb618e5eb94f1f25a8301beb1f1d0a263f0eeba650c30b33f7b6e7547ab",
+      "total_coins": "105443902087.3472865",
+      "base_fee_in_stroops": 100,
+      "base_reserve_in_stroops": 5000000,
+      "max_tx_set_size": 1000,
+      "tx_set_operation_count": 1
+    },
+    "transactions": [
+      {
+        "record": {
+          "hash": "8c30fa4ebeb7ae9f7c6aac89954627d5d7addc23d158103aed3ee1bb37961720",
+          "paging_token": "284246849819250688",
+          "successful": true,
+          "source_account": "GBBV3KTOZGR63TNKAB4RWNLRVXQ46TNQCSFKDS755W4YTBVPPN5ZWTZB",
+          "operation_count": 1,
+          "created_at": "2026-12-25T11:32:04Z",
+          "fee_charged": "13298",
+          "ledger": 66181377,
+          "max_fee": "183591",
+          "memo_type": "none",
+          "source_account_sequence": "268582442665825764",
+          "fee_account": "GA2JRQOF6EA3HQWDCEDBPPMLYPJCFLDDGYZLEQGMS5SOBQIB3BAFHVAW",
+          "signatures": [
+            "440WDeGsJ5GYOz+jII5hchgfCHpTcBLuWA2Ce67rICxq0eqLEqpR1k44K0dhlYthaa4wb/abJkymRgsLZNLABQ=="
+          ],
+          "fee_bump_transaction": {
+            "signatures": [
+              "440WDeGsJ5GYOz+jII5hchgfCHpTcBLuWA2Ce67rICxq0eqLEqpR1k44K0dhlYthaa4wb/abJkymRgsLZNLABQ=="
+            ]
+          },
+          "inner_transaction": {
+            "signatures": [
+              "fYn8plsVgaMD9oHd1HAkB0hKino0TWBgHo/D9S4xdsUvRjDLk8lDbcjcrrgWNPd9jF+a2zHV2tuxcxt6emUnCg=="
+            ]
+          }
+        },
+        "inner": "261e613fa61c8ee91d7fb92a78f591d09ddb776ac8b06fcffa25d777d0403755",
+        "operations": [
+          {
+            "id": "284246849819250689",
+            "type": "invoke_host_function",
+            "source_account": "GBBV3KTOZGR63TNKAB4RWNLRVXQ46TNQCSFKDS755W4YTBVPPN5ZWTZB",
+            "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+            "parameters": [
+              {
+                "value": "AAAAEgAAAAHX/kS9CvEdYCsQkfL0ofTfIS1ETQMh6jKts8wcu6sKBA=="
+              },
+              {
+                "value": "AAAADwAAAAVwbGFudAAAAA=="
+              },
+              {
+                "value": "AAAAEgAAAAAAAAAAQ12qbsmj7c2qAHkbNXGt4c9NsBSKocv97bmJhq97e5s="
+              },
+              {
+                "value": "AAAACgAAAAAAAAAAAAAAAABjLqA="
+              }
+            ],
+            "asset_balance_changes": [
+              {
+                "type": "burn",
+                "from": "GBBV3KTOZGR63TNKAB4RWNLRVXQ46TNQCSFKDS755W4YTBVPPN5ZWTZB",
+                "amount": "0.6500000",
+                "asset_type": "credit_alphanum4",
+                "asset_code": "KALE",
+                "asset_issuer": "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE"
+              }
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "type": "account_debited",
+            "account": "GBBV3KTOZGR63TNKAB4RWNLRVXQ46TNQCSFKDS755W4YTBVPPN5ZWTZB",
+            "amount": "0.6500000",
+            "asset_type": "credit_alphanum4",
+            "asset_code": "KALE",
+            "asset_issuer": "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE",
+            "operation": "284246849819250689"
+          }
+        ]
+      }
+    ]
+  }
+]

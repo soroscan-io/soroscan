@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Backdrop } from "@/components/backdrop";
 import type { Icon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
@@ -7,8 +7,12 @@ import { PixelArt, PixelTile } from "@/components/pixel-art";
 import { StatRow } from "@/components/stat";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TAB_PILL, usePressed, useTabParam } from "@/features/entity-tabs";
-import { appPath } from "@/lib/network";
+import {
+  TAB_PARAM,
+  TAB_PILL,
+  usePressed,
+  useTabParam,
+} from "@/features/entity-tabs";
 import type { Art } from "@/lib/pixel-drawings";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -221,9 +225,12 @@ export function TabLink({
   tab: string;
   children: ReactNode;
 }) {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams(params);
+  next.set(TAB_PARAM, tab);
   return (
     <Link
-      to={appPath(`?tab=${tab}`)}
+      to={`?${next.toString()}`}
       replace
       onClick={() => window.scrollTo({ top: 0 })}
       className="touchable text-link transition-colors hover:text-link-hover"

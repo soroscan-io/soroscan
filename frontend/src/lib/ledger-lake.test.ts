@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { NotFoundError } from "@/lib/horizon/client";
 import {
-  fetchArchivedMeta,
+  fetchArchivedLedger,
   fetchArchivedOpening,
   lakeObjectKey,
 } from "./ledger-lake";
@@ -29,100 +30,76 @@ test("the last ledger of a partition still belongs to it", () => {
   );
 });
 
-test("only the public network is archived under this program", async () => {
-  const fetchMock = vi.fn();
-  vi.stubGlobal("fetch", fetchMock);
-
-  await expect(
-    fetchArchivedMeta("testnet", 63731687, "ab"),
-  ).resolves.toBeUndefined();
-  expect(fetchMock).not.toHaveBeenCalled();
-});
-
-test("a ledger the archive does not have resolves to nothing", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response("", { status: 404 })),
-  );
-
-  await expect(
-    fetchArchivedMeta("mainnet", 63731687, "ab"),
-  ).resolves.toBeUndefined();
-});
-
-test("a sequence that is not a whole number never reaches the network", async () => {
-  const fetchMock = vi.fn();
-  vi.stubGlobal("fetch", fetchMock);
-
-  await expect(
-    fetchArchivedMeta("mainnet", Number.NaN, "ab"),
-  ).resolves.toBeUndefined();
-  expect(fetchMock).not.toHaveBeenCalled();
-});
-
-test("the meta of the asked-for transaction is picked out of the ledger", async () => {
-  const { batch, hash, meta } = await import("./ledger-lake.fixture");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(batch.slice().buffer)),
-  );
-
-  await expect(fetchArchivedMeta("mainnet", 100, hash)).resolves.toBe(meta);
-});
-
-test("a ledger closed under protocol 30 still gives up its meta", async () => {
-  const { batch, hash, ledger, meta } =
-    await import("./ledger-lake-protocol30.fixture");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(batch.slice().buffer)),
-  );
-
-  await expect(fetchArchivedMeta("mainnet", ledger, hash)).resolves.toBe(meta);
-});
-
-test("a ledger without the transaction it was asked for resolves to nothing", async () => {
-  const { batch } = await import("./ledger-lake.fixture");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(batch.slice().buffer)),
-  );
-
-  await expect(
-    fetchArchivedMeta("mainnet", 100, "ff".repeat(32)),
-  ).resolves.toBeUndefined();
-});
-
-test("an unreachable archive costs the caller nothing", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => {
-      throw new Error("network down");
-    }),
-  );
-
-  await expect(
-    fetchArchivedMeta("mainnet", 100, "ab"),
-  ).resolves.toBeUndefined();
-});
-
-test("bytes the archive cannot have written resolve to nothing", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(Uint8Array.from([1, 2, 3]).buffer)),
-  );
-
-  await expect(
-    fetchArchivedMeta("mainnet", 100, "ab"),
-  ).resolves.toBeUndefined();
-});
-
 /** The archive holds this file, whichever is asked for. */
 function archiveHolds(file: Uint8Array) {
   const fetchMock = vi.fn(async () => new Response(file.slice().buffer));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+test.each([
+  ["a test network", "testnet", 63731687],
+  ["what is no whole number", "mainnet", Number.NaN],
+] as const)(
+  "no archive is asked for a ledger of %s",
+  async (_, network, sequence) => {
+    const fetchMock = archiveHolds(new Uint8Array());
+
+    await expect(fetchArchivedLedger(network, sequence)).rejects.toThrow(
+      NotFoundError,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
+
+test("a ledger the archive does not have is not there", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 404 })),
+  );
+
+  await expect(fetchArchivedLedger("mainnet", 63731687)).rejects.toThrow(
+    NotFoundError,
+  );
+});
+
+test.each([
+  ["protocol 27", () => import("./ledger-lake.fixture")],
+  ["protocol 30", () => import("./ledger-lake-protocol30.fixture")],
+])("a ledger gives up the meta of its transaction: %s", async (_, load) => {
+  const { batch, hash, ledger, meta } = await load();
+  archiveHolds(batch);
+
+  const { find } = await fetchArchivedLedger("mainnet", ledger);
+
+  expect(find(hash)?.metaXdr()).toBe(meta);
+  expect(find("ff".repeat(32))).toBeUndefined();
+});
+
+test("trouble with the archive is not taken for a ledger that is not there", async () => {
+  const { batch, ledger } = await import("./ledger-lake.fixture");
+  const troubles: Array<() => Promise<Response>> = [
+    async () => new Response("", { status: 503 }),
+    async () => new Response(Uint8Array.from([1, 2, 3])),
+    async () => new Response(batch.slice(0, 1000)),
+    async () => {
+      throw new Error("network down");
+    },
+  ];
+
+  for (const trouble of troubles) {
+    vi.stubGlobal("fetch", vi.fn(trouble));
+    const failure = await fetchArchivedLedger("mainnet", ledger).catch(
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(NotFoundError);
+  }
+  archiveHolds(batch);
+  await expect(fetchArchivedLedger("mainnet", ledger + 1)).rejects.toThrow(
+    "another one",
+  );
+});
 
 test.each(["old", "feeBumped", "muxed"] as const)(
   "the ledger that opened an account says when and by whom: %s",

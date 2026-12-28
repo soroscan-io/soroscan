@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { blockLiveHosts, INDEXER } from "./hermetic";
+import { blockLiveHosts, INDEXER, LEDGER_ARCHIVE } from "./hermetic";
 
 const HORIZON = "https://horizon.stellar.org/**";
 const HORIZON_FALLBACK = "https://horizon.stellar.lobstr.co/**";
@@ -223,6 +223,7 @@ test("a ledger before recorded history explains itself", async ({ page }) => {
     RPC,
     healthRoute(() => 64000000),
   );
+  await page.route(LEDGER_ARCHIVE, (route) => route.fulfill({ status: 404 }));
 
   await page.goto("/ledger/50457424");
 
@@ -242,6 +243,7 @@ test("a truncated old ledger explains the retention window", async ({
     RPC,
     healthRoute(() => 64000000),
   );
+  await page.route(LEDGER_ARCHIVE, (route) => route.fulfill({ status: 404 }));
 
   await page.goto("/ledger/123");
 
@@ -277,6 +279,7 @@ test("a future ledger resolves itself once the network catches up", async ({
       return networkHeight;
     }),
   );
+  await page.route(LEDGER_ARCHIVE, (route) => route.fulfill({ status: 404 }));
 
   await page.goto("/ledger/64000001");
 

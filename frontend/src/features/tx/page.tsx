@@ -8,7 +8,7 @@ import {
   StickyNote,
   Wallet,
 } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { Address } from "@/components/address";
 import { useSeo } from "@/lib/seo";
 import { FunctionChip, OpTag } from "@/components/op-tag";
@@ -52,6 +52,7 @@ import {
   presentOperation,
   type PrimaryOp,
 } from "@/lib/activity";
+import { transactionLedgersQuery } from "@/lib/archive-queries";
 import {
   formatAgo,
   formatAmount,
@@ -72,6 +73,7 @@ import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import { transactionText } from "@/lib/page-texts";
 import { CHECK, CROSS, UNKNOWN, WAITING, type Art } from "@/lib/pixel-drawings";
+import { isBeforeProtocol } from "@/lib/protocol";
 import {
   txEffectsQuery,
   txFailureQuery,
@@ -90,6 +92,7 @@ import { countTraceCalls, type TraceFees } from "@/lib/tx-trace";
 import { movementsIn } from "@/lib/balance-changes";
 import { readId } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { useKeptLedger } from "@/lib/use-kept-ledger";
 import { useNow } from "@/lib/use-now";
 
 // the arguments come from the operation, the answer from the transaction meta
@@ -369,6 +372,8 @@ const TABS = [
   { value: "decoded", label: "Decoded" },
 ];
 
+const STROOP = "A stroop is the smallest part of an XLM.";
+
 // shared with the placeholder, so the two cannot name a number differently
 const STAT = {
   when: {
@@ -379,7 +384,7 @@ const STAT = {
   fee: {
     index: 1,
     label: "Fee",
-    hint: "It goes into a pool that nobody can spend from, not to a miner. A stroop is the smallest part of an XLM.",
+    hint: `It goes into a pool that nobody can spend from, not to a miner. ${STROOP}`,
   },
   ledger: {
     index: 2,
@@ -507,6 +512,11 @@ function TxStats({
       />
       <Stat
         {...STAT.fee}
+        hint={
+          isBeforeProtocol(12, tx.ledger)
+            ? `It went into a pool that the network shared out among accounts once a week, not to a miner. ${STROOP}`
+            : STAT.fee.hint
+        }
         value={`${formatXlmDisplay(tx.fee_charged)} XLM`}
         sub={`${formatAmount(tx.fee_charged, 0)} stroops`}
       />
@@ -596,7 +606,11 @@ function About({ tx, contract }: { tx: TxDetailRecord; contract?: string }) {
         <Row
           icon={ReceiptText}
           label="Highest fee"
-          hint="The most the sender was willing to pay. The fee is lower when the network is not busy."
+          hint={
+            isBeforeProtocol(11, tx.ledger)
+              ? "The most the sender was willing to pay. Back then the network always took all of it."
+              : "The most the sender was willing to pay. The fee is lower when the network is not busy."
+          }
         >
           <span className="font-mono">{formatXlmDisplay(tx.max_fee)} XLM</span>
         </Row>
@@ -626,15 +640,17 @@ function isCallOf(operations: OperationRecord[]): boolean {
 
 function WhatChanged({
   hash,
+  ledger,
   isCall,
   moneyFlow,
 }: {
   hash: string;
+  ledger: number;
   isCall: boolean;
   /** where the money of a payment can be followed */
   moneyFlow?: string;
 }) {
-  const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash));
+  const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash, ledger));
   return (
     <Panel
       {...CHANGED}
@@ -764,12 +780,14 @@ const BALANCE_COLUMNS: Column[] = [
 
 function BalanceChanges({
   hash,
+  ledger,
   operations,
 }: {
   hash: string;
+  ledger: number;
   operations: OperationRecord[];
 }) {
-  const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash));
+  const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash, ledger));
   if (effects.isPending) {
     return <TabSkeleton tab="balance-changes" />;
   }
@@ -1029,14 +1047,27 @@ const SUCCEEDED: Art = {
 const FAILED: Art = { rows: CROSS, className: "text-destructive" };
 const PENDING: Art = { rows: WAITING, className: "text-muted-foreground" };
 
+const FIRST_USED_LEDGER = 3; // there are no transactions before it
+
 function NoTransaction({ hash }: { hash: string }) {
-  const { data: oldest } = useQuery(oldestLedgerQuery(ACTIVE_NETWORK));
+  const { data: oldest, isPending } = useQuery(
+    oldestLedgerQuery(ACTIVE_NETWORK),
+  );
+  const { data: index } = useQuery(
+    transactionLedgersQuery(ACTIVE_NETWORK, hash),
+  );
+  // the index and Horizon leave out nothing when one begins where the other ends
+  const isInNoLedger =
+    index != null &&
+    index.firstLedger <= FIRST_USED_LEDGER &&
+    (isPending ||
+      (oldest !== undefined && index.lastLedger + 1 >= oldest.sequence));
   return (
     <Missing
       found={{ type: "tx", value: hash }}
       title="This transaction cannot be found"
     >
-      <p>There are three ways this can happen:</p>
+      <p>There are {isInNoLedger ? "two" : "three"} ways this can happen:</p>
       <ul className="flex list-disc flex-col gap-1.5 ps-5">
         <li>
           It was sent just now. This page looks for it again every 10 seconds.
@@ -1044,20 +1075,23 @@ function NoTransaction({ hash }: { hash: string }) {
         <li>
           The network refused it. Then it changed nothing and left no trace.
         </li>
-        <li>
-          It is older than the records that Soroscan can reach
-          {oldest === undefined
-            ? ""
-            : `, which begin on ${formatMinute(oldest.closed_at)}`}
-          .
-        </li>
+        {isInNoLedger ? null : (
+          <li>
+            It is older than the records that Soroscan can reach
+            {oldest === undefined
+              ? ""
+              : `, which begin on ${formatMinute(oldest.closed_at)}`}
+            .
+          </li>
+        )}
       </ul>
     </Missing>
   );
 }
 
-function Transaction({ hash }: { hash: string }) {
-  const tx = useQuery(txQuery(ACTIVE_NETWORK, hash));
+function Transaction({ hash, ledger }: { hash: string; ledger?: number }) {
+  const tx = useQuery(txQuery(ACTIVE_NETWORK, hash, ledger));
+  useKeptLedger(tx.data?.ledger);
   const isMissing = tx.error instanceof NotFoundError;
   const website = reportedWebsiteIn(useLabels(), tx.data?.memo ?? "");
   useSeo({
@@ -1066,7 +1100,7 @@ function Transaction({ hash }: { hash: string }) {
   });
   // asked for at the same time, as they tell what the transaction did
   const operations = useQuery({
-    ...txOperationsQuery(ACTIVE_NETWORK, hash),
+    ...txOperationsQuery(ACTIVE_NETWORK, hash, ledger),
     enabled: !tx.isError,
   });
   const records = operations.data?._embedded.records ?? [];
@@ -1127,8 +1161,13 @@ function Transaction({ hash }: { hash: string }) {
             {successful ? (
               <WhatChanged
                 hash={hash}
+                ledger={tx.data.ledger}
                 isCall={operations.isError || isCallOf(records)}
-                moneyFlow={firstRecord && followPath(firstRecord)}
+                moneyFlow={
+                  firstRecord && !tx.data.is_archived
+                    ? followPath(firstRecord)
+                    : undefined
+                }
               />
             ) : null}
             {invokes ? (
@@ -1163,7 +1202,13 @@ function Transaction({ hash }: { hash: string }) {
           invokes={invokes}
         />
       ),
-      "balance-changes": <BalanceChanges hash={hash} operations={records} />,
+      "balance-changes": (
+        <BalanceChanges
+          hash={hash}
+          ledger={tx.data.ledger}
+          operations={records}
+        />
+      ),
       operations: (
         <OperationsPanel
           operations={operations}
@@ -1227,8 +1272,14 @@ function Transaction({ hash }: { hash: string }) {
 
 export function TxPage() {
   const { hash = "" } = useParams();
+  const [params] = useSearchParams();
+  const place = readId(params.get("ledger") ?? "");
   return readId(hash)?.type === "tx" ? (
-    <Transaction key={hash} hash={hash} />
+    <Transaction
+      key={hash}
+      hash={hash}
+      ledger={place?.type === "ledger" ? Number(place.value) : undefined}
+    />
   ) : (
     <InvalidEntity expected="tx" value={hash} />
   );

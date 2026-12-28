@@ -93,6 +93,12 @@ function columnsOf({
   ];
 }
 
+/** The way to its page. An old one takes along where it can be found. */
+function pathOf({ hash, archivedIn }: HistoryEntry): string {
+  const place = archivedIn === undefined ? "" : `?ledger=${archivedIn}`;
+  return appPath(`/tx/${hash}${place}`);
+}
+
 /** One transaction per row, or one below the other where rows do not fit. */
 export function HistoryTable({
   children,
@@ -293,8 +299,10 @@ function CallLine({
  * the storage steps above it are, so every section under the tree reads
  * consistently rather than this one alone sitting in a bare, lineless list.
  */
-function BalanceMoves({ hash }: { hash: string }) {
-  const effects = useQuery(txEffectsQuery(ACTIVE_NETWORK, hash));
+function BalanceMoves({ entry }: { entry: HistoryEntry }) {
+  const effects = useQuery(
+    txEffectsQuery(ACTIVE_NETWORK, entry.hash, entry.archivedIn),
+  );
   if (!effects.isSuccess) {
     return null;
   }
@@ -315,20 +323,21 @@ function BalanceMoves({ hash }: { hash: string }) {
 }
 
 function HistoryDetail({
-  hash,
+  entry,
   invokes,
   invoker,
 }: {
-  hash: string;
+  entry: HistoryEntry;
   invokes: boolean;
   invoker: string;
 }) {
+  const { hash, archivedIn } = entry;
   // the meta ages out of RPC retention in about a week, and after that the
   // only trace left is the one rebuilt from the envelope's authorization
   // entries. That is what the transaction page does, so this asks for the
   // envelope too rather than showing less for the same transaction
   const detail = useQuery({
-    ...txQuery(ACTIVE_NETWORK, hash),
+    ...txQuery(ACTIVE_NETWORK, hash, archivedIn),
     enabled: invokes,
   });
   const soroban = useQuery({
@@ -341,7 +350,7 @@ function HistoryDetail({
     enabled: invokes && !detail.isPending,
   });
   const operations = useQuery({
-    ...txOperationsQuery(ACTIVE_NETWORK, hash),
+    ...txOperationsQuery(ACTIVE_NETWORK, hash, archivedIn),
     enabled: !invokes,
   });
   const pending = invokes
@@ -396,7 +405,7 @@ function HistoryDetail({
             />
           </>
         )}
-        <BalanceMoves hash={hash} />
+        <BalanceMoves entry={entry} />
       </div>
     );
   }
@@ -424,7 +433,7 @@ function HistoryDetail({
           );
         })}
       </StepGroup>
-      <BalanceMoves hash={hash} />
+      <BalanceMoves entry={entry} />
     </>
   );
 }
@@ -468,7 +477,7 @@ function InOrOut({
 }) {
   const told = entry.isCut ? undefined : movementsOf(entry.operations, account);
   const effects = useQuery({
-    ...txEffectsQuery(ACTIVE_NETWORK, entry.hash),
+    ...txEffectsQuery(ACTIVE_NETWORK, entry.hash, entry.archivedIn),
     enabled: told === undefined,
   });
   // a total of only some effects would be a wrong one
@@ -572,12 +581,12 @@ export function BriefRow({ entry, account, isOneContract, family }: RowProps) {
 }
 
 /** When it happened, which is also the way to its page. */
-function Age({ entry: { hash, operations } }: { entry: HistoryEntry }) {
-  const created = operations[0].created_at;
+function Age({ entry }: { entry: HistoryEntry }) {
+  const created = entry.operations[0].created_at;
   return created === undefined ? (
     <NoValue />
   ) : (
-    <When at={created} to={appPath(`/tx/${hash}`)} />
+    <When at={created} to={pathOf(entry)} />
   );
 }
 
@@ -607,10 +616,13 @@ export function HistoryRow({
   // The trace is not among them: for an old transaction it pulls a whole
   // ledger from the archive, which is too much to spend on a maybe
   const warm = () => {
-    void client.prefetchQuery(txQuery(ACTIVE_NETWORK, entry.hash));
-    void client.prefetchQuery(txEffectsQuery(ACTIVE_NETWORK, entry.hash));
+    const { hash, archivedIn } = entry;
+    void client.prefetchQuery(txQuery(ACTIVE_NETWORK, hash, archivedIn));
+    void client.prefetchQuery(txEffectsQuery(ACTIVE_NETWORK, hash, archivedIn));
     if (!invokes) {
-      void client.prefetchQuery(txOperationsQuery(ACTIVE_NETWORK, entry.hash));
+      void client.prefetchQuery(
+        txOperationsQuery(ACTIVE_NETWORK, hash, archivedIn),
+      );
     }
   };
 
@@ -657,7 +669,7 @@ export function HistoryRow({
             {open ? (
               <>
                 <HistoryDetail
-                  hash={entry.hash}
+                  entry={entry}
                   invokes={invokes}
                   invoker={record.source_account}
                 />
@@ -665,7 +677,7 @@ export function HistoryRow({
                     transaction, resources and fee split included, lives on
                     its own page, and this is the way there */}
                 <Link
-                  to={appPath(`/tx/${entry.hash}`)}
+                  to={pathOf(entry)}
                   className="mt-3 inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
                 >
                   Open transaction

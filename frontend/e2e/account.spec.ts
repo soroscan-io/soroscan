@@ -1531,7 +1531,7 @@ test("a link to another tab stays on the network of the page", async ({
   await page.route("https://horizon-testnet.stellar.org/**", horizonHandler);
   await page.goto(`/account/${G}?network=testnet`);
   await page.getByRole("link", { name: "Full history" }).click();
-  await expect(page).toHaveURL(`/account/${G}?tab=history&network=testnet`);
+  await expect(page).toHaveURL(`/account/${G}?network=testnet&tab=history`);
 });
 
 test("another account's history opens at its first page", async ({ page }) => {

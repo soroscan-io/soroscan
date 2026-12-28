@@ -23,7 +23,7 @@ export function usePressed() {
   };
 }
 
-const TAB_PARAM = "tab";
+export const TAB_PARAM = "tab";
 
 /**
  * The open tab, kept in the url so a link carries it. The first tab is the

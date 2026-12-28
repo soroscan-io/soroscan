@@ -1,12 +1,13 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type {
   GeneralizedTransactionSet,
-  MuxedAccount,
   TransactionEnvelope,
   TransactionSet,
 } from "@stellar/stellar-sdk/xdr";
+import type { ArchivedLedger } from "@/lib/archive/ledger";
+import { baseAccount } from "@/lib/archive/values";
 import { UpstreamError, withTimeout } from "@/lib/failover";
-import { hexOf } from "@/lib/hex";
+import { NotFoundError } from "@/lib/horizon/client";
 import type { NetworkId } from "@/lib/network";
 
 // the public archive of Stellar ledger metadata, served by the AWS Open
@@ -47,6 +48,9 @@ async function readArchive(sequence: number, signal?: AbortSignal) {
   const response = await fetch(`${LAKE_BASE}/${lakeObjectKey(sequence)}`, {
     signal: withTimeout(signal, LAKE_TIMEOUT_MS),
   });
+  if (response.status === NOT_FOUND) {
+    throw new NotFoundError(`ledger ${sequence} in the archive`);
+  }
   if (!response.ok) {
     throw new UpstreamError(
       `ledger archive answered ${response.status}`,
@@ -67,38 +71,26 @@ async function readArchive(sequence: number, signal?: AbortSignal) {
 }
 
 /**
- * The execution meta of one transaction, read from the public ledger
- * archive. This is the only source that still has diagnostic events for a
- * transaction older than RPC retention, and those events are what a nested
- * call tree is built from.
+ * A whole ledger, from the public archive. It is not found when the network
+ * has not closed it yet, and neither is the first one, which has no file.
  *
- * A ledger is one compressed file of a few hundred KB, so this is worth
- * doing when a reader opens an old transaction and not before.
+ * A ledger is one compressed file of up to a few hundred KB, so this is worth
+ * doing when a reader opens something old and not before.
  */
-export async function fetchArchivedMeta(
+export async function fetchArchivedLedger(
   network: NetworkId,
   sequence: number,
-  hash: string,
   signal?: AbortSignal,
-): Promise<string | undefined> {
+): Promise<ArchivedLedger> {
   // only the public network is published under this program
   if (network !== "mainnet" || !Number.isSafeInteger(sequence)) {
-    return undefined;
+    throw new NotFoundError(`ledger ${sequence} in the archive`);
   }
-  try {
-    for (const ledger of await readArchive(sequence, signal)) {
-      for (const applied of ledger.txProcessing) {
-        if (hexOf(applied.result.transactionHash.toXdr()) === hash) {
-          return applied.txApplyProcessing.toXdr("base64");
-        }
-      }
-    }
-    return undefined;
-  } catch {
-    // the archive is a third party. Unreachable, or serving something this
-    // cannot read, it costs the trace nothing that was not already missing
-    return undefined;
-  }
+  const [closes, { openLedger }] = await Promise.all([
+    readArchive(sequence, signal),
+    import("@/lib/archive/ledger"),
+  ]);
+  return openLedger(closes, sequence);
 }
 
 /** When an account was opened, and which account or contract paid for it. */
@@ -126,12 +118,6 @@ function envelopesOf(
   );
 }
 
-function accountOf(source: MuxedAccount): string {
-  const key =
-    source.type === "keyTypeEd25519" ? source.ed25519 : source.med25519.ed25519;
-  return StrKey.encodeEd25519PublicKey(key.toXdr());
-}
-
 /** Every account that asked in this transaction to open the address. */
 function openersIn(envelope: TransactionEnvelope, address: string): string[] {
   const { tx } =
@@ -142,7 +128,7 @@ function openersIn(envelope: TransactionEnvelope, address: string): string[] {
         : envelope.feeBump.tx.innerTx.v1;
   const sender =
     "sourceAccount" in tx
-      ? accountOf(tx.sourceAccount)
+      ? baseAccount(tx.sourceAccount)
       : StrKey.encodeEd25519PublicKey(tx.sourceAccountEd25519.toXdr());
   return tx.operations
     .filter(
@@ -153,7 +139,7 @@ function openersIn(envelope: TransactionEnvelope, address: string): string[] {
         ) === address,
     )
     .map(({ sourceAccount }) =>
-      sourceAccount === null ? sender : accountOf(sourceAccount),
+      sourceAccount === null ? sender : baseAccount(sourceAccount),
     );
 }
 
@@ -173,7 +159,7 @@ export async function fetchArchivedOpening(
   }
   const ledgers = await readArchive(sequence, signal).catch((cause) => {
     // an account can name a ledger that the network has not reached yet
-    if (cause instanceof UpstreamError && cause.status === NOT_FOUND) {
+    if (cause instanceof NotFoundError) {
       return [];
     }
     throw cause;

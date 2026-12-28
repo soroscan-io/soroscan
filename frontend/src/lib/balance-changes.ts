@@ -91,9 +91,10 @@ export interface RecordedMovement extends Movement {
 export function movementsIn(effects: EffectRecord[]): RecordedMovement[] {
   const sideOf = (effect: EffectRecord) =>
     [operationIdOf(effect), effect.account].join();
-  const payers = new Set(
-    effects.filter(({ type }) => type === "account_debited").map(sideOf),
-  );
+  const sidesOf = (wanted: string) =>
+    new Set(effects.filter(({ type }) => type === wanted).map(sideOf));
+  const payers = sidesOf("account_debited");
+  const receivers = sidesOf("account_credited");
   return effects.flatMap((effect) => {
     const { type, account } = effect;
     const found: Array<Movement | undefined> = [];
@@ -105,7 +106,8 @@ export function movementsIn(effects: EffectRecord[]): RecordedMovement[] {
       found.push(
         movementOf(balanceHolderOf(effect), -1n, effect.amount, effect),
       );
-    } else if (type === "account_created") {
+      // a contract opens an account by paying it, and the credit says that
+    } else if (type === "account_created" && !receivers.has(sideOf(effect))) {
       found.push(movementOf(account, 1n, effect.starting_balance, NATIVE));
       // a payment that is converted on its way trades in the name of the
       // sender, and the debit already says all that it cost them
