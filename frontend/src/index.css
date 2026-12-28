@@ -578,3 +578,68 @@
     scroll-margin-top: calc(var(--table-sticky-top, 3.5rem) - 1rem);
   }
 }
+
+/* what the server writes into the page for readers without javascript. With
+   it the app takes that place, and nobody sees one turn into the other */
+.js #facts {
+  display: none;
+}
+
+#facts {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 0;
+  overflow-wrap: anywhere;
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin-bottom: 2rem;
+  }
+  h1,
+  h2 {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+  }
+  h2 {
+    margin-top: 2rem;
+    font-size: 1.125rem;
+  }
+  p,
+  dl,
+  ul {
+    margin-top: 0.75rem;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.25rem 1.5rem;
+  }
+  dt {
+    color: var(--muted-foreground);
+  }
+  li + li {
+    margin-top: 0.5rem;
+  }
+  a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* nothing chooses a theme there, so the system does */
+@media (prefers-color-scheme: dark) {
+  html:not(.js) {
+    color-scheme: dark;
+    --background: #131316;
+    --foreground: #e4e4e7;
+    --muted-foreground: #a5a5af;
+    --link: #6cb0ff;
+  }
+}

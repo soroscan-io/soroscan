@@ -1,0 +1,1627 @@
+{
+  "list": {
+    "names": [
+      {
+        "address": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+        "name": "Example Exchange",
+        "kind": "exchange",
+        "source": "https://proof.example/",
+        "tags": ["memo-required"]
+      },
+      {
+        "address": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "name": "Big Bank",
+        "kind": "issuer",
+        "source": "https://proof.example/",
+        "project": "big-bank",
+        "tags": ["issuer"]
+      },
+      {
+        "address": "GBXXVBMQTOTLDPGH2LO6R476BEKB6KRVIBFVMYLMO6BI3GFDV244JWOC",
+        "name": "Swap treasury",
+        "kind": "service",
+        "source": "https://proof.example/",
+        "project": "swap",
+        "tags": ["treasury"]
+      },
+      {
+        "address": "GCKJ7KVVYDF5NYPM64BA2GBDFY4UIT22MVYHXBURTST3FPOI2PPOSZVC",
+        "name": "Open Foundation",
+        "kind": "foundation",
+        "source": "https://proof.example/"
+      },
+      {
+        "address": "GC44JT624XYPWBQRDQTTEPKIKNPGS5D7RKK2BK5WYHGNPYXN7ABQ5WC7",
+        "name": "  Free\n<b>money</b> \u202egnp.exe & \"more\" ",
+        "kind": "<i>Wallet</i>",
+        "source": "https://proof.example/"
+      },
+      {
+        "address": "GDPOT5H7BIKSAKZWIFGFOYTNPCBY5GNEV65MLUG343Y7YBYSDUUDGZSJ",
+        "name": "A name that is far too long for any title and goes on and on without an end",
+        "kind": "service",
+        "source": "https://proof.example/"
+      },
+      {
+        "address": "GAUDGPSJKRPWU5MAROLKDLFXYLG5RY7O7ECA6GRFGA5UMUK4M5ZH3F6C",
+        "name": "Swap desk",
+        "kind": "exchange",
+        "source": "https://proof.example/",
+        "project": "swap"
+      },
+      {
+        "address": "GBGVQY3OPGCI7GVFWC54NUO447ZP2CATDYUTIP2KKVQGW5UBRSL2EU3G",
+        "name": "Cheap loans",
+        "kind": "service",
+        "source": "https://proof.example/",
+        "project": "cheap-loans"
+      },
+      {
+        "address": "GAIUM65Q4UNE7BFZ5YRVRDOC64WGDFWLAA2WVH6UBE7HHKG5CJDXYQ6D",
+        "name": "Old desk (Do not use)",
+        "kind": "service",
+        "source": "https://proof.example/",
+        "tags": ["old", "do-not-use"]
+      },
+      {
+        "address": "CCM2JL52YXINXZXR7QDREHJIGM7ESVC7NJ2YBC4WUGWLPQWN3DR65MAC",
+        "name": "Swap router",
+        "kind": "protocol",
+        "source": "https://proof.example/",
+        "project": "swap",
+        "tags": ["router"]
+      },
+      {
+        "address": "CC7MTVG75L2QACYWEEWDOQSNLBRW46MER6NKLMF3Y3I5ZZ7S7UEBGE7B",
+        "name": "Swap old pool",
+        "kind": "protocol",
+        "source": "https://proof.example/",
+        "project": "swap",
+        "tags": ["old", "shiny", "pool"]
+      },
+      {
+        "address": "CDR656IEB4NCKMB3IZIVYZ3SPWEJHHVJWS74VVPA5P3ACDAXEIWTQD4A",
+        "name": "Swap old controller (do not use)",
+        "kind": "protocol",
+        "source": "https://proof.example/",
+        "project": "swap",
+        "tags": ["do-not-use"]
+      },
+      {
+        "address": "CAEBGHRJGQ7UUVLANN3IDDEXUKW3RQ6O3HSO76QFCANSMMJ4I5JF2YTH",
+        "name": "Not proven",
+        "kind": "protocol",
+        "source": "javascript:alert(1)"
+      },
+      {
+        "address": "CAWTQQ2OLFSG66UFSCN2NMN4Y7JN32HT7YERIHZKGVAEWVTBNR3YE65Y",
+        "name": "Lonely robot",
+        "kind": "automaton",
+        "source": "https://proof.example/",
+        "project": "nobody"
+      },
+      {
+        "address": "CBJF22DTP2EZJH5KWXAMXVXB5T3QEDIYEMXDSRCPLJSXA64GSGOKP3RO",
+        "name": "Not proven either",
+        "kind": "protocol"
+      },
+      null,
+      "Example Exchange"
+    ],
+    "reports": [
+      {
+        "address": "GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT",
+        "note": "Took money for a room that does not exist.",
+        "source": "https://proof.example/"
+      },
+      {
+        "address": "GAUDGPSJKRPWU5MAROLKDLFXYLG5RY7O7ECA6GRFGA5UMUK4M5ZH3F6C",
+        "note": "<script>alert(1)</script> \u2067Asks for the recovery phrase of everybody who wants to take money out, and nobody who gave it away has seen their money again. It also writes to people that never had an account there, and asks them for theirs.",
+        "source": "https://proof.example/"
+      },
+      {
+        "address": "GCKJ7KVVYDF5NYPM64BA2GBDFY4UIT22MVYHXBURTST3FPOI2PPOSZVC",
+        "note": 7,
+        "source": "https://proof.example/"
+      }
+    ],
+    "domains": [
+      {
+        "domain": "bad.example",
+        "note": "Asks for the recovery phrase of its visitors.",
+        "source": "https://proof.example/"
+      },
+      {
+        "domain": "xn--bcher-kva.example",
+        "note": "<b>Sells</b> books\u202e that  do not exist.",
+        "source": "https://proof.example/"
+      },
+      { "domain": "unproven.example", "note": "Not proven." },
+      {
+        "domain": "wordless.example",
+        "note": 7,
+        "source": "https://proof.example/"
+      },
+      null
+    ],
+    "projects": [
+      {
+        "id": "big-bank",
+        "name": "Big Bank",
+        "kind": "rwa",
+        "about": "Shares of a fund that holds bonds.",
+        "website": "https://bank.example",
+        "tokens": [
+          "FUND-GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+        ]
+      },
+      {
+        "id": "swap",
+        "name": "Swap",
+        "kind": "defi",
+        "about": "People swap one token for another here, and pay a small part of it for that.",
+        "website": "https://www.swap.example",
+        "docs": "https://swap.example/docs/",
+        "source_code": "https://github.com/swap-example",
+        "tokens": [
+          "SWAP-GBXXVBMQTOTLDPGH2LO6R476BEKB6KRVIBFVMYLMO6BI3GFDV244JWOC",
+          "FAKE-GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT",
+          7
+        ]
+      },
+      {
+        "id": "cheap-loans",
+        "name": "Cheap <img src=x onerror=alert(1)> loans",
+        "kind": "lottery",
+        "about": "\"Loans\" & more,\n\n</title><script>alert(1)</script> for everybody who believes that money \u202ecomes from nowhere and never has to be given back at all, ever.",
+        "website": "javascript:alert(1)"
+      },
+      {
+        "id": "nobody-there",
+        "name": "Nobody there",
+        "kind": "defi",
+        "about": "Has no address."
+      },
+      {
+        "id": "Not An Id",
+        "name": "Not an id",
+        "kind": "defi",
+        "about": "Has no page."
+      }
+    ]
+  },
+  "pages": [
+    {
+      "path": "/",
+      "title": "Soroscan - Stellar and Soroban block explorer",
+      "canonical": "https://soroscan.io/"
+    },
+    {
+      "path": "/?from=somewhere",
+      "title": "Soroscan - Stellar and Soroban block explorer",
+      "canonical": "https://soroscan.io/"
+    },
+    {
+      "path": "/contracts",
+      "title": "Most used contracts on Stellar - Soroscan",
+      "description": "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year.",
+      "canonical": "https://soroscan.io/contracts"
+    },
+    {
+      "path": "/Contracts/?tab=new",
+      "title": "Most used contracts on Stellar - Soroscan",
+      "description": "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year.",
+      "canonical": "https://soroscan.io/contracts"
+    },
+    {
+      "path": "/projects",
+      "title": "Projects on Stellar - Soroscan",
+      "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used.",
+      "canonical": "https://soroscan.io/projects"
+    },
+    {
+      "path": "/projects?tab=all",
+      "title": "Projects on Stellar - Soroscan",
+      "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used.",
+      "canonical": "https://soroscan.io/projects"
+    },
+    {
+      "path": "/projects?tab=nonsense",
+      "title": "Projects on Stellar - Soroscan",
+      "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used.",
+      "canonical": "https://soroscan.io/projects"
+    },
+    {
+      "path": "/projects?tab=payments",
+      "title": "Projects on Stellar - Soroscan",
+      "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used.",
+      "canonical": "https://soroscan.io/projects"
+    },
+    {
+      "path": "/projects?tab=defi",
+      "title": "DeFi projects on Stellar - Soroscan",
+      "description": "Where people lend, borrow, swap and save on Stellar, with contracts in place of a bank, and how much each project is used.",
+      "canonical": "https://soroscan.io/projects?tab=defi"
+    },
+    {
+      "path": "/projects/?x=1&tab=rwa",
+      "title": "Real-world assets on Stellar - Soroscan",
+      "description": "Who brings shares of funds, bonds and other things from outside the network to Stellar, and the tokens that stand for them.",
+      "canonical": "https://soroscan.io/projects?tab=rwa"
+    },
+    {
+      "path": "/projects?q=swap&tab=defi&sort=newest&view=list",
+      "title": "DeFi projects on Stellar - Soroscan",
+      "description": "Where people lend, borrow, swap and save on Stellar, with contracts in place of a bank, and how much each project is used.",
+      "canonical": "https://soroscan.io/projects?tab=defi"
+    },
+    {
+      "path": "/projects?tab=more",
+      "title": "More projects on Stellar - Soroscan",
+      "description": "Games, foundations and everything else that people build on Stellar, with contracts, tokens and accounts.",
+      "canonical": "https://soroscan.io/projects?tab=more"
+    },
+    {
+      "path": "/project",
+      "title": "Projects on Stellar - Soroscan",
+      "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used.",
+      "canonical": "https://soroscan.io/projects"
+    },
+    {
+      "path": "/project/swap",
+      "title": "Swap on Stellar - Soroscan",
+      "description": "People swap one token for another here, and pay a small part of it for that. Soroscan knows 3 of its contracts and 1 of its tokens on Stellar.",
+      "canonical": "https://soroscan.io/project/swap"
+    },
+    {
+      "path": "/projects/Big-Bank",
+      "title": "Big Bank on Stellar - Soroscan",
+      "description": "Shares of a fund that holds bonds. Soroscan knows 1 of its tokens on Stellar.",
+      "canonical": "https://soroscan.io/project/big-bank"
+    },
+    {
+      "path": "/project/cheap-loans",
+      "title": "Cheap <img src=x onerror=alert(1)> loans on Stellar - Soroscan",
+      "description": "\"Loans\" & more, </title><script>alert(1)</script> for everybody who believes that money \ufffdcomes from nowhere and never ha... Soroscan knows 1 of its accounts on Stellar.",
+      "canonical": "https://soroscan.io/project/cheap-loans"
+    },
+    {
+      "path": "/project/nobody-there",
+      "title": "Project - Soroscan"
+    },
+    {
+      "path": "/project/%3Cb%3E",
+      "title": "Project - Soroscan"
+    },
+    {
+      "path": "/account/GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+      "title": "Account GADQOB...DQOZPI - Soroscan",
+      "description": "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
+      "canonical": "https://soroscan.io/account/GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI"
+    },
+    {
+      "path": "/ACCOUNT/gadqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqobyha4dqozpi/",
+      "title": "Account GADQOB...DQOZPI - Soroscan",
+      "description": "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
+      "canonical": "https://soroscan.io/account/GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI"
+    },
+    {
+      "path": "/account/stellar:GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+      "title": "Account GADQOB...DQOZPI - Soroscan",
+      "description": "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
+      "canonical": "https://soroscan.io/account/GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI"
+    },
+    {
+      "path": "/account/GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+      "title": "Example Exchange account GASTAO...XXUDB4 - Soroscan",
+      "description": "Example Exchange is an exchange account on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4"
+    },
+    {
+      "path": "/account/MASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUAAAAAAAAAAQNANCS",
+      "title": "Example Exchange account MASTAO...QNANCS - Soroscan",
+      "description": "Example Exchange is an exchange account on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/MASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUAAAAAAAAAAQNANCS"
+    },
+    {
+      "path": "/account/GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+      "title": "Big Bank account GBFFKY...KJ7CTF - Soroscan",
+      "description": "Big Bank is an issuer account on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+    },
+    {
+      "path": "/account/GBXXVBMQTOTLDPGH2LO6R476BEKB6KRVIBFVMYLMO6BI3GFDV244JWOC",
+      "title": "Swap treasury account GBXXVB...44JWOC - Soroscan",
+      "description": "Swap treasury is a treasury account of Swap on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/GBXXVBMQTOTLDPGH2LO6R476BEKB6KRVIBFVMYLMO6BI3GFDV244JWOC"
+    },
+    {
+      "path": "/account/GCKJ7KVVYDF5NYPM64BA2GBDFY4UIT22MVYHXBURTST3FPOI2PPOSZVC",
+      "title": "Open Foundation account GCKJ7K...POSZVC - Soroscan",
+      "description": "Open Foundation is a foundation account on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/GCKJ7KVVYDF5NYPM64BA2GBDFY4UIT22MVYHXBURTST3FPOI2PPOSZVC"
+    },
+    {
+      "path": "/account/GC44JT624XYPWBQRDQTTEPKIKNPGS5D7RKK2BK5WYHGNPYXN7ABQ5WC7",
+      "title": "Free <b>money</b> \ufffdgnp.exe & \"more\" account GC44JT...BQ5WC7 - Soroscan",
+      "description": "Free <b>money</b> \ufffdgnp.exe & \"more\" is a <i>wallet</i> account on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/GC44JT624XYPWBQRDQTTEPKIKNPGS5D7RKK2BK5WYHGNPYXN7ABQ5WC7"
+    },
+    {
+      "path": "/account/GDPOT5H7BIKSAKZWIFGFOYTNPCBY5GNEV65MLUG343Y7YBYSDUUDGZSJ",
+      "title": "A name that is far too long for any title and goes on and on... account GDPOT5...UDGZSJ - Soroscan",
+      "description": "A name that is far too long for any title and goes on and on... is a service account on Stellar. See its balances, transactions, and Soroban activity on Soroscan.",
+      "canonical": "https://soroscan.io/account/GDPOT5H7BIKSAKZWIFGFOYTNPCBY5GNEV65MLUG343Y7YBYSDUUDGZSJ"
+    },
+    {
+      "path": "/account/GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT",
+      "title": "Reported: account GABQ4G...GVROAT - Soroscan",
+      "description": "This address was reported: Took money for a room that does not exist.",
+      "canonical": "https://soroscan.io/account/GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT"
+    },
+    {
+      "path": "/account/GAUDGPSJKRPWU5MAROLKDLFXYLG5RY7O7ECA6GRFGA5UMUK4M5ZH3F6C",
+      "title": "Reported: Swap desk account GAUDGP...ZH3F6C - Soroscan",
+      "description": "This address was reported: <script>alert(1)</script> \ufffdAsks for the recovery phrase of everybody who wants to take money out, and nobody who gave it away has seen their money again. It also writes to people that never had an acc...",
+      "canonical": "https://soroscan.io/account/GAUDGPSJKRPWU5MAROLKDLFXYLG5RY7O7ECA6GRFGA5UMUK4M5ZH3F6C"
+    },
+    {
+      "path": "/account/CCM2JL52YXINXZXR7QDREHJIGM7ESVC7NJ2YBC4WUGWLPQWN3DR65MAC",
+      "title": "Swap router contract CCM2JL...R65MAC - Soroscan",
+      "description": "Swap router is a router contract of Swap on Stellar. See whether its code can change, what it holds, and how much it is used, on Soroscan.",
+      "canonical": "https://soroscan.io/contract/CCM2JL52YXINXZXR7QDREHJIGM7ESVC7NJ2YBC4WUGWLPQWN3DR65MAC"
+    },
+    {
+      "path": "/stellar:pubnet:CCM2JL52YXINXZXR7QDREHJIGM7ESVC7NJ2YBC4WUGWLPQWN3DR65MAC",
+      "title": "Swap router contract CCM2JL...R65MAC - Soroscan",
+      "description": "Swap router is a router contract of Swap on Stellar. See whether its code can change, what it holds, and how much it is used, on Soroscan.",
+      "canonical": "https://soroscan.io/contract/CCM2JL52YXINXZXR7QDREHJIGM7ESVC7NJ2YBC4WUGWLPQWN3DR65MAC"
+    },
+    {
+      "path": "/contract/CC7MTVG75L2QACYWEEWDOQSNLBRW46MER6NKLMF3Y3I5ZZ7S7UEBGE7B",
+      "title": "Swap old pool contract CC7MTV...EBGE7B - Soroscan",
+      "description": "Swap old pool is a pool contract of Swap on Stellar, replaced by a newer one. See whether its code can change, what it holds, and how much it is used, on Soroscan.",
+      "canonical": "https://soroscan.io/contract/CC7MTVG75L2QACYWEEWDOQSNLBRW46MER6NKLMF3Y3I5ZZ7S7UEBGE7B"
+    },
+    {
+      "path": "/contract/CDR656IEB4NCKMB3IZIVYZ3SPWEJHHVJWS74VVPA5P3ACDAXEIWTQD4A",
+      "title": "Do not use: Swap old controller contract CDR656...WTQD4A - Soroscan",
+      "description": "Do not use this contract. Its own project warns about it.",
+      "canonical": "https://soroscan.io/contract/CDR656IEB4NCKMB3IZIVYZ3SPWEJHHVJWS74VVPA5P3ACDAXEIWTQD4A"
+    },
+    {
+      "path": "/contract/CAEBGHRJGQ7UUVLANN3IDDEXUKW3RQ6O3HSO76QFCANSMMJ4I5JF2YTH",
+      "title": "Contract CAEBGH...JF2YTH - Soroscan",
+      "description": "A contract on Stellar: whether its code can change, who is behind it, what it holds, and how much it is used, on Soroscan.",
+      "canonical": "https://soroscan.io/contract/CAEBGHRJGQ7UUVLANN3IDDEXUKW3RQ6O3HSO76QFCANSMMJ4I5JF2YTH"
+    },
+    {
+      "path": "/CAWTQQ2OLFSG66UFSCN2NMN4Y7JN32HT7YERIHZKGVAEWVTBNR3YE65Y",
+      "title": "Lonely robot contract CAWTQQ...3YE65Y - Soroscan",
+      "description": "Lonely robot is an automaton contract on Stellar. See whether its code can change, what it holds, and how much it is used, on Soroscan.",
+      "canonical": "https://soroscan.io/contract/CAWTQQ2OLFSG66UFSCN2NMN4Y7JN32HT7YERIHZKGVAEWVTBNR3YE65Y"
+    },
+    {
+      "path": "/contracts/CBJF22DTP2EZJH5KWXAMXVXB5T3QEDIYEMXDSRCPLJSXA64GSGOKP3RO",
+      "title": "Contract CBJF22...OKP3RO - Soroscan",
+      "description": "A contract on Stellar: whether its code can change, who is behind it, what it holds, and how much it is used, on Soroscan.",
+      "canonical": "https://soroscan.io/contract/CBJF22DTP2EZJH5KWXAMXVXB5T3QEDIYEMXDSRCPLJSXA64GSGOKP3RO"
+    },
+    {
+      "path": "/asset/XLM",
+      "title": "XLM - Soroscan",
+      "description": "XLM, the coin of the Stellar network: its price, its supply, and what it is for, on Soroscan.",
+      "canonical": "https://soroscan.io/asset/XLM"
+    },
+    {
+      "path": "/asset/native",
+      "title": "XLM - Soroscan",
+      "description": "XLM, the coin of the Stellar network: its price, its supply, and what it is for, on Soroscan.",
+      "canonical": "https://soroscan.io/asset/XLM"
+    },
+    {
+      "path": "/asset/FUND-GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+      "title": "FUND by Big Bank - Soroscan",
+      "description": "FUND on Stellar, issued by Big Bank: price, holders, and supply, on Soroscan.",
+      "canonical": "https://soroscan.io/asset/FUND-GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+    },
+    {
+      "path": "/asset/FUND:GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+      "title": "FUND by Big Bank - Soroscan",
+      "description": "FUND on Stellar, issued by Big Bank: price, holders, and supply, on Soroscan.",
+      "canonical": "https://soroscan.io/asset/FUND-GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+    },
+    {
+      "path": "/asset/FUND-GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI-1",
+      "title": "FUND by GADQOB...DQOZPI - Soroscan",
+      "description": "FUND on Stellar, issued by GADQ...OZPI: price, holders, and supply, on Soroscan.",
+      "canonical": "https://soroscan.io/asset/FUND-GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI"
+    },
+    {
+      "path": "/asset/FREE-GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT",
+      "title": "Reported: FREE by GABQ4G...GVROAT - Soroscan",
+      "description": "The issuer of this token was reported: Took money for a room that does not exist.",
+      "canonical": "https://soroscan.io/asset/FREE-GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT"
+    },
+    {
+      "path": "/asset/FREE-GAIUM65Q4UNE7BFZ5YRVRDOC64WGDFWLAA2WVH6UBE7HHKG5CJDXYQ6D",
+      "title": "Do not use: FREE by Old desk - Soroscan",
+      "description": "Do not use this token. Its own project warns about it.",
+      "canonical": "https://soroscan.io/asset/FREE-GAIUM65Q4UNE7BFZ5YRVRDOC64WGDFWLAA2WVH6UBE7HHKG5CJDXYQ6D"
+    },
+    {
+      "path": "/asset/USDC",
+      "title": "Tokens named USDC - Soroscan",
+      "description": "Every token on Stellar that is named USDC, who issued it, and how many accounts hold it.",
+      "canonical": "https://soroscan.io/asset/USDC"
+    },
+    {
+      "path": "/asset/usdc",
+      "title": "Tokens named usdc - Soroscan",
+      "description": "Every token on Stellar that is named usdc, who issued it, and how many accounts hold it.",
+      "canonical": "https://soroscan.io/asset/usdc"
+    },
+    {
+      "path": "/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4",
+      "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+      "canonical": "https://soroscan.io/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4"
+    },
+    {
+      "path": "/tx/0xA2B4C6D8E0A2B4C6D8E0A2B4C6D8E0A2B4C6D8E0A2B4C6D8E0A2B4C6D8E0A2B4",
+      "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+      "canonical": "https://soroscan.io/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4"
+    },
+    {
+      "path": "/tx/Hash%20=%20a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4",
+      "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+      "canonical": "https://soroscan.io/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4"
+    },
+    {
+      "path": "/explorer/public/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4",
+      "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+      "canonical": "https://soroscan.io/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4"
+    },
+    {
+      "path": "/ledger/60123456",
+      "title": "Ledger 60123456 - Soroscan",
+      "description": "Stellar ledger 60123456 on Soroscan: transactions, operations, and close time.",
+      "canonical": "https://soroscan.io/ledger/60123456"
+    },
+    {
+      "path": "/ledger/60,123,456",
+      "title": "Ledger 60123456 - Soroscan",
+      "description": "Stellar ledger 60123456 on Soroscan: transactions, operations, and close time.",
+      "canonical": "https://soroscan.io/ledger/60123456"
+    },
+    {
+      "path": "/tx/060123456",
+      "title": "Ledger 60123456 - Soroscan",
+      "description": "Stellar ledger 60123456 on Soroscan: transactions, operations, and close time.",
+      "canonical": "https://soroscan.io/ledger/60123456"
+    },
+    {
+      "path": "/ledger/0",
+      "title": "Ledger 0 - Soroscan"
+    },
+    {
+      "path": "/ledger/99999999999",
+      "title": "Not a valid ledger number - Soroscan"
+    },
+    {
+      "path": "/ledger/0x1",
+      "title": "Not a valid ledger number - Soroscan"
+    },
+    {
+      "path": "/account/not-an-address",
+      "title": "Not a valid account address - Soroscan"
+    },
+    {
+      "path": "/account/GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZP",
+      "title": "Not a valid account address - Soroscan"
+    },
+    {
+      "path": "/account/GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPQ",
+      "title": "Not a valid account address - Soroscan"
+    },
+    {
+      "path": "/account/GAIUM65Q4UNE7BFZ5YRVRDOC64WGDFWLAA2WVH6UBE7HHKG5CJDXYQ6D",
+      "title": "Do not use: Old desk account GAIUM6...DXYQ6D - Soroscan",
+      "description": "Do not use this account. Its own project warns about it.",
+      "canonical": "https://soroscan.io/account/GAIUM65Q4UNE7BFZ5YRVRDOC64WGDFWLAA2WVH6UBE7HHKG5CJDXYQ6D"
+    },
+    {
+      "path": "/account/%E2%80%AEabc%3Cscript%3E",
+      "title": "Not a valid account address - Soroscan"
+    },
+    {
+      "path": "/contract/alice*example.org",
+      "title": "Not a valid contract address - Soroscan"
+    },
+    {
+      "path": "/tx/zzzz",
+      "title": "Not a valid transaction hash - Soroscan"
+    },
+    {
+      "path": "/asset/not-an-asset",
+      "title": "Not a valid token - Soroscan"
+    },
+    {
+      "path": "/secret-key",
+      "title": "That was a secret key - Soroscan"
+    },
+    {
+      "path": "/recovery-phrase",
+      "title": "That was a recovery phrase - Soroscan"
+    },
+    {
+      "path": "/about",
+      "title": "Page not found - Soroscan"
+    },
+    {
+      "path": "/account",
+      "title": "Page not found - Soroscan"
+    },
+    {
+      "path": "/<script>alert(1)</script>",
+      "title": "Page not found - Soroscan"
+    },
+    {
+      "path": "/one/two/three",
+      "title": "Page not found - Soroscan"
+    },
+    {
+      "path": "/?network=testnet",
+      "title": "Soroscan - Stellar and Soroban block explorer",
+      "canonical": "https://testnet.soroscan.io/"
+    },
+    {
+      "path": "/account/GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4?network=testnet",
+      "title": "Account GASTAO...XXUDB4 - Soroscan",
+      "description": "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
+      "canonical": "https://testnet.soroscan.io/account/GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4"
+    },
+    {
+      "path": "/asset/FREE-GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT?network=testnet",
+      "title": "FREE by GABQ4G...GVROAT - Soroscan",
+      "description": "FREE on Stellar, issued by GABQ...ROAT: price, holders, and supply, on Soroscan.",
+      "canonical": "https://testnet.soroscan.io/asset/FREE-GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT"
+    },
+    {
+      "path": "/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4?network=testnet",
+      "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+      "canonical": "https://testnet.soroscan.io/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4"
+    },
+    {
+      "path": "/contracts?network=testnet",
+      "title": "Most used contracts on Stellar - Soroscan",
+      "description": "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year."
+    },
+    {
+      "path": "/projects?network=testnet",
+      "title": "Projects on Stellar - Soroscan",
+      "description": "Who builds on Stellar, what they offer, which contracts, tokens and accounts are theirs, and how much they are used."
+    },
+    {
+      "path": "/project/swap?network=testnet",
+      "title": "Project - Soroscan"
+    }
+  ],
+  "operations": [
+    {
+      "says": "GADQ...OZPI sent 12.5 XLM to Example Exchange",
+      "record": {
+        "type": "payment",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+        "amount": "12.5000000",
+        "asset_type": "native"
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to send 0.0000001 XLM to Example Exchange and 1 more operation",
+      "record": {
+        "type": "payment",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+        "amount": "0.0000001",
+        "asset_type": "native"
+      },
+      "others": 1
+    },
+    {
+      "says": "Example Exchange sent 1,234,567.12345 FUND by Big Bank to GAEQ...SH7S and 99 more operations",
+      "record": {
+        "type": "payment",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+        "to": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "amount": "1234567.1234567",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+      },
+      "others": 99
+    },
+    {
+      "says": "GADQ...OZPI sent 922,337,203,685.47758 EURODOLLARS1 by GAEQ...SH7S to GAEQ...SH7S",
+      "record": {
+        "type": "payment",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "amount": "922337203685.4775807",
+        "asset_type": "credit_alphanum12",
+        "asset_code": "EURODOLLARS1",
+        "asset_issuer": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S"
+      }
+    },
+    {
+      "says": "GADQ...OZPI sent a payment",
+      "record": {
+        "type": "payment",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+        "amount": "-1",
+        "asset_type": "native"
+      }
+    },
+    {
+      "says": "GADQ...OZPI sent a payment",
+      "record": {
+        "type": "payment",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+        "amount": "1.0",
+        "asset_type": "credit_alphanum12",
+        "asset_code": "THIRTEENCHARS",
+        "asset_issuer": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S"
+      }
+    },
+    {
+      "says": "GADQ...OZPI swapped 5 XLM for 0.84888 FUND by Big Bank through 1 other token",
+      "record": {
+        "type": "path_payment_strict_send",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "amount": "0.8488837",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "source_amount": "5.0000000",
+        "source_asset_type": "native",
+        "path": [
+          {
+            "asset_type": "credit_alphanum12",
+            "asset_code": "EURODOLLARS1",
+            "asset_issuer": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S"
+          }
+        ]
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to swap 5 XLM for at least 0.8 FUND by Big Bank",
+      "record": {
+        "type": "path_payment_strict_send",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "amount": "0.0000000",
+        "destination_min": "0.8000000",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "source_amount": "5.0000000",
+        "source_asset_type": "native",
+        "path": []
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to swap up to 5 XLM for 1 FUND by Big Bank to GAEQ...SH7S",
+      "record": {
+        "type": "path_payment_strict_receive",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "amount": "1.0000000",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "source_amount": "0.0000000",
+        "source_max": "5.0000000",
+        "source_asset_type": "native",
+        "path": []
+      }
+    },
+    {
+      "says": "GADQ...OZPI traded 5 XLM in a circle through 2 other tokens and got 5.001 XLM back",
+      "record": {
+        "type": "path_payment_strict_send",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "amount": "5.0010000",
+        "asset_type": "native",
+        "source_amount": "5.0000000",
+        "source_asset_type": "native",
+        "path": [
+          {
+            "asset_type": "credit_alphanum4",
+            "asset_code": "FUND",
+            "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+          },
+          {
+            "asset_type": "credit_alphanum12",
+            "asset_code": "EURODOLLARS1",
+            "asset_issuer": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S"
+          }
+        ]
+      }
+    },
+    {
+      "says": "GADQ...OZPI sent 3 XLM to GAEQ...SH7S",
+      "record": {
+        "type": "path_payment_strict_receive",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "to": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "amount": "3.0000000",
+        "asset_type": "native",
+        "source_amount": "3.0000000",
+        "source_asset_type": "native",
+        "path": []
+      }
+    },
+    {
+      "says": "GADQ...OZPI created account GAEQ...SH7S with 1.5 XLM",
+      "record": {
+        "type": "create_account",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "funder": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "account": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "starting_balance": "1.5000000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI closed its account and gave all its XLM to Example Exchange",
+      "record": {
+        "type": "account_merge",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "into": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4"
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to close its account and give all its XLM to Example Exchange",
+      "record": {
+        "type": "account_merge",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "into": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4"
+      }
+    },
+    {
+      "says": "GADQ...OZPI set aside 10 FUND by Big Bank for somebody to claim",
+      "record": {
+        "type": "create_claimable_balance",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "asset": "FUND:GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "amount": "10.0000000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI set aside 10 XLM for somebody to claim",
+      "record": {
+        "type": "create_claimable_balance",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "asset": "native",
+        "amount": "10.0000000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI claimed a payment that was waiting",
+      "record": {
+        "type": "claim_claimable_balance",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "balance_id": "00"
+      }
+    },
+    {
+      "says": "GAEQ...SH7S lost 5 FUND by Big Bank to its issuer, who took it back",
+      "record": {
+        "type": "clawback",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "from": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "amount": "5.0000000",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+      }
+    },
+    {
+      "says": "GAEQ...SH7S nearly lost 5 FUND by Big Bank to its issuer, who took it back",
+      "record": {
+        "type": "clawback",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "from": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "amount": "5.0000000",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+      }
+    },
+    {
+      "says": "GADQ...OZPI performed clawback",
+      "record": {
+        "type": "clawback_claimable_balance",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "balance_id": "00"
+      }
+    },
+    {
+      "says": "GADQ...OZPI called swap_chained on Swap router",
+      "record": {
+        "type": "invoke_host_function",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+        "address": "",
+        "parameters": [
+          {
+            "type": "Address",
+            "value": "AAAAEgAAAAGZpK+6xdDb5vH8BxIdKDM+SVRfanWAi5ahrLfCzdjj7g=="
+          },
+          {
+            "type": "Sym",
+            "value": "AAAADwAAAAxzd2FwX2NoYWluZWQ="
+          },
+          {
+            "type": "U32",
+            "value": "AAAAAwAAAAc="
+          }
+        ]
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to call swap_chained on Swap router",
+      "record": {
+        "type": "invoke_host_function",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+        "address": "",
+        "parameters": [
+          {
+            "type": "Address",
+            "value": "AAAAEgAAAAGZpK+6xdDb5vH8BxIdKDM+SVRfanWAi5ahrLfCzdjj7g=="
+          },
+          {
+            "type": "Sym",
+            "value": "AAAADwAAAAxzd2FwX2NoYWluZWQ="
+          },
+          {
+            "type": "U32",
+            "value": "AAAAAwAAAAc="
+          }
+        ]
+      }
+    },
+    {
+      "says": "GADQ...OZPI called a function on a contract",
+      "record": {
+        "type": "invoke_host_function",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+        "address": "",
+        "parameters": [
+          {
+            "type": "Address",
+            "value": "AAAAEgAAAA"
+          },
+          {
+            "type": "Sym",
+            "value": "%"
+          }
+        ]
+      }
+    },
+    {
+      "says": "GADQ...OZPI created a new contract",
+      "record": {
+        "type": "invoke_host_function",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "function": "HostFunctionTypeHostFunctionTypeCreateContract",
+        "address": ""
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to create a new contract",
+      "record": {
+        "type": "invoke_host_function",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "function": "HostFunctionTypeHostFunctionTypeCreateContractV2",
+        "address": ""
+      }
+    },
+    {
+      "says": "GADQ...OZPI uploaded contract code",
+      "record": {
+        "type": "invoke_host_function",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "function": "HostFunctionTypeHostFunctionTypeUploadContractWasm",
+        "address": ""
+      }
+    },
+    {
+      "says": "GADQ...OZPI paid to keep contract data for longer",
+      "record": {
+        "type": "extend_footprint_ttl",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "extend_to": 1
+      }
+    },
+    {
+      "says": "GADQ...OZPI brought back archived contract data",
+      "record": {
+        "type": "restore_footprint",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true
+      }
+    },
+    {
+      "says": "GADQ...OZPI offered 10 XLM for FUND by Big Bank at 0.05",
+      "record": {
+        "type": "manage_sell_offer",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "selling_asset_type": "native",
+        "buying_asset_type": "credit_alphanum4",
+        "buying_asset_code": "FUND",
+        "buying_asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "amount": "10.0000000",
+        "price": "0.0500000",
+        "offer_id": "0"
+      }
+    },
+    {
+      "says": "GADQ...OZPI cancelled its offer of XLM for FUND by Big Bank",
+      "record": {
+        "type": "manage_sell_offer",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "selling_asset_type": "native",
+        "buying_asset_type": "credit_alphanum4",
+        "buying_asset_code": "FUND",
+        "buying_asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "amount": "0.0000000",
+        "price": "0.0500000",
+        "offer_id": "7"
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to offer 10 XLM for FUND by Big Bank at 0.05",
+      "record": {
+        "type": "create_passive_sell_offer",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "selling_asset_type": "native",
+        "buying_asset_type": "credit_alphanum4",
+        "buying_asset_code": "FUND",
+        "buying_asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "amount": "10.0000000",
+        "price": "0.0500000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI offered to buy 10 FUND by Big Bank with XLM at 20",
+      "record": {
+        "type": "manage_buy_offer",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "selling_asset_type": "native",
+        "buying_asset_type": "credit_alphanum4",
+        "buying_asset_code": "FUND",
+        "buying_asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "amount": "10.0000000",
+        "price": "20.0000000",
+        "offer_id": "0"
+      }
+    },
+    {
+      "says": "GADQ...OZPI cancelled its offer of XLM for FUND by Big Bank",
+      "record": {
+        "type": "manage_buy_offer",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "selling_asset_type": "native",
+        "buying_asset_type": "credit_alphanum4",
+        "buying_asset_code": "FUND",
+        "buying_asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "amount": "0.0000000",
+        "price": "20.0000000",
+        "offer_id": "7"
+      }
+    },
+    {
+      "says": "GADQ...OZPI placed a DEX offer",
+      "record": {
+        "type": "manage_sell_offer",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "amount": "10.0000000",
+        "price": "0.0500000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI added tokens to a liquidity pool",
+      "record": {
+        "type": "liquidity_pool_deposit",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "liquidity_pool_id": "00"
+      }
+    },
+    {
+      "says": "GADQ...OZPI took tokens out of a liquidity pool",
+      "record": {
+        "type": "liquidity_pool_withdraw",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "liquidity_pool_id": "00"
+      }
+    },
+    {
+      "says": "GADQ...OZPI trusted FUND from Big Bank",
+      "record": {
+        "type": "change_trust",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "trustor": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "trustee": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "limit": "922337203685.4775807"
+      }
+    },
+    {
+      "says": "GADQ...OZPI trusted FUND up to 100 from Big Bank",
+      "record": {
+        "type": "change_trust",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "trustor": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "trustee": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "limit": "100.0000000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI removed the FUND trustline issued by Big Bank",
+      "record": {
+        "type": "change_trust",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "trustor": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "trustee": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "limit": "0.0000000"
+      }
+    },
+    {
+      "says": "GADQ...OZPI trusted a pool share",
+      "record": {
+        "type": "change_trust",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "trustor": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "asset_type": "liquidity_pool_shares",
+        "liquidity_pool_id": "00",
+        "limit": "922337203685.4775807"
+      }
+    },
+    {
+      "says": "GADQ...OZPI changed what GAEQ...SH7S may do with FUND by Big Bank",
+      "record": {
+        "type": "set_trust_line_flags",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "trustor": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to change what GAEQ...SH7S may do with FUND by Big Bank",
+      "record": {
+        "type": "allow_trust",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false,
+        "trustor": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S",
+        "trustee": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF",
+        "asset_type": "credit_alphanum4",
+        "asset_code": "FUND",
+        "asset_issuer": "GBFFKYDLO2AYZF5CVW4MHTWZ4TX7UBIQDMTDCPCHKJOWQ436RGKJ7CTF"
+      }
+    },
+    {
+      "says": "GADQ...OZPI changed the settings of its account",
+      "record": {
+        "type": "set_options",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "home_domain": "example.org"
+      }
+    },
+    {
+      "says": "GADQ...OZPI changed a note on its account",
+      "record": {
+        "type": "manage_data",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "name": "n",
+        "value": "dg=="
+      }
+    },
+    {
+      "says": "GADQ...OZPI raised its sequence number",
+      "record": {
+        "type": "bump_sequence",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "bump_to": "7"
+      }
+    },
+    {
+      "says": "GADQ...OZPI began to pay the deposits of GAEQ...SH7S",
+      "record": {
+        "type": "begin_sponsoring_future_reserves",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "sponsored_id": "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S"
+      }
+    },
+    {
+      "says": "GADQ...OZPI began to pay its own deposits again, instead of Example Exchange",
+      "record": {
+        "type": "end_sponsoring_future_reserves",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true,
+        "begin_sponsor": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4"
+      }
+    },
+    {
+      "says": "GADQ...OZPI changed who pays for a deposit",
+      "record": {
+        "type": "revoke_sponsorship",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true
+      }
+    },
+    {
+      "says": "GADQ...OZPI performed inflation",
+      "record": {
+        "type": "inflation",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true
+      }
+    },
+    {
+      "says": "GADQ...OZPI performed plant a tree",
+      "record": {
+        "type": "plant_a_tree",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": true
+      }
+    },
+    {
+      "says": "GADQ...OZPI tried to perform \ufffd<b>tree</b>",
+      "record": {
+        "type": "\u202e<b>tree</b>",
+        "source_account": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+        "transaction_successful": false
+      }
+    }
+  ],
+  "amounts": [
+    {
+      "amount": "0.0000000",
+      "exact": "0",
+      "short": "0",
+      "large": "0"
+    },
+    {
+      "amount": "0.0000001",
+      "exact": "0.0000001",
+      "short": "0.0000001",
+      "large": "0.0000001"
+    },
+    {
+      "amount": "0.0000012",
+      "exact": "0.0000012",
+      "short": "0.0000012",
+      "large": "0.0000012"
+    },
+    {
+      "amount": "0.0000120",
+      "exact": "0.00001",
+      "short": "0.000012",
+      "large": "0.000012"
+    },
+    {
+      "amount": "0.1234567",
+      "exact": "0.12345",
+      "short": "0.1234567",
+      "large": "0.1234567"
+    },
+    {
+      "amount": "1.0000000",
+      "exact": "1",
+      "short": "1",
+      "large": "1"
+    },
+    {
+      "amount": "999.9999999",
+      "exact": "999.99999",
+      "short": "999.99",
+      "large": "999.99"
+    },
+    {
+      "amount": "1000.5000000",
+      "exact": "1,000.5",
+      "short": "1,000",
+      "large": "1,000"
+    },
+    {
+      "amount": "999999.9999999",
+      "exact": "999,999.99999",
+      "short": "999,999",
+      "large": "999,999"
+    },
+    {
+      "amount": "1000000.0000000",
+      "exact": "1,000,000",
+      "short": "1,000,000",
+      "large": "1 million"
+    },
+    {
+      "amount": "1049999.9999999",
+      "exact": "1,049,999.99999",
+      "short": "1,049,999",
+      "large": "1 million"
+    },
+    {
+      "amount": "1050000.0000000",
+      "exact": "1,050,000",
+      "short": "1,050,000",
+      "large": "1.1 million"
+    },
+    {
+      "amount": "286549999.0000000",
+      "exact": "286,549,999",
+      "short": "286,549,999",
+      "large": "286.5 million"
+    },
+    {
+      "amount": "999949999.9999999",
+      "exact": "999,949,999.99999",
+      "short": "999,949,999",
+      "large": "999.9 million"
+    },
+    {
+      "amount": "999950000.0000000",
+      "exact": "999,950,000",
+      "short": "999,950,000",
+      "large": "1 billion"
+    },
+    {
+      "amount": "50001786892.1234567",
+      "exact": "50,001,786,892.12345",
+      "short": "50,001,786,892",
+      "large": "50 billion"
+    },
+    {
+      "amount": "922337203685.4775807",
+      "exact": "922,337,203,685.47758",
+      "short": "922,337,203,685",
+      "large": "922.3 billion"
+    },
+    {
+      "amount": "999950000000.0000000",
+      "exact": "999,950,000,000",
+      "short": "999,950,000,000",
+      "large": "1 trillion"
+    },
+    {
+      "amount": "12345678901234.0000000",
+      "exact": "12,345,678,901,234",
+      "short": "12,345,678,901,234",
+      "large": "12.3 trillion"
+    }
+  ],
+  "faces": [
+    {
+      "address": "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
+      "color": "rgb(204, 102, 61)",
+      "rows": [
+        "..###..",
+        ".#...#.",
+        "#.###.#",
+        "#######",
+        "#..#..#",
+        "..###..",
+        "#.#.#.#"
+      ]
+    },
+    {
+      "address": "GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4",
+      "color": "rgb(186, 204, 61)",
+      "rows": [
+        "..###..",
+        "#.###.#",
+        ".#...#.",
+        ".##.##.",
+        ".#.#.#.",
+        "...#...",
+        ".#.#.#."
+      ]
+    },
+    {
+      "address": "MASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUAAAAAAAAAAQNANCS",
+      "color": "rgb(186, 204, 61)",
+      "rows": [
+        "..###..",
+        "#.###.#",
+        ".#...#.",
+        ".##.##.",
+        ".#.#.#.",
+        "...#...",
+        ".#.#.#."
+      ]
+    },
+    {
+      "address": "GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT",
+      "color": "rgb(204, 108, 61)",
+      "rows": [
+        "...#...",
+        "#..#..#",
+        "..#.#..",
+        ".#...#.",
+        "..#.#..",
+        "#######",
+        "..###.."
+      ]
+    },
+    {
+      "address": "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+      "color": "rgb(204, 85, 61)",
+      "rows": [
+        ".......",
+        ".#####.",
+        ".......",
+        ".#####.",
+        ".......",
+        ".#####.",
+        "......."
+      ]
+    },
+    {
+      "address": "CCM2JL52YXINXZXR7QDREHJIGM7ESVC7NJ2YBC4WUGWLPQWN3DR65MAC",
+      "color": "rgb(61, 81, 204)",
+      "rows": [
+        "#.#.#.#",
+        "#######",
+        "#.###.#",
+        "#.#.#.#",
+        "##...##",
+        ".#.#.#.",
+        "##.#.##"
+      ]
+    },
+    {
+      "address": "CC7MTVG75L2QACYWEEWDOQSNLBRW46MER6NKLMF3Y3I5ZZ7S7UEBGE7B",
+      "color": "rgb(165, 61, 204)",
+      "rows": [
+        "##.#.##",
+        ".#...#.",
+        "##.#.##",
+        "#######",
+        "###.###",
+        "#.#.#.#",
+        "#######"
+      ]
+    },
+    {
+      "address": "CDR656IEB4NCKMB3IZIVYZ3SPWEJHHVJWS74VVPA5P3ACDAXEIWTQD4A",
+      "color": "rgb(204, 61, 118)",
+      "rows": [
+        "#######",
+        "#..#..#",
+        ".......",
+        ".#...#.",
+        ".......",
+        "#######",
+        "...#..."
+      ]
+    },
+    {
+      "address": "CBJF22DTP2EZJH5KWXAMXVXB5T3QEDIYEMXDSRCPLJSXA64GSGOKP3RO",
+      "color": "rgb(61, 204, 88)",
+      "rows": [
+        ".##.##.",
+        "#.....#",
+        ".#####.",
+        "..###..",
+        ".#####.",
+        "###.###",
+        "#.....#"
+      ]
+    }
+  ],
+  "tokenFaces": [
+    {
+      "code": "USDC",
+      "letter": "U",
+      "color": "rgb(52, 108, 178)"
+    },
+    {
+      "code": "AQUA",
+      "letter": "A",
+      "color": "rgb(52, 60, 178)"
+    },
+    {
+      "code": "yXLM",
+      "letter": "y",
+      "color": "rgb(119, 52, 178)"
+    },
+    {
+      "code": "FUND",
+      "letter": "F",
+      "color": "rgb(52, 176, 178)"
+    },
+    {
+      "code": "0dte",
+      "letter": "0",
+      "color": "rgb(52, 178, 62)"
+    },
+    {
+      "code": "ABCDEFGHIJKL",
+      "letter": "A",
+      "color": "rgb(178, 132, 52)"
+    }
+  ],
+  "websites": [
+    { "text": "bad.example", "domain": "bad.example" },
+    { "text": " BAD.Example. ", "domain": "bad.example" },
+    {
+      "text": "https://pay.bad.example:8443/claim?to=1#now",
+      "domain": "bad.example"
+    },
+    { "text": "http://good.example@bad.example/", "domain": "bad.example" },
+    {
+      "text": "https://good.example/?next=https://bad.example/",
+      "domain": "bad.example"
+    },
+    { "text": "alice*bad.example", "domain": "bad.example" },
+    { "text": "Website:bad.example", "domain": "bad.example" },
+    { "text": "Get 10,000 XLM at bad.example!", "domain": "bad.example" },
+    { "text": "claim\ufeffbad.example\ufeffnow", "domain": "bad.example" },
+    { "text": "bad.ex\u00adample", "domain": "bad.example" },
+    { "text": "B\u00dcCHER.example", "domain": "xn--bcher-kva.example" },
+    { "text": "bad.example or b\u00fccher.example", "domain": "bad.example" },
+    { "text": "" },
+    { "text": "bad" },
+    { "text": "." },
+    { "text": "https://" },
+    { "text": "good.example" },
+    { "text": "notbad.example" },
+    { "text": "bad.example.com" },
+    { "text": "bad.example@good.example" },
+    { "text": "It is a bad example." },
+    { "text": "unproven.example" },
+    { "text": "wordless.example" }
+  ],
+  "websiteNotices": [
+    {
+      "whose": "that this account names",
+      "text": "www.bad.example",
+      "says": "The website that this account names, bad.example, was reported: Asks for the recovery phrase of its visitors."
+    },
+    {
+      "whose": "of this token",
+      "text": "b\u00fccher.example",
+      "says": "The website of this token, xn--bcher-kva.example, was reported: <b>Sells</b> books\ufffd that do not exist."
+    },
+    {
+      "whose": "in the memo",
+      "text": "claim: bad.example",
+      "says": "The website in the memo, bad.example, was reported: Asks for the recovery phrase of its visitors."
+    }
+  ],
+  "projectKinds": [
+    {
+      "kind": "defi",
+      "says": "DeFi"
+    },
+    {
+      "kind": "rwa",
+      "says": "Real-world assets"
+    },
+    {
+      "kind": "stablecoin",
+      "says": "Stablecoin"
+    },
+    {
+      "kind": "payments",
+      "says": "Payments"
+    }
+  ],
+  "drawings": {
+    "succeeded": [
+      ".......",
+      "......#",
+      ".....##",
+      "#...##.",
+      "##.##..",
+      ".###...",
+      "..#...."
+    ],
+    "failed": [
+      "##...##",
+      "###.###",
+      ".#####.",
+      "..###..",
+      ".#####.",
+      "###.###",
+      "##...##"
+    ],
+    "ledger": [
+      "##.####",
+      ".......",
+      "##.###.",
+      ".......",
+      "##.####",
+      ".......",
+      "##.##.."
+    ]
+  }
+}

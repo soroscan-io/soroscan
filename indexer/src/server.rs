@@ -48,7 +48,7 @@ pub async fn serve(listener: TcpListener, routes: Router, limits: Limits) {
         });
       }
       Err(error) => {
-        eprintln!("api: accept: {error}");
+        eprintln!("server: accept: {error}");
         sleep(ACCEPT_BACKOFF).await;
       }
     }

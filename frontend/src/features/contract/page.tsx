@@ -12,9 +12,9 @@ import { Storage } from "@/features/contract/storage";
 import type { EntityTab } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
-import { truncateMiddle } from "@/lib/format";
-import { useLabels } from "@/lib/labels";
+import { markOf, projectOf, useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
+import { contractText } from "@/lib/page-texts";
 import { contractCodeQuery, contractInstanceQuery } from "@/lib/queries";
 import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { readId } from "@/lib/search";
@@ -49,9 +49,7 @@ function Contract({ id }: { id: string }) {
   const isReported = labels?.reports.has(id) ?? false;
   const website = reportedWebsiteIn(labels, [title, description].join(" "));
   useSeo({
-    title: `Contract ${truncateMiddle(id, 6)} - Soroscan`,
-    description:
-      "A contract on Stellar: whether its code can change, who is behind it, what it holds, and how much it is used, on Soroscan.",
+    ...contractText(id, markOf(labels, id), projectOf(labels, id)),
     noindex: instance.isSuccess && live === undefined,
   });
 

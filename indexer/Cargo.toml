@@ -18,6 +18,7 @@ hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 jiff = { version = "0.2", features = ["serde"] }
+percent-encoding = "2"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["unbounded_depth"] }
@@ -25,13 +26,16 @@ sha2 = "0.10"
 stellar-strkey = "1"
 stellar-xdr = "=30.0.0"
 thiserror = "2"
+tiny-skia = "0.12"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-postgres = { version = "0.7", features = ["with-jiff-0_2"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "std", "variable-fonts"] }
 zstd = "0.13"
 
 [dev-dependencies]
 proptest = "1"
 http = "1"
+tokio = { version = "1", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 
 [profile.release]

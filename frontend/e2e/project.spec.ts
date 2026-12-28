@@ -190,7 +190,7 @@ test("says who a project is, and shows everything that is its own", async ({
   await expect(page).toHaveTitle("Swap on Stellar - Soroscan");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "People swap one token for another here, and pay a small part of it for that. What belongs to it on Stellar, and how much it is used.",
+    "People swap one token for another here, and pay a small part of it for that. Soroscan knows 12 of its contracts and 2 of its tokens on Stellar.",
   );
   await expect(robots(page)).toHaveCount(0);
   await expect(

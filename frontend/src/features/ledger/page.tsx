@@ -38,6 +38,7 @@ import {
 import { indexerAvailable } from "@/lib/indexer/client";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { ledgerText } from "@/lib/page-texts";
 import { ENTRIES, UNKNOWN, type Art } from "@/lib/pixel-drawings";
 import {
   healthQuery,
@@ -395,8 +396,7 @@ function TooOld({ oldest }: { oldest?: LedgerRecord }) {
 function Ledger({ sequence: seq }: { sequence: number }) {
   const ledger = useQuery(ledgerQuery(ACTIVE_NETWORK, String(seq)));
   useSeo({
-    title: `Ledger ${seq} - Soroscan`,
-    description: `Stellar ledger ${seq} on Soroscan: transactions, operations, and close time.`,
+    ...ledgerText(seq),
     noindex: ledger.isError,
   });
   const { data: prev } = useQuery({
@@ -490,7 +490,7 @@ function Ledger({ sequence: seq }: { sequence: number }) {
 }
 
 function NoLedger() {
-  useSeo({ title: "Ledger 0 - Soroscan", noindex: true });
+  useSeo({ ...ledgerText(0), noindex: true });
   return (
     <EntityShell title="Ledger 0" art={UNKNOWN}>
       <Explanation

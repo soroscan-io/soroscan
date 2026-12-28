@@ -33,6 +33,7 @@ import {
   NETWORKS,
   networkUrl,
 } from "@/lib/network";
+import { CONTRACTS_TEXT } from "@/lib/page-texts";
 import { BARS, type Art } from "@/lib/pixel-drawings";
 import { contractActivityQuery, wasAskedLately } from "@/lib/queries";
 import { useSeo } from "@/lib/seo";
@@ -261,9 +262,7 @@ function NotCounted() {
 export function ContractsPage() {
   const isCounted = indexerAvailable(ACTIVE_NETWORK);
   useSeo({
-    title: "Most used contracts on Stellar - Soroscan",
-    description:
-      "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year.",
+    ...CONTRACTS_TEXT,
     noindex: !isCounted,
   });
   return isCounted ? <Counted /> : <NotCounted />;

@@ -43,8 +43,9 @@ import { assetCodeOf } from "@/lib/activity";
 import { codeQuery } from "@/lib/code-query";
 import { paymentsQuery } from "@/lib/flow/queries";
 import { formatMinute, formatSpan } from "@/lib/flow/text";
-import { formatDecimalDisplay, truncateMiddle } from "@/lib/format";
-import { reportOfWebsite, useLabels } from "@/lib/labels";
+import { formatDecimalDisplay } from "@/lib/format";
+import { markOf, projectOf, reportOfWebsite, useLabels } from "@/lib/labels";
+import { accountText } from "@/lib/page-texts";
 import { useSeo } from "@/lib/seo";
 import {
   NotFoundError,
@@ -435,9 +436,11 @@ function Account({ id }: { id: string }) {
   const isUnknown =
     isMissing && past.isSuccess && past.data.first === undefined;
   useSeo({
-    title: `Account ${truncateMiddle(id, 6)} - Soroscan`,
-    description:
-      "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
+    ...accountText(
+      id,
+      markOf(labels, ledgerAddress),
+      projectOf(labels, ledgerAddress),
+    ),
     noindex: isUnknown,
   });
 

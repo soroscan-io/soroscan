@@ -4,21 +4,13 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- page: the server puts the texts of the asked page in place of these -->
     <title>Soroscan - Stellar and Soroban block explorer</title>
     <meta
       name="description"
       content="Explore Stellar and Soroban on-chain: transactions, accounts, assets, smart contracts, and ledgers, on mainnet, testnet, and futurenet. Open-source block explorer."
     />
-
-    <meta
-      name="theme-color"
-      content="#efeeeb"
-      data-light="#efeeeb"
-      data-dark="#131316"
-    />
-
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Soroscan" />
     <meta
       property="og:title"
       content="Soroscan - Stellar and Soroban block explorer"
@@ -29,8 +21,6 @@
     />
     <meta property="og:url" content="https://soroscan.io/" />
     <meta property="og:image" content="https://soroscan.io/og-image.png" />
-
-    <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
       content="Soroscan - Stellar and Soroban block explorer"
@@ -40,6 +30,20 @@
       content="Explore Stellar and Soroban on-chain: transactions, accounts, assets, smart contracts, and ledgers."
     />
     <meta name="twitter:image" content="https://soroscan.io/og-image.png" />
+    <!-- /page -->
+
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Soroscan" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <meta
+      name="theme-color"
+      content="#efeeeb"
+      data-light="#efeeeb"
+      data-dark="#131316"
+    />
 
     <link rel="preconnect" href="https://horizon.stellar.org" crossorigin />
     <link rel="preconnect" href="https://mainnet.sorobanrpc.com" crossorigin />
@@ -54,6 +58,8 @@
         ? stored === "dark"
         : matchMedia("(prefers-color-scheme: dark)").matches;
       document.documentElement.classList.toggle("dark", dark);
+      // hides what is written for readers without javascript
+      document.documentElement.classList.add("js");
       const bar = document.querySelector('meta[name="theme-color"]');
       bar.content = dark ? bar.dataset.dark : bar.dataset.light;
     </script>
