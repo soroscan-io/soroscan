@@ -1,0 +1,381 @@
+[
+  {
+    "transaction_hash": "8cf2c5e7530074a85a3f00e69f8ced4b424796f936ca4e68ec2e409c8a24990d",
+    "inner_transaction_hash": null,
+    "ledger": 65633433,
+    "closed_at": "2026-11-23T17:00:11Z",
+    "succeeded": true,
+    "failure": null,
+    "source_account": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+    "fee_account": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+    "fee_charged": "100",
+    "memo": null,
+    "operations": [
+      {
+        "type": "payment",
+        "source_account": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+        "result": "PAYMENT_SUCCESS",
+        "details": {
+          "destination": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+          "asset": "native",
+          "amount": "1"
+        }
+      }
+    ],
+    "call": null,
+    "transfers": [
+      {
+        "type": "transfer",
+        "from": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+        "to": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+        "amount": "0.0000001",
+        "amount_raw": "1",
+        "decimals": 7,
+        "symbol": "XLM",
+        "asset": "XLM",
+        "contract": "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+        "operation": 1
+      }
+    ],
+    "balance_changes": [],
+    "events": [],
+    "signatures": [
+      {
+        "signer": "GB73RALIRLBBFLPJ7CB6CV6H7K5MKJUEIBBTSGONZ52BM3H2KC5OGGRO",
+        "type": "ed25519",
+        "post_quantum": false
+      }
+    ]
+  },
+  {
+    "transaction_hash": "3d023a100d35956483a10f87746f76ac1017970244defedc0869fc4ecb45a975",
+    "inner_transaction_hash": null,
+    "ledger": 58764611,
+    "closed_at": "2025-09-03T20:17:39Z",
+    "succeeded": true,
+    "failure": null,
+    "source_account": "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+    "fee_account": "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+    "fee_charged": "237824206",
+    "memo": null,
+    "operations": [
+      {
+        "type": "invoke_host_function",
+        "source_account": "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+        "result": "INVOKE_HOST_FUNCTION_SUCCESS",
+        "details": null
+      }
+    ],
+    "call": {
+      "contract": "CAZXRTOKNUQ2JQQF3NCRU7GYMDJNZ2NMQN6IGN4FCT5DWPODMPVEXSND",
+      "function": "mint",
+      "args": [
+        "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+        "100000000"
+      ],
+      "result": null
+    },
+    "transfers": [
+      {
+        "type": "mint",
+        "from": null,
+        "to": "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+        "amount": null,
+        "amount_raw": "100000000",
+        "decimals": null,
+        "symbol": null,
+        "asset": null,
+        "contract": "CAZXRTOKNUQ2JQQF3NCRU7GYMDJNZ2NMQN6IGN4FCT5DWPODMPVEXSND",
+        "operation": 1
+      }
+    ],
+    "balance_changes": [
+      {
+        "address": "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+        "amount": null,
+        "amount_raw": "100000000",
+        "decimals": null,
+        "symbol": null,
+        "asset": null,
+        "contract": "CAZXRTOKNUQ2JQQF3NCRU7GYMDJNZ2NMQN6IGN4FCT5DWPODMPVEXSND"
+      }
+    ],
+    "events": [
+      {
+        "contract": "CAZXRTOKNUQ2JQQF3NCRU7GYMDJNZ2NMQN6IGN4FCT5DWPODMPVEXSND",
+        "topics": [
+          "mint",
+          "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+          "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF"
+        ],
+        "data": "100000000"
+      }
+    ],
+    "signatures": [
+      {
+        "signer": "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+        "type": "ed25519",
+        "post_quantum": false
+      }
+    ]
+  },
+  {
+    "transaction_hash": "e2fa8c8d8660b4e2a1c3323f4ae0c009b2aa1f8d9b93ddfaac152ae146b058c3",
+    "inner_transaction_hash": null,
+    "ledger": 65633432,
+    "closed_at": "2026-11-23T17:00:06Z",
+    "succeeded": false,
+    "failure": {
+      "reason": "The contract stopped it with its own error, number 2006. Only the contract's authors can say what that number means.",
+      "code": "INVOKE_HOST_FUNCTION_TRAPPED",
+      "operation": 1,
+      "contract_error": {
+        "contract": "CC642QYWXXR2HUZDNJ6KYN5LV5JFPFPT4Q6YNKLZLYEFWZZZ5SJYLA5G",
+        "code": "Error(Contract, #2006)",
+        "name": null,
+        "description": null,
+        "message": null,
+        "values": [
+          2006
+        ]
+      }
+    },
+    "source_account": "GAXV34EKW66LOJTDGTS4KBE3DWG7TBENK5I4XPSBB5VTRCDZMJKR4IJN",
+    "fee_account": "GAXV34EKW66LOJTDGTS4KBE3DWG7TBENK5I4XPSBB5VTRCDZMJKR4IJN",
+    "fee_charged": "23161",
+    "memo": null,
+    "operations": [
+      {
+        "type": "invoke_host_function",
+        "source_account": "GDCRZPZYBZ24RHRO3WBPJGFDL7NDFKUQBS3ZDB6YGBJB3TGKMFYBQ3LD",
+        "result": "INVOKE_HOST_FUNCTION_TRAPPED",
+        "details": null
+      }
+    ],
+    "call": {
+      "contract": "CCBVCCNPIFMCXW7S3GBM6IOQBD5TEUCSQ6WWJGB5VIXZCRVJJQHQQE23",
+      "function": "yeet",
+      "args": [
+        "GDCRZPZYBZ24RHRO3WBPJGFDL7NDFKUQBS3ZDB6YGBJB3TGKMFYBQ3LD",
+        "CCKCKCPHYVXQD4NECBFJTFSCU2AMSJGCNG4O6K4JVRE2BLPR7WNDBQIQ",
+        "0",
+        [
+          [
+            [
+              0,
+              "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+              "1734809623"
+            ],
+            "CC642QYWXXR2HUZDNJ6KYN5LV5JFPFPT4Q6YNKLZLYEFWZZZ5SJYLA5G",
+            "swap",
+            [
+              "GDCRZPZYBZ24RHRO3WBPJGFDL7NDFKUQBS3ZDB6YGBJB3TGKMFYBQ3LD",
+              0,
+              1,
+              "1734809623",
+              "64151556574"
+            ]
+          ]
+        ]
+      ],
+      "result": null
+    },
+    "transfers": [],
+    "balance_changes": [],
+    "events": [],
+    "signatures": [
+      {
+        "signer": "GDCRZPZYBZ24RHRO3WBPJGFDL7NDFKUQBS3ZDB6YGBJB3TGKMFYBQ3LD",
+        "type": "ed25519",
+        "post_quantum": false
+      }
+    ]
+  },
+  {
+    "transaction_hash": "249614e6877a9fbb05f23689f3abe3fd9c0bca0ac17d6a06434317c50f5bea35",
+    "inner_transaction_hash": "185a4015ed7eb16288fd126e64dfc82cb817061c179a220f4109311a5f871d28",
+    "ledger": 65633433,
+    "closed_at": "2026-11-23T17:00:11Z",
+    "succeeded": true,
+    "failure": null,
+    "source_account": "GAU4YMYZJJSXKYZANGFDTNWJFEXIDKIOGDI7SBXI3Q6WPNYFWIFYUW4R",
+    "fee_account": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+    "fee_charged": "200",
+    "memo": {
+      "type": "id",
+      "value": "6952519163801588163"
+    },
+    "operations": [
+      {
+        "type": "payment",
+        "source_account": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+        "result": "PAYMENT_SUCCESS",
+        "details": {
+          "destination": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+          "asset": {
+            "credit_alphanum4": {
+              "asset_code": "USDC",
+              "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+            }
+          },
+          "amount": "10000000"
+        }
+      }
+    ],
+    "call": null,
+    "transfers": [
+      {
+        "type": "transfer",
+        "from": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+        "to": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+        "amount": "1",
+        "amount_raw": "10000000",
+        "decimals": 7,
+        "symbol": "USDC",
+        "asset": "USDC-GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+        "contract": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+        "operation": 1
+      }
+    ],
+    "balance_changes": [],
+    "events": [],
+    "signatures": [
+      {
+        "signer": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+        "type": "ed25519",
+        "post_quantum": false
+      },
+      {
+        "signer": "GAU4YMYZJJSXKYZANGFDTNWJFEXIDKIOGDI7SBXI3Q6WPNYFWIFYUW4R",
+        "type": "ed25519",
+        "post_quantum": false
+      },
+      {
+        "signer": "GAFK7XFZHMLSNV7OJTBO7BAIZA66X6QIBV5RMZZYXK4Q7ZSO52J5C3WQ",
+        "type": "ed25519",
+        "post_quantum": false
+      }
+    ]
+  },
+  {
+    "transaction_hash": "c88b5f94212029fad28fddda66cf211a7325fcbb131f461032690e6b58e663cb",
+    "inner_transaction_hash": "359ae1deff1703f4cf5de25a6a028dd5314b205818953aa0dc031f20f101208c",
+    "ledger": 65633432,
+    "closed_at": "2026-11-23T17:00:06Z",
+    "succeeded": false,
+    "failure": {
+      "reason": "The sender did not have enough of the asset. XLM kept as the minimum balance and amounts promised to open offers cannot be spent.",
+      "code": "PAYMENT_UNDERFUNDED",
+      "operation": 1,
+      "contract_error": null
+    },
+    "source_account": "GDY7BMVEWSGK3RJMNOTSADL6YUYU2HCXUAGFMMHWWDZPL7PJO5VCJ5EG",
+    "fee_account": "GCHDRGYCUTONFYDRWDSNXNYLRQXBROLBI4ACMIAWD642CULBHNSA2VDV",
+    "fee_charged": "300",
+    "memo": null,
+    "operations": [
+      {
+        "type": "payment",
+        "source_account": "GBPAV2SP2MYZCN5Z23H3UHE3S2QIXLCAGR4NTOFQQMIBJQ7MHAH3TC7F",
+        "result": "PAYMENT_UNDERFUNDED",
+        "details": {
+          "destination": "GB4P3RCRXAU7PGQITWDZSMT5KX3E7MP6YWLVIXKYKOMSTHHIL3ZN2L2O",
+          "asset": {
+            "credit_alphanum4": {
+              "asset_code": "1",
+              "issuer": "GB4P3RCRXAU7PGQITWDZSMT5KX3E7MP6YWLVIXKYKOMSTHHIL3ZN2L2O"
+            }
+          },
+          "amount": "10000000"
+        }
+      },
+      {
+        "type": "path_payment_strict_send",
+        "source_account": "GBPAV2SP2MYZCN5Z23H3UHE3S2QIXLCAGR4NTOFQQMIBJQ7MHAH3TC7F",
+        "result": "PATH_PAYMENT_STRICT_SEND_UNDER_DESTMIN",
+        "details": {
+          "send_asset": {
+            "credit_alphanum4": {
+              "asset_code": "VELO",
+              "issuer": "GDM4RQUQQUVSKQA7S6EM7XBZP3FCGH4Q7CL6TABQ7B2BEJ5ERARM2M5M"
+            }
+          },
+          "send_amount": "69376188676",
+          "destination": "GBPAV2SP2MYZCN5Z23H3UHE3S2QIXLCAGR4NTOFQQMIBJQ7MHAH3TC7F",
+          "dest_asset": "native",
+          "dest_min": "1215934346",
+          "path": []
+        }
+      }
+    ],
+    "call": null,
+    "transfers": [],
+    "balance_changes": [],
+    "events": [],
+    "signatures": [
+      {
+        "signer": "GCHDRGYCUTONFYDRWDSNXNYLRQXBROLBI4ACMIAWD642CULBHNSA2VDV",
+        "type": "ed25519",
+        "post_quantum": false
+      },
+      {
+        "signer": "GBPAV2SP2MYZCN5Z23H3UHE3S2QIXLCAGR4NTOFQQMIBJQ7MHAH3TC7F",
+        "type": "ed25519",
+        "post_quantum": false
+      },
+      {
+        "signer": "GDY7BMVEWSGK3RJMNOTSADL6YUYU2HCXUAGFMMHWWDZPL7PJO5VCJ5EG",
+        "type": "ed25519",
+        "post_quantum": false
+      }
+    ]
+  },
+  {
+    "transaction_hash": "3b2583fd7b0d805ae507f8f43f008046f47888771e2d701babf5d7da56770867",
+    "inner_transaction_hash": "e0e5bb62b570fb2ebf5ef1b3e5c44d6777235e1f2fac85aa1d0712353712fd32",
+    "ledger": 63493989,
+    "closed_at": "2026-07-15T22:27:45Z",
+    "succeeded": true,
+    "failure": null,
+    "source_account": "GAP56HWOJK26HCFBKYNY4YHV36ALAMCKSM335YNJTICZBYSXLZCVG3QJ",
+    "fee_account": "GBFSVHYTSOM2VQ7YL2ROKO4BQZBCWYJLPBZEIVREFZBNLTOUG3TO4G3F",
+    "fee_charged": "755932",
+    "memo": null,
+    "operations": [
+      {
+        "type": "invoke_host_function",
+        "source_account": "GAP56HWOJK26HCFBKYNY4YHV36ALAMCKSM335YNJTICZBYSXLZCVG3QJ",
+        "result": "INVOKE_HOST_FUNCTION_SUCCESS",
+        "details": null
+      }
+    ],
+    "call": {
+      "contract": "CCQQ2ATUADS7PLK6ZSQUJHAIOSHO4BOU623APK2VVMD2VTPRQE2R4VNI",
+      "function": "upgrade",
+      "args": [
+        "bfab576fb405952fdeb0c502e3f662668601f3b63111bcf034c240cea4b6240d"
+      ],
+      "result": null
+    },
+    "transfers": [],
+    "balance_changes": [],
+    "events": [],
+    "signatures": [
+      {
+        "signer": "GBFSVHYTSOM2VQ7YL2ROKO4BQZBCWYJLPBZEIVREFZBNLTOUG3TO4G3F",
+        "type": "ed25519",
+        "post_quantum": false
+      },
+      {
+        "signer": "GAP56HWOJK26HCFBKYNY4YHV36ALAMCKSM335YNJTICZBYSXLZCVG3QJ",
+        "type": "ed25519",
+        "post_quantum": false
+      },
+      {
+        "signer": "CCQQ2ATUADS7PLK6ZSQUJHAIOSHO4BOU623APK2VVMD2VTPRQE2R4VNI",
+        "type": "unknown",
+        "post_quantum": null
+      }
+    ]
+  }
+]

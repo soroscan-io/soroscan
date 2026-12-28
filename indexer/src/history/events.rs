@@ -35,9 +35,29 @@ pub struct Movement {
   pub amount: i128,
 }
 
-/// Reads a token event; None for every other event, also for one that has the
-/// name of a token event but moves no amount, such as a unique item.
+/// A token event with its sides as they stand there.
+pub struct TokenEvent<'a> {
+  pub kind: MovementKind,
+  pub token: Token,
+  pub from: Option<&'a ScAddress>,
+  pub to: Option<&'a ScAddress>,
+  pub amount: i128,
+}
+
 pub fn movement(event: &ContractEvent) -> Result<Option<Movement>> {
+  let event = token_event(event)?;
+  Ok(event.map(|event| Movement {
+    kind: event.kind,
+    token: event.token,
+    from: event.from.and_then(Address::of),
+    to: event.to.and_then(Address::of),
+    amount: event.amount,
+  }))
+}
+
+/// None for every other event, also for one that has the name of a token event
+/// but moves no amount, such as a unique item.
+pub fn token_event(event: &ContractEvent) -> Result<Option<TokenEvent<'_>>> {
   if event.type_ != ContractEventType::Contract {
     return Ok(None);
   }
@@ -55,11 +75,11 @@ pub fn movement(event: &ContractEvent) -> Result<Option<Movement>> {
   let Some((from, to)) = sides(kind, parties) else {
     return Ok(None);
   };
-  Ok(Some(Movement {
+  Ok(Some(TokenEvent {
     kind,
     token: token_of(contract, parties)?,
-    from: from.and_then(Address::of),
-    to: to.and_then(Address::of),
+    from,
+    to,
     amount,
   }))
 }

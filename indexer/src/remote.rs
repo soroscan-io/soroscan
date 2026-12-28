@@ -4,7 +4,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use reqwest::{Client, Response, StatusCode};
 use serde::Deserialize;
-use serde_json::json;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 use stellar_xdr::LedgerCloseMeta;
 
 use crate::error::{Error, Result, ledger_error};
@@ -17,6 +18,9 @@ pub const ARCHIVE_URL: &str =
 
 // keeps a broken server from filling memory; real replies are a few megabytes
 const MAX_RESPONSE_BYTES: usize = 256 << 20;
+
+// a hundred programs at their largest
+const MAX_RESULT_BYTES: usize = 32 << 20;
 
 /// Some hosts refuse requests that do not name their client.
 pub const USER_AGENT: &str = "stellar-indexer";
@@ -110,6 +114,30 @@ impl Rpc {
       url: url.to_owned(),
     })
   }
+
+  /// The result of any other request.
+  pub async fn ask<T: DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+    let request = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+    let response = self.client.post(&self.url).json(&request).send().await?;
+    let failed = |reason: String| Error::Unexpected(format!("rpc, {method}: {reason}"));
+    if response.status() != StatusCode::OK {
+      return Err(failed(format!("server answered {}", response.status())));
+    }
+    let body = read_limited(response, MAX_RESULT_BYTES).await?;
+    let body = body.ok_or_else(|| failed("response is too large".to_owned()))?;
+    let answer: RpcAnswer<T> = serde_json::from_slice(&body)?;
+    if let Some(error) = answer.error {
+      return Err(failed(error.message));
+    }
+    answer.result.ok_or_else(|| failed("no result".to_owned()))
+  }
+}
+
+#[derive(Deserialize)]
+#[serde(bound = "T: Deserialize<'de>")]
+struct RpcAnswer<T> {
+  result: Option<T>,
+  error: Option<RpcError>,
 }
 
 #[derive(Deserialize)]

@@ -20,7 +20,6 @@ mod index;
 mod letters;
 mod list;
 mod operation;
-mod recent;
 mod sitemap;
 mod texts;
 mod words;

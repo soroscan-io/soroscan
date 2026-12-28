@@ -17,9 +17,9 @@ use tokio::sync::watch;
 
 use super::address::Token;
 use super::operation::{Piece, sentence};
-use super::recent::Recent;
 use super::words::parts_of;
 use crate::error::{Error, Result};
+use crate::recent::Recent;
 use crate::remote::{USER_AGENT, read_limited};
 
 const AN_HOUR: SignedDuration = SignedDuration::from_hours(1);

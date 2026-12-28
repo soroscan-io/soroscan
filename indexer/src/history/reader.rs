@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::stream::{self, Stream, StreamExt};
+use stellar_xdr::LedgerCloseMeta;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Semaphore;
 
@@ -102,8 +103,18 @@ impl SingleLedgers {
 
   /// Does not try again when it fails.
   pub async fn read(&self, sequence: u32) -> Result<LedgerFacts> {
+    let read = move |meta: &LedgerCloseMeta| LedgerFacts::read(sequence, meta);
+    self.with(sequence, read).await
+  }
+
+  /// What `read` finds in a ledger that nobody has checked yet.
+  pub async fn with<T: Send + 'static>(
+    &self,
+    sequence: u32,
+    read: impl FnOnce(&LedgerCloseMeta) -> Result<T> + Send + 'static,
+  ) -> Result<T> {
     let compressed = self.lake.object(sequence).await?;
-    let read = move || LedgerFacts::read(sequence, &decode(sequence, &compressed)?);
+    let read = move || read(&decode(sequence, &compressed)?);
     self.threads.spawn_blocking(read).await?
   }
 }

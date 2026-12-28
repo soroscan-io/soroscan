@@ -1,8 +1,8 @@
 use sha2::{Digest, Sha256};
 use stellar_xdr::{
   EnvelopeType, FeeBumpTransactionInnerTx, GeneralizedTransactionSet, LedgerCloseMeta,
-  LedgerFootprint, Limited, Limits, Operation, PublicKeyType, TransactionEnvelope, TransactionExt,
-  TransactionPhase, TransactionV1Envelope, TxSetComponent, WriteXdr,
+  LedgerFootprint, Limited, Limits, Memo, Operation, PublicKeyType, TransactionEnvelope,
+  TransactionExt, TransactionPhase, TransactionV1Envelope, TxSetComponent, WriteXdr,
 };
 
 use crate::error::Result;
@@ -15,6 +15,7 @@ pub struct Envelope<'a> {
   pub inner_hash: Option<[u8; 32]>,
   pub fee_payer: Address,
   pub source: Address,
+  pub memo: &'a Memo,
   pub operations: &'a [Operation],
   /// The entries that it may touch. Only a transaction for contracts has one.
   pub footprint: Option<&'a LedgerFootprint>,
@@ -35,6 +36,7 @@ impl<'a> Envelope<'a> {
           inner_hash: None,
           fee_payer: source,
           source,
+          memo: &tx.memo,
           operations: &tx.operations,
           footprint: None,
         })
@@ -68,6 +70,7 @@ impl<'a> Envelope<'a> {
       inner_hash: None,
       fee_payer: source,
       source,
+      memo: &envelope.tx.memo,
       operations: &envelope.tx.operations,
       footprint,
     })

@@ -32,7 +32,7 @@ const SEARCH: Duration = Duration::from_secs(2);
 
 /// Every transaction up to a ledger that changes about once a day.
 pub struct History<L> {
-  pub current: Current,
+  pub current: Arc<Current>,
   pub(super) unkept: Unkept<L>,
   /// How long one page looks for a function that is rare in a busy contract.
   pub(super) search: Duration,
@@ -42,7 +42,7 @@ impl<L: Ledgers> History<L> {
   /// The index lies in the folder. `ledgers` has what it does not keep.
   pub fn new(folder: PathBuf, ledgers: L) -> Self {
     Self {
-      current: Current::new(folder),
+      current: Arc::new(Current::new(folder)),
       unkept: Unkept::new(ledgers),
       search: SEARCH,
     }

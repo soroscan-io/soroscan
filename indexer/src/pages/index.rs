@@ -15,10 +15,10 @@ use tokio::sync::Semaphore;
 use tokio::time::sleep;
 
 use super::address::contract_key;
-use super::recent::Recent;
 use crate::activity::{Activities, Activity, Counts, Period, counts};
 use crate::error::Result;
 use crate::query::freshness;
+use crate::recent::Recent;
 
 const OLDEST: SignedDuration = SignedDuration::from_hours(24);
 const KEPT: SignedDuration = SignedDuration::from_mins(10);

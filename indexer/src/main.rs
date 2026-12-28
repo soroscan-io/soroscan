@@ -9,11 +9,12 @@ use soroscan_indexer::history::reader::{Lake, SingleLedgers};
 use soroscan_indexer::icons::Icons;
 use soroscan_indexer::lake::STACK_BYTES;
 use soroscan_indexer::pages::{self, Pages};
-use soroscan_indexer::remote::{ARCHIVE_URL, Archive};
+use soroscan_indexer::remote::{ARCHIVE_URL, Archive, Rpc};
 use soroscan_indexer::run::FIRST_CONTRACT_LEDGER;
 use soroscan_indexer::server::{self, Limits};
-use soroscan_indexer::source::Source;
+use soroscan_indexer::source::{FALLBACK_URLS, Source};
 use soroscan_indexer::store::{Range, Store, connect};
+use soroscan_indexer::transaction::find::{Older, Transactions};
 use soroscan_indexer::{api, history, run, watch};
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
@@ -130,7 +131,15 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
         }
         None => None,
       };
-      let routes = api::routes(pool, icons, history.clone());
+      let servers = FALLBACK_URLS.iter().map(|url| Rpc::new(url));
+      let older = match &history {
+        Some(history) => Older::History(Arc::clone(&history.current)),
+        None => Older::horizon(url("HORIZON_URL", HORIZON_URL)?)?,
+      };
+      let ledgers = SingleLedgers::new(Lake::Archive(Archive::new(ARCHIVE_URL)?))?;
+      let transactions = Transactions::new(servers.collect::<Result<_>>()?, older, ledgers)?;
+      let routes = api::routes(pool, icons, history.clone())
+        .merge(api::transaction::routes(Arc::new(transactions)));
       let serve = server::serve(listener, routes, Limits::default());
       match history {
         Some(history) => drop(tokio::join!(serve, history.current.keep_up())),

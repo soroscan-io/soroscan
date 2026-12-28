@@ -25,10 +25,10 @@ percent-encoding = "2"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls"] }
 rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["unbounded_depth"] }
+serde_json = { version = "1", features = ["raw_value", "unbounded_depth"] }
 sha2 = "0.10"
 stellar-strkey = "1"
-stellar-xdr = "=30.0.0"
+stellar-xdr = { version = "=30.0.0", features = ["serde"] }
 thiserror = "2"
 tiny-skia = "0.12"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
