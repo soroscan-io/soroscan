@@ -1,8 +1,11 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use mimalloc::MiMalloc;
 use reqwest::Url;
+use soroscan_indexer::api::history::History;
 use soroscan_indexer::error::{Error, Result};
+use soroscan_indexer::history::reader::{Lake, SingleLedgers};
 use soroscan_indexer::icons::Icons;
 use soroscan_indexer::lake::STACK_BYTES;
 use soroscan_indexer::pages::{self, Pages};
@@ -11,8 +14,9 @@ use soroscan_indexer::run::FIRST_CONTRACT_LEDGER;
 use soroscan_indexer::server::{self, Limits};
 use soroscan_indexer::source::Source;
 use soroscan_indexer::store::{Range, Store, connect};
-use soroscan_indexer::{api, run, watch};
+use soroscan_indexer::{api, history, run, watch};
 use tokio::net::TcpListener;
+use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
 
 const USAGE: &str = "usage:
@@ -22,12 +26,19 @@ const USAGE: &str = "usage:
   indexer api
   indexer pages
   indexer watch
+  indexer history build|merge|follow|dump|sizes|calls|lives|totals
 DATABASE_URL names the database; watch also needs ALERT_URL, pages WEB_DIR";
 
 const DEFAULT_CONCURRENCY: u32 = 32;
 const MAX_CONCURRENCY: u32 = 64;
 const HORIZON_URL: &str = "https://horizon.stellar.org";
 const LABELS_URL: &str = "https://soroscan-io.github.io/directory";
+
+// reading history makes billions of small pieces in one thread and drops them
+// in another; the allocator of Linux is slow at that and holds on to more
+// memory with every chunk
+#[global_allocator]
+static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
   let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,13 +56,17 @@ fn main() -> ExitCode {
   }
 }
 
+fn runtime(command: &str, flags: &[&str]) -> Result<Runtime> {
+  let mut builder = Builder::new_multi_thread();
+  if command == "history" {
+    builder.max_blocking_threads(history::command::blocking_threads(flags));
+  }
+  let runtime = builder.enable_all().thread_stack_size(STACK_BYTES).build();
+  runtime.map_err(|error| Error::Usage(format!("start: {error}")))
+}
+
 fn serve(command: &str, flags: &[&str]) -> Result<()> {
-  let runtime = tokio::runtime::Builder::new_multi_thread()
-    .enable_all()
-    .thread_stack_size(STACK_BYTES)
-    .build()
-    .map_err(|error| Error::Usage(format!("start: {error}")))?;
-  runtime.block_on(async {
+  runtime(command, flags)?.block_on(async {
     let mut terminate = signal(SignalKind::terminate())
       .map_err(|error| Error::Usage(format!("listen for signals: {error}")))?;
     // dropping the work rolls back an open transaction, so stopping at any
@@ -107,7 +122,20 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
       let pool = connect(&variable("DATABASE_URL")?)?;
       let icons = Icons::new(&setting("HORIZON_URL").unwrap_or(HORIZON_URL.to_owned()))?;
       let listener = listen("127.0.0.1:8082").await?;
-      server::serve(listener, api::routes(pool, icons), Limits::default()).await;
+      let history = match setting("HISTORY_DIR") {
+        Some(folder) => {
+          let archive = Lake::Archive(Archive::new(ARCHIVE_URL)?);
+          let ledgers = SingleLedgers::new(archive)?;
+          Some(Arc::new(History::new(folder.into(), ledgers)))
+        }
+        None => None,
+      };
+      let routes = api::routes(pool, icons, history.clone());
+      let serve = server::serve(listener, routes, Limits::default());
+      match history {
+        Some(history) => drop(tokio::join!(serve, history.current.keep_up())),
+        None => serve.await,
+      }
       Ok(())
     }
     "pages" if flags.is_empty() => {
@@ -130,6 +158,7 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
       let pool = connect(&variable("DATABASE_URL")?)?;
       watch::watch(&pool, &variable("ALERT_URL")?).await
     }
+    "history" => history::command::run(flags).await,
     _ => Err(Error::Usage(USAGE.to_owned())),
   }
 }
@@ -193,6 +222,35 @@ fn numbers<const N: usize>(flags: &[&str], names: [&str; N]) -> Result<[Option<u
 #[cfg(test)]
 mod tests {
   use super::*;
+  use std::collections::HashSet;
+  use std::time::Duration;
+
+  // how many threads share work that blocks them
+  fn blocked_threads(command: &str, flags: &[&str]) -> usize {
+    let runtime = runtime(command, flags).unwrap();
+    let work = || {
+      std::thread::sleep(Duration::from_millis(20));
+      std::thread::current().id()
+    };
+    let tasks: Vec<_> = (0..60).map(|_| runtime.spawn_blocking(work)).collect();
+    let threads = tasks
+      .into_iter()
+      .map(|task| runtime.block_on(task).unwrap());
+    threads.collect::<HashSet<_>>().len()
+  }
+
+  #[test]
+  fn only_history_has_a_limit_of_blocked_threads() {
+    for flags in [
+      ["build", "--separate", "--threads", "3"].as_slice(),
+      &["follow", "--requests=128", "--threads=3"],
+    ] {
+      let threads = blocked_threads("history", flags);
+      assert!(threads <= 6, "{threads}");
+      let threads = blocked_threads("api", flags);
+      assert!(threads > 6, "{threads}");
+    }
+  }
 
   #[test]
   fn understands_every_way_to_write_the_address() {

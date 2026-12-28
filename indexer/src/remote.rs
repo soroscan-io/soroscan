@@ -76,16 +76,21 @@ impl Archive {
       base_url: base_url.trim_end_matches('/').to_owned(),
     })
   }
-}
 
-impl Fetch for Archive {
-  async fn fetch(&self, sequence: u32) -> Result<CheckedLedger> {
+  /// The object of a ledger as the archive stores it, compressed.
+  pub async fn download(&self, sequence: u32) -> Result<Vec<u8>> {
     let url = format!("{}/{}", self.base_url, object_key(sequence));
     let response = self.client.get(url).send().await?;
     if response.status() == StatusCode::NOT_FOUND {
       return Err(Error::NotAvailable(sequence));
     }
-    let compressed = body_of(sequence, response).await?;
+    body_of(sequence, response).await
+  }
+}
+
+impl Fetch for Archive {
+  async fn fetch(&self, sequence: u32) -> Result<CheckedLedger> {
+    let compressed = self.download(sequence).await?;
     let task = move || CheckedLedger::new(sequence, &decode(sequence, &compressed)?);
     tokio::task::spawn_blocking(task).await?
   }
@@ -174,7 +179,7 @@ fn client(timeout: Duration) -> Result<Client> {
       .user_agent(USER_AGENT)
       .timeout(timeout)
       .connect_timeout(Duration::from_secs(10))
-      .pool_max_idle_per_host(64)
+      .pool_max_idle_per_host(256)
       .build()?,
   )
 }

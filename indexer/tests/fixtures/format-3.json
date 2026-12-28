@@ -1,0 +1,87 @@
+{
+  "manifest": {
+    "format": 3,
+    "extractor": 2,
+    "separate": false,
+    "segments": [
+      {
+        "first_ledger": 2,
+        "last_ledger": 5,
+        "first_hash": "fe0f6bea5f341344fdb5bc6fc4ad719dd63071d9203e9a1e7f17c68ea1ecebde",
+        "last_hash": "a6dec3881fa11f6d0fb92b8ba545b70fa5db453c982a2dee9e28a1ca21d2fd64",
+        "protocol": 1,
+        "fee_pool": 300,
+        "total_coins": 1000000000000000000,
+        "counts": {
+          "ledgers": 4,
+          "transactions": 1,
+          "failed": 0,
+          "fee_bumps": 0,
+          "hashes": 1,
+          "rows": 1,
+          "account_entries": 2,
+          "contract_entries": 0,
+          "token_entries": 1,
+          "calls_with_arguments": 0,
+          "addresses": 2,
+          "tokens": 1,
+          "functions": 0,
+          "newest_only": 0,
+          "newest_20": 0,
+          "newest_100": 0,
+          "newest_500": 0,
+          "differences": 0
+        },
+        "names": {
+          "addresses": {
+            "pages": 1,
+            "sha256": "38a56e06bf8ab39de482bafeccfe7a5f9de700b98011bde8505b300a3fdb70ac"
+          },
+          "functions": {
+            "pages": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "tokens": {
+            "pages": 1,
+            "sha256": "78be3e3ebc18ad17ca41e3f230eb6c70e938a2b38c0001277d581d070369ba51"
+          }
+        },
+        "files": {
+          "accounts": {
+            "bytes": 125,
+            "sha256": "a1d5273f9206fcf75c11b2b374ed88a8f74e5495122acad8e2a0ddadd5004637"
+          },
+          "args": {
+            "bytes": 32,
+            "sha256": "7b84ffd5d486a06f533d946ee9184fa4013aa15ae9c3e80646ad5a3a840b05ac"
+          },
+          "contracts": {
+            "bytes": 40,
+            "sha256": "631ae16292bbefa64a7f114a46bfa2b928531a5adb89f22d7667f4d6267e25ac"
+          },
+          "days": {
+            "bytes": 1251,
+            "sha256": "10023cfd9c808dd75827f23454acd50bece13b79f79419f22e29d55660e25e07"
+          },
+          "hashes": {
+            "bytes": 55,
+            "sha256": "f64acfbe05b3bbb205a94581047a893cc4505550dd576b78c4f26128a9f41eb1"
+          },
+          "ledgers": {
+            "bytes": 218,
+            "sha256": "a0113a45b45f096ee4bd20cd8a8c5f82f4cd6f31231888f290eea9f903e5da31"
+          },
+          "rows": {
+            "bytes": 186,
+            "sha256": "222dfdcf5c98f530793f18de2f989bc97a0c1e8386bf68af33b9a3bd7836c50d"
+          },
+          "tokens": {
+            "bytes": 123,
+            "sha256": "00d81680030a4a2ecc42fc285261a6cb7fc2e4530a6440f2a9c579c6cd8c265c"
+          }
+        }
+      }
+    ]
+  },
+  "sha256": "f735ac94d4c8f3ce434d8712801e3f3602617c07fbe9d17c19f79eb7cb47c9cc"
+}

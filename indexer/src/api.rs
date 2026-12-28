@@ -7,6 +7,7 @@ use axum::http::header::{
   ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use deadpool_postgres::Pool;
@@ -16,41 +17,64 @@ use serde_json::{Value, json};
 use stellar_strkey::Contract;
 
 use crate::activity::{Activities, Activity, Called, Period, counts};
-use crate::args::hex;
-use crate::error::{Error, Result};
+use crate::api::calls::{Failure, page_of, stored_page};
+use crate::api::history::{History, in_time, unanswered};
+use crate::error::Error;
+use crate::history::reader::SingleLedgers;
+use crate::history::rows::Position;
 use crate::icons::{Icons, Web};
-use crate::query::{Cursor, Filter, StoredCall, freshness, ledger_stats, transactions};
+use crate::query::{Cursor, Filter, freshness, ledger_stats};
+
+mod calls;
+pub mod history;
 
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 50;
 const RANKED: usize = 20;
 const MAX_CONTRACTS: usize = 100;
+const WRONG_CURSOR: &str = "malformed cursor";
 
 struct App<W> {
   pool: Pool,
   icons: Icons<W>,
   activities: Activities,
+  history: Option<Arc<History<SingleLedgers>>>,
 }
 
-pub fn routes<W: Web + 'static>(pool: Pool, icons: Icons<W>) -> Router {
-  Router::new()
+/// With a history, calls up to its last ledger come from there, and it has
+/// paths of its own.
+pub fn routes<W: Web + 'static>(
+  pool: Pool,
+  icons: Icons<W>,
+  history: Option<Arc<History<SingleLedgers>>>,
+) -> Router {
+  let mut calls = Router::new()
     .route(
       "/contracts/{id}/transactions",
       get(contract_transactions::<W>),
     )
+    .route("/ledgers/{sequence}/soroban", get(ledger_soroban::<W>));
+  let mut own = Router::new();
+  if let Some(history) = &history {
+    calls = calls.layer(from_fn(in_time));
+    own = history::routes(Arc::clone(history));
+  }
+  Router::new()
     .route("/contracts/activity", get(contract_activity::<W>))
     .route("/contracts/busiest", get(busiest_contracts::<W>))
     .route("/contracts/counts", get(contract_counts::<W>))
-    .route("/ledgers/{sequence}/soroban", get(ledger_soroban::<W>))
     .route("/status", get(status::<W>))
     .route("/assets/{code}/{issuer}/icon", get(asset_icon::<W>))
     .route("/assets/{code}/{issuer}/meta", get(asset_meta::<W>))
     .route("/assets/icons", get(cached_icons::<W>))
+    .merge(calls)
     .with_state(Arc::new(App {
       pool,
       icons,
       activities: Activities::default(),
+      history,
     }))
+    .merge(own)
 }
 
 fn reply(status: StatusCode, body: &impl Serialize) -> Response {
@@ -111,18 +135,25 @@ struct CallOut {
   fee_charged: String,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 struct PageOut {
   transactions: Vec<CallOut>,
   #[serde(skip_serializing_if = "Option::is_none")]
   next_cursor: Option<String>,
 }
 
+/// Where the page before ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+  Database(Cursor),
+  History(Position),
+}
+
 struct Request {
   contract: [u8; 32],
   limit: usize,
   filter: Filter,
-  cursor: Option<Cursor>,
+  mark: Option<Mark>,
 }
 
 async fn contract_transactions<W: Web>(
@@ -134,44 +165,18 @@ async fn contract_transactions<W: Web>(
     Ok(request) => request,
     Err(message) => return refuse(StatusCode::BAD_REQUEST, message),
   };
-  match page_of(&app.pool, request).await {
-    Ok(page) => reply(StatusCode::OK, &page),
-    Err(error) => failed(&format!("transactions {id}"), &error),
-  }
-}
-
-async fn page_of(pool: &Pool, request: Request) -> Result<PageOut> {
-  let limit = request.limit;
-  // one extra row tells whether another page exists without a second query
-  let wanted = limit.saturating_add(1);
-  let mut page = transactions(
-    pool,
-    request.contract,
-    request.cursor,
-    wanted,
-    &request.filter,
-  )
-  .await?;
-  let more = page.transactions.len() > limit;
-  page.transactions.truncate(limit);
-  let next_cursor = match page.transactions.last() {
-    Some(last) if more => Some(format!("{}-{}", last.ledger, hex(&last.tx_hash))),
-    Some(_) | None => page.continue_below.map(|ledger| format!("scan-{ledger}")),
+  let page = match (&app.history, request.mark) {
+    (Some(history), _) => page_of(&app.pool, history, &request).await,
+    (None, None) => stored_page(&app.pool, &request, None, &request.filter).await,
+    (None, Some(Mark::Database(cursor))) => {
+      stored_page(&app.pool, &request, Some(cursor), &request.filter).await
+    }
+    (None, Some(Mark::History(_))) => return refuse(StatusCode::BAD_REQUEST, WRONG_CURSOR),
   };
-  Ok(PageOut {
-    transactions: page.transactions.into_iter().map(call_out).collect(),
-    next_cursor,
-  })
-}
-
-fn call_out(call: StoredCall) -> CallOut {
-  CallOut {
-    tx_hash: hex(&call.tx_hash),
-    ledger: call.ledger,
-    closed_at: call.closed_at,
-    function: call.function,
-    args: call.args,
-    fee_charged: call.fee_charged.to_string(),
+  match page {
+    Ok(page) => reply(StatusCode::OK, &page),
+    Err(Failure::Database(error)) => failed(&format!("transactions {id}"), &error),
+    Err(Failure::History(reason)) => unanswered(&format!("transactions {id}"), &reason),
   }
 }
 
@@ -179,18 +184,11 @@ fn parse_request(
   id: &str,
   params: &HashMap<String, String>,
 ) -> std::result::Result<Request, &'static str> {
-  let param = |name: &str| params.get(name).filter(|value| !value.is_empty());
+  let param = |name: &str| given(params, name);
   let contract = Contract::from_string(id)
     .map_err(|_| "invalid contract address")?
     .0;
-  let limit = match param("limit") {
-    None => DEFAULT_LIMIT,
-    Some(raw) => raw
-      .parse()
-      .ok()
-      .filter(|limit| (1..=MAX_LIMIT).contains(limit))
-      .ok_or("limit must be between 1 and 50")?,
-  };
+  let limit = parse_limit(params)?;
   let function = param("function").cloned();
   if function.as_deref().is_some_and(|name| !is_function(name)) {
     return Err("malformed function name");
@@ -201,25 +199,40 @@ fn parse_request(
     function,
     from: from.map_err(|()| "from must be an RFC 3339 timestamp")?,
     to: to.map_err(|()| "to must be an RFC 3339 timestamp")?,
+    after: None,
   };
   if let (Some(from), Some(to)) = (filter.from, filter.to)
     && to < from
   {
     return Err("to must not be before from");
   }
-  let cursor = match param("cursor") {
+  let mark = match param("cursor") {
     None => None,
-    Some(raw) => Some(parse_cursor(raw).ok_or("malformed cursor")?),
+    Some(raw) => Some(parse_mark(raw).ok_or(WRONG_CURSOR)?),
   };
-  if matches!(cursor, Some(Cursor::Scan(_))) && filter.function.is_none() {
-    return Err("malformed cursor");
+  if matches!(mark, Some(Mark::Database(Cursor::Scan(_)))) && filter.function.is_none() {
+    return Err(WRONG_CURSOR);
   }
   Ok(Request {
     contract,
     limit,
     filter,
-    cursor,
+    mark,
   })
+}
+
+// an empty value is the same as none
+fn given<'a>(params: &'a HashMap<String, String>, name: &str) -> Option<&'a String> {
+  params.get(name).filter(|value| !value.is_empty())
+}
+
+fn parse_limit(params: &HashMap<String, String>) -> std::result::Result<usize, &'static str> {
+  let Some(raw) = given(params, "limit") else {
+    return Ok(DEFAULT_LIMIT);
+  };
+  let limit = raw.parse().ok();
+  let limit = limit.filter(|limit| (1..=MAX_LIMIT).contains(limit));
+  limit.ok_or("limit must be between 1 and 50")
 }
 
 fn is_function(name: &str) -> bool {
@@ -236,6 +249,21 @@ fn parse_time(raw: &str) -> std::result::Result<Timestamp, ()> {
     return Err(());
   }
   raw.parse().map_err(|_| ())
+}
+
+fn parse_mark(raw: &str) -> Option<Mark> {
+  let position = parse_position(raw).map(Mark::History);
+  position.or_else(|| parse_cursor(raw).map(Mark::Database))
+}
+
+// "ledger-place"
+fn parse_position(raw: &str) -> Option<Position> {
+  let (ledger, place) = raw.split_once('-')?;
+  let is_place = (1..=10).contains(&place.len()) && place.bytes().all(|byte| byte.is_ascii_digit());
+  Some(Position {
+    ledger: parse_ledger(ledger)?,
+    place: place.parse().ok().filter(|_| is_place)?,
+  })
 }
 
 // "ledger-hash" names the last row of the page before; a bare ledger means
@@ -297,8 +325,7 @@ async fn contract_activity<W: Web>(
 }
 
 fn parse_period(params: &HashMap<String, String>) -> std::result::Result<Period, &'static str> {
-  let period = params.get("period").filter(|name| !name.is_empty());
-  Period::named(period.map_or("day", String::as_str))
+  Period::named(given(params, "period").map_or("day", String::as_str))
     .ok_or("period must be day, week, month or year")
 }
 
@@ -361,6 +388,21 @@ async fn ledger_soroban<W: Web>(
   let Some(sequence) = parse_ledger(&sequence) else {
     return refuse(StatusCode::BAD_REQUEST, "invalid ledger sequence");
   };
+  if let Some(history) = &app.history {
+    match history.count_calls(sequence).await {
+      Ok(Some(counts)) => {
+        let body = json!({
+          "invocations": counts.calls,
+          "contracts": counts.contracts,
+          "functions": counts.functions,
+          "indexed": true,
+        });
+        return reply(StatusCode::OK, &body);
+      }
+      Ok(None) => {} // later than the last ledger of the history
+      Err(reason) => return unanswered(&format!("ledger {sequence}"), &reason),
+    }
+  }
   match ledger_stats(&app.pool, sequence).await {
     Ok(stats) => {
       let body = json!({
@@ -433,10 +475,18 @@ async fn cached_icons<W: Web>(State(app): State<Arc<App<W>>>) -> Response {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::history::file::tests::Folder;
+  use crate::history::reader::Lake;
+  use crate::history::sample::{some_ledgers, store};
   use crate::icons::fake::{FakeWeb, ISSUER, icons};
   use crate::store::connect;
   use axum::body::{Body, to_bytes};
   use axum::http::Request;
+  use std::io::{Read, Write};
+  use std::net::{TcpListener, TcpStream};
+  use std::time::Duration;
+  use tokio::task::spawn_blocking;
+  use tokio::time::Instant;
   use tower::ServiceExt;
 
   const CONTRACT: &str = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
@@ -457,6 +507,7 @@ mod tests {
       vec![],
       vec![("limit", "50"), ("cursor", cursor.as_str())],
       vec![("cursor", "66181077")],
+      vec![("cursor", "66181077-0")],
       vec![("function", "transfer"), ("cursor", "scan-66181077")],
       vec![
         ("from", "2026-12-01T00:00:00Z"),
@@ -491,6 +542,9 @@ mod tests {
       (vec![("cursor", "4294967296")], "malformed cursor"),
       (vec![("cursor", "+5")], "malformed cursor"),
       (vec![("cursor", "5-ab")], "malformed cursor"),
+      (vec![("cursor", "5-")], "malformed cursor"),
+      (vec![("cursor", "5-+1")], "malformed cursor"),
+      (vec![("cursor", "5-4294967296")], "malformed cursor"),
       (vec![("cursor", upper.as_str())], "malformed cursor"),
       (vec![("cursor", "scan-5")], "malformed cursor"),
     ] {
@@ -499,10 +553,15 @@ mod tests {
     assert_eq!(refusal("CABC", &[]), Some("invalid contract address"));
   }
 
+  fn no_ledgers() -> SingleLedgers {
+    SingleLedgers::new(Lake::Folder("no lake".into())).unwrap()
+  }
+
   async fn answer(web: FakeWeb, path: &str) -> (StatusCode, [String; 3], Vec<u8>) {
     let pool = connect("postgres://nobody@localhost/none").unwrap(); // connects on first use only
     let request = Request::get(path).body(Body::empty()).unwrap();
-    let response = routes(pool, icons(web)).oneshot(request).await.unwrap();
+    let routes = routes(pool, icons(web), None);
+    let response = routes.oneshot(request).await.unwrap();
     let headers = [CONTENT_TYPE, CACHE_CONTROL, ACCESS_CONTROL_ALLOW_ORIGIN].map(|name| {
       let value = response.headers().get(name);
       value.map_or(String::new(), |value| value.to_str().unwrap().to_owned())
@@ -510,6 +569,63 @@ mod tests {
     let status = response.status();
     let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
     (status, headers, body.to_vec())
+  }
+
+  #[tokio::test]
+  async fn a_place_in_a_ledger_is_a_cursor_only_with_a_history() {
+    let calls = format!("/contracts/{CONTRACT}/transactions?cursor=66181077-12");
+    let (status, _, body) = answer(FakeWeb::default(), &calls).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, br#"{"error":"malformed cursor"}"#);
+
+    let history = Arc::new(History::new("no index".into(), no_ledgers()));
+    let pool = connect("postgres://nobody@localhost/none").unwrap();
+    let routes = routes(pool, icons(FakeWeb::default()), Some(history));
+    for path in [calls.as_str(), "/ledgers/66181077/soroban"] {
+      let request = Request::get(path).body(Body::empty()).unwrap();
+      let response = routes.clone().oneshot(request).await.unwrap();
+      assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+      let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+      assert_eq!(
+        body,
+        br#"{"error":"the history is not open yet"}"#.as_slice()
+      );
+    }
+  }
+
+  // lets somebody in, and never answers the first question
+  fn silent(listener: &TcpListener) -> TcpStream {
+    let (mut client, _) = listener.accept().unwrap();
+    let mut asked = [0; 1024];
+    assert!(client.read(&mut asked).unwrap() > 0);
+    let welcome = b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I";
+    client.write_all(welcome).unwrap();
+    assert!(client.read(&mut asked).unwrap() > 0);
+    client
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn with_a_history_a_silent_database_is_no_reason_to_wait_for_long() {
+    let folder = Folder::create();
+    store(folder.path(), &[&some_ledgers()], false);
+    let history = History::new(folder.path().to_owned(), no_ledgers());
+    history.current.renew().await.unwrap();
+
+    let listener = Arc::new(TcpListener::bind("127.0.0.1:0").unwrap());
+    let address = listener.local_addr().unwrap();
+    let pool = connect(&format!("postgres://nobody@{address}/none")).unwrap();
+    let routes = routes(pool, icons(FakeWeb::default()), Some(Arc::new(history)));
+    let calls = format!("/contracts/{CONTRACT}/transactions");
+    for path in [calls.as_str(), "/ledgers/66181077/soroban"] {
+      let listener = Arc::clone(&listener);
+      let database = spawn_blocking(move || silent(&listener));
+      let request = Request::get(path).body(Body::empty()).unwrap();
+      let start = Instant::now();
+      let response = routes.clone().oneshot(request).await.unwrap();
+      assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+      assert_eq!(start.elapsed(), Duration::from_secs(25), "{path}");
+      drop(database.await.unwrap());
+    }
   }
 
   #[tokio::test]

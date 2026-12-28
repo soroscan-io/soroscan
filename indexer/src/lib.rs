@@ -3,6 +3,7 @@ pub mod api;
 pub mod args;
 pub mod error;
 pub mod extract;
+pub mod history;
 pub mod icons;
 pub mod lake;
 pub mod pages;

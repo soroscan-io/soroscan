@@ -758,7 +758,7 @@ fn at(moment: &str, contract: u8, function: &str) -> Row {
 
 fn api(store: &Store) -> Router {
   let icons = Icons::new("https://horizon.stellar.org").unwrap();
-  routes(store.pool().clone(), icons)
+  routes(store.pool().clone(), icons, None)
 }
 
 async fn ask(api: &Router, path: &str) -> (u16, [Option<String>; 2], Value) {
