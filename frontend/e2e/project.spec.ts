@@ -714,7 +714,7 @@ test("a project without a known address says so, and who paid for it", async ({
   await expect(link).toHaveAttribute("rel", "noreferrer");
 });
 
-test("a project whose website is gone comes with a word of warning", async ({
+test("a project that is no longer online comes with a word of warning", async ({
   page,
 }) => {
   await countCalls(page, ordinary);
@@ -724,7 +724,7 @@ test("a project whose website is gone comes with a word of warning", async ({
       project.id === "pocket" ? { ...project, gone: true } : project,
     ),
   });
-  const words = page.getByText("The website of this project is gone");
+  const words = page.getByText("This project is no longer online");
   await page.goto("/project/pocket");
   await expect(words).toBeVisible();
   await page.goto("/project/lender");

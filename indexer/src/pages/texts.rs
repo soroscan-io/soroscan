@@ -278,7 +278,7 @@ fn what_is_known(project: &Project) -> String {
 fn how_it_stands(project: &Project) -> String {
   let about = plain(&project.about, LONGEST_ABOUT);
   if project.is_gone {
-    format!("{about} Its website is gone.")
+    format!("{about} It is no longer online.")
   } else if project.addresses.is_empty() {
     format!("{about} Its contracts and accounts on Stellar are not known yet.")
   } else {

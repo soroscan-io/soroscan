@@ -159,7 +159,7 @@ function whatIsKnown(project: Project): string {
 
 function howItStands(project: Project): string {
   if (project.isGone) {
-    return "Its website is gone.";
+    return "It is no longer online.";
   }
   return project.addresses.length === 0
     ? "Its contracts and accounts on Stellar are not known yet."

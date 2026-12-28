@@ -858,7 +858,7 @@ test("a project without a known address is there, behind those that have one", a
   );
   await expect(tiles(part(page, "Apps"))).toHaveText([
     "BlocksGameA game in which people stack blocks.Not called this week",
-    "AlmanacAppWebsite is gonePeople looked up dates here.Funded by SCF 2 times",
+    "AlmanacAppNo longer onlinePeople looked up dates here.Funded by SCF 2 times",
   ]);
 
   await filterMenu(page).click();

@@ -82,7 +82,7 @@ pub struct Project {
   /// In the order of the list, none as long as nobody could prove one.
   pub addresses: Vec<String>,
   pub funding: Vec<Award>,
-  /// Its website is not there anymore.
+  /// Nobody can use it anymore, as far as its website tells.
   pub is_gone: bool,
 }
 

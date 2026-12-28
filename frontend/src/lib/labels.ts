@@ -115,7 +115,7 @@ export interface Project {
   addresses: string[];
   /** missing when it is not known to have any */
   funding?: Award[];
-  /** its website is not there anymore */
+  /** nobody can use it anymore, as far as its website tells */
   isGone?: boolean;
 }
 

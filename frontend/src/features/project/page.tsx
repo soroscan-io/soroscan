@@ -147,8 +147,8 @@ function noticeFor({ isGone }: Project, reported?: ReportedWebsite): ReactNode {
   }
   return isGone ? (
     <Notice>
-      The website of this project is gone, so it may not exist anymore. An old
-      link to it can lead to somebody else.
+      This project is no longer online. An old link to it can lead to somebody
+      else.
     </Notice>
   ) : undefined;
 }
