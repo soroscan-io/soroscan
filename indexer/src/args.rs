@@ -20,6 +20,20 @@ pub fn to_json(data: &ScVal) -> Result<String> {
   Ok(out)
 }
 
+/// One value in the form that arguments have.
+pub fn value_to_json(value: &ScVal) -> Result<String> {
+  let mut out = String::new();
+  write_value(&mut out, value)?;
+  Ok(out)
+}
+
+/// Values as a JSON array.
+pub fn values_to_json(values: &[ScVal]) -> Result<String> {
+  let mut out = String::new();
+  write_values(&mut out, values)?;
+  Ok(out)
+}
+
 fn write_values(out: &mut String, values: &[ScVal]) -> Result<()> {
   out.push('[');
   for (position, value) in values.iter().enumerate() {

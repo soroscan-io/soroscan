@@ -23,6 +23,17 @@ use crate::verify::{header_entry, verify};
 // ledger stops the run until somebody has looked at it
 const NEWEST_PROTOCOL: u32 = 30;
 
+/// Checks a ledger against its header. Returns its hash.
+pub fn verify_known(sequence: u32, meta: &LedgerCloseMeta) -> Result<[u8; 32]> {
+  let hash = verify(sequence, meta, None)?;
+  let protocol = header_entry(meta).header.ledger_version;
+  if protocol > NEWEST_PROTOCOL {
+    let reason = format!("protocol {protocol} is not known");
+    return Err(ledger_error(sequence, reason));
+  }
+  Ok(hash)
+}
+
 /// Everything the index keeps of one ledger that passed its checks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerFacts {
@@ -45,12 +56,8 @@ pub struct LedgerFacts {
 
 impl LedgerFacts {
   pub fn read(sequence: u32, meta: &LedgerCloseMeta) -> Result<Self> {
-    let hash = verify(sequence, meta, None)?;
+    let hash = verify_known(sequence, meta)?;
     let header = &header_entry(meta).header;
-    if header.ledger_version > NEWEST_PROTOCOL {
-      let reason = format!("protocol {} is not known", header.ledger_version);
-      return Err(ledger_error(sequence, reason));
-    }
     let mut facts = Self {
       sequence,
       hash,

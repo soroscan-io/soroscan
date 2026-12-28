@@ -27,6 +27,7 @@ use crate::query::{Cursor, Filter, freshness, ledger_stats};
 
 mod calls;
 pub mod history;
+pub mod transaction;
 
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 50;
@@ -290,7 +291,7 @@ fn parse_ledger(raw: &str) -> Option<u32> {
   raw.parse().ok().filter(|ledger| *ledger > 0)
 }
 
-fn parse_hash(raw: &str) -> Option<[u8; 32]> {
+pub(crate) fn parse_hash(raw: &str) -> Option<[u8; 32]> {
   let mut out = [0; 32];
   let digits = raw.as_bytes();
   if digits.len() != 64 {

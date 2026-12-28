@@ -13,7 +13,7 @@ const ARCHIVE_RETRY: SignedDuration = SignedDuration::from_secs(300);
 
 // servers run by different operators, so that one faulty operator cannot
 // decide what is stored
-const FALLBACK_URLS: [&str; 2] = [
+pub const FALLBACK_URLS: [&str; 2] = [
   "https://rpc.lightsail.network",
   "https://mainnet.sorobanrpc.com",
 ];

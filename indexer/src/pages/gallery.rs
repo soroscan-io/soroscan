@@ -17,7 +17,7 @@ use tokio::time::{sleep, timeout};
 
 use super::card::Card;
 use super::drawing::draw;
-use super::recent::Recent;
+use crate::recent::Recent;
 use crate::remote::read_limited;
 
 const MOST_WAITING: usize = 8;
