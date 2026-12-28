@@ -216,7 +216,11 @@ fn code_decides_what_a_smart_account_was_given() {
     (2420, "ml_dsa_44"),
     (3309, "ml_dsa_65"),
     (4627, "ml_dsa_87"),
+    (1312 + 2420, "ml_dsa_44"),
+    (1952 + 3309, "ml_dsa_65"),
+    (2592 + 4627, "ml_dsa_87"),
     (3310, "unknown"),
+    (2508, "unknown"),
     (64, "unknown"),
   ] {
     let proof = Proof::ForCode {
@@ -261,6 +265,43 @@ fn a_smart_account_is_read_signer_by_signer() {
   }
   let kind = &answer(&reading, &known)["signatures"][2]["type"];
   assert!(["ed25519", "secp256r1"].contains(&kind.as_str().unwrap()));
+}
+
+#[test]
+fn a_signature_is_found_beside_its_key_or_packed_into_bytes() {
+  let any = [
+    Check::Ed25519,
+    Check::Secp256r1,
+    Check::MlDsa44,
+    Check::MlDsa65,
+    Check::MlDsa87,
+  ];
+  let kinds = |sequence, hash| {
+    let found = Reading::find(Network::Mainnet, sequence, &fixture(sequence), bytes(hash));
+    let signatures = found.unwrap().unwrap().signatures;
+    let given = signatures
+      .iter()
+      .filter(|one| matches!(one.proof, Proof::ForCode { .. }));
+    given
+      .map(|one| one.proof.kind(&any).name())
+      .collect::<Vec<_>>()
+  };
+  // a passkey whose fields are packed into bytes
+  assert_eq!(
+    kinds(
+      66_132_010,
+      "197da8879002f3d9d2863887deadad72fcba3a5d40fe4c604228b83d6417fe23",
+    ),
+    ["ml_dsa_44"]
+  );
+  // the other signer used LMS, which no contract can ask the network to check
+  let mut hybrid = kinds(
+    66_181_786,
+    "040706b8f64b459f598439c2fa2ff7d25171a119bdaa0554aaebb3f8acce9f2a",
+  );
+  hybrid.sort_unstable();
+  hybrid.dedup();
+  assert_eq!(hybrid, ["ml_dsa_65", "unknown"]);
 }
 
 #[derive(Default)]
