@@ -2,19 +2,21 @@
 
 use sha2::{Digest, Sha256};
 use stellar_xdr::{
-  DecoratedSignature, FeeBumpTransactionInnerTx, OperationBody, ScAddress, ScVal,
+  DecoratedSignature, FeeBumpTransactionInnerTx, OperationBody, ReadXdr, ScAddress, ScVal,
   SorobanAuthorizationEntry, SorobanCredentials, SorobanDelegateSignature, TransactionEnvelope,
 };
 
 use super::code::Check;
 use crate::history::envelope::Envelope;
 use crate::history::model::Address;
+use crate::lake::xdr_limits;
 
 const SHORT: usize = 64; // of every kind that a quantum computer could forge
-const ML_DSA: [(Check, usize); 3] = [
-  (Check::MlDsa44, 2420),
-  (Check::MlDsa65, 3309),
-  (Check::MlDsa87, 4627),
+// the size of a signature and of the key that checks it
+const ML_DSA: [(Check, usize, usize); 3] = [
+  (Check::MlDsa44, 2420, 1312),
+  (Check::MlDsa65, 3309, 1952),
+  (Check::MlDsa87, 4627, 2592),
 ];
 
 // a passkey signs these together with the challenge
@@ -77,7 +79,7 @@ impl Proof {
   pub fn may_be_post_quantum(&self) -> bool {
     match self {
       Self::Known(_) => false,
-      Self::ForCode { length, .. } => ML_DSA.iter().any(|(_, size)| length >= size),
+      Self::ForCode { length, .. } => ML_DSA.iter().any(|(_, size, _)| length >= size),
     }
   }
 
@@ -88,24 +90,28 @@ impl Proof {
       Self::Known(kind) => return *kind,
       Self::ForCode { length, label } => (*length, *label),
     };
-    // the key can stand in the same bytes, unless they are exactly a signature
-    let is_exact = ML_DSA.iter().any(|(_, size)| length == *size);
-    // a passkey can also sign with a post-quantum key
-    let is_settled = ML_DSA
-      .iter()
-      .any(|(check, size)| length == *size && checks.contains(check));
+    // the key can stand in the same bytes
     let post_quantum = ML_DSA
       .iter()
-      .filter(|(_, size)| length == *size || (length > *size && !is_exact));
-    let post_quantum = post_quantum.map(|(check, _)| *check);
+      .find(|(_, size, key)| length == *size || length == size.saturating_add(*key));
+    // a passkey can also sign with a post-quantum key, so this goes before its label
+    if let Some((check, ..)) = post_quantum
+      && checks.contains(check)
+    {
+      return Kind::Of(*check);
+    }
+    // so long that one can be in it, in a form that is not known here
+    let may_hide_one = ML_DSA
+      .iter()
+      .any(|(check, size, _)| length >= *size && checks.contains(check));
+    if may_hide_one {
+      return Kind::Unknown;
+    }
     let short = [Check::Ed25519, Check::Secp256k1, Check::Secp256r1];
-    let short = short.into_iter().filter(|check| match label {
-      Some(label) => *check == label && !is_settled,
-      None => length == SHORT,
+    let mut possible = short.into_iter().filter(|check| {
+      let fits = label.map_or(length == SHORT, |label| *check == label);
+      fits && checks.contains(check)
     });
-    let mut possible = post_quantum
-      .chain(short)
-      .filter(|check| checks.contains(check));
     match (possible.next(), possible.next()) {
       (Some(check), None) => Kind::Of(check),
       (None, _) | (Some(_), Some(_)) => Kind::Unknown,
@@ -240,6 +246,12 @@ fn add_parts(parts: &mut Vec<Given>, value: &ScVal) {
   }
 }
 
+// some accounts are given the fields of a signature packed into bytes
+fn packed(bytes: &[u8]) -> Option<ScVal> {
+  let value = ScVal::from_xdr(bytes, xdr_limits(bytes)).ok()?;
+  matches!(value, ScVal::Map(Some(_)) | ScVal::Vec(Some(_))).then_some(value)
+}
+
 #[derive(Default)]
 struct Given {
   length: usize,
@@ -248,8 +260,17 @@ struct Given {
 
 impl Given {
   fn collect(&mut self, value: &ScVal) {
+    self.add(value, true);
+  }
+
+  // `may_open` ends it after one packet, however many somebody puts into another
+  fn add(&mut self, value: &ScVal, may_open: bool) {
     match value {
       ScVal::Bytes(bytes) => {
+        if may_open && let Some(value) = packed(bytes.0.as_slice()) {
+          self.add(&value, false);
+          return;
+        }
         self.length = self.length.max(bytes.0.len());
         let mut windows = bytes.0.as_slice().windows(PASSKEY.len());
         if windows.any(|window| window == PASSKEY) {
@@ -261,11 +282,11 @@ impl Given {
         let named = LABELS.iter().find(|(label, _)| is_same(label));
         self.label = named.map(|(_, check)| *check).or(self.label);
       }
-      ScVal::Vec(Some(values)) => values.iter().for_each(|value| self.collect(value)),
+      ScVal::Vec(Some(values)) => values.iter().for_each(|value| self.add(value, may_open)),
       ScVal::Map(Some(entries)) => {
         for entry in entries.iter() {
-          self.collect(&entry.key);
-          self.collect(&entry.val);
+          self.add(&entry.key, may_open);
+          self.add(&entry.val, may_open);
         }
       }
       ScVal::Bool(_)
