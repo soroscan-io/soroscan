@@ -56,7 +56,9 @@ export function LogoWall({ projects }: { projects: Project[] }) {
   const isStill = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [turns, setTurns] = useState(() =>
     firstTurn(
-      shuffled(projects.filter(({ logo }) => logo !== undefined)),
+      shuffled(
+        projects.filter(({ logo, isGone }) => logo !== undefined && !isGone),
+      ),
       COLUMNS * ROWS,
     ),
   );

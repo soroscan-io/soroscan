@@ -1,12 +1,12 @@
 import type { Span } from "@/lib/format";
 import type { Labels, Project } from "@/lib/labels";
 import { resolveMuxed } from "@/lib/muxed";
-import { groupOf, kindWord, placeOf } from "@/lib/projects";
+import { communityAwardsOf, groupOf, kindWord, placeOf } from "@/lib/projects";
 import { classifySearch } from "@/lib/search";
 
 /** Something of a project that a list does not always show. */
 export interface Reason {
-  what: "Token" | "Contract" | "Account" | "Website";
+  what: "Token" | "Contract" | "Account" | "Website" | "Funded by";
   text: string;
 }
 
@@ -172,6 +172,11 @@ function partsOf(project: Project, names: Labels["names"]): Part[] {
   if (website !== undefined) {
     far.push({ what: "Website", text: placeOf(website) });
   }
+  const funded: Part = {
+    text: "scf",
+    misfits: [FAR, FAR],
+    hidden: { what: "Funded by", text: "Stellar Community Fund" },
+  };
   return [
     // nobody types the dot in LI.FI
     ...[title, title.replace(BETWEEN, "")].map((text): Part => ({
@@ -195,6 +200,7 @@ function partsOf(project: Project, names: Labels["names"]): Part[] {
       misfits: [FAR, FAR],
       hidden,
     })),
+    ...(communityAwardsOf(project).length > 0 ? [funded] : []),
   ];
 }
 

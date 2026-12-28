@@ -480,6 +480,49 @@ test.each([
   expect(labels.names.get(OTHER)?.project).toBe("whole");
 });
 
+test("a project without an address needs a proof that somebody paid for it", async () => {
+  const award = {
+    program: "scf-build",
+    round: "#44",
+    source: "https://fund.example/blend",
+  };
+  const read = async (part: object) => {
+    answerWith({ names: [], reports: [], projects: [{ ...lender, ...part }] });
+    return (await fetchLabels("mainnet")).projects?.get("blend");
+  };
+  expect(
+    await read({
+      funding: [
+        award,
+        null,
+        { ...award, round: 44 },
+        { ...award, source: "javascript:alert(1)" },
+      ],
+    }),
+  ).toMatchObject({
+    name: "Blend",
+    addresses: [],
+    tokens: [],
+    funding: [award],
+    isGone: undefined,
+  });
+  expect(await read({ funding: [award], gone: true })).toMatchObject({
+    isGone: true,
+  });
+  expect(await read({ funding: [award], gone: "no" })).toMatchObject({
+    isGone: undefined,
+  });
+  for (const funding of [
+    undefined,
+    [],
+    {},
+    "#44",
+    [{ program: "scf-build" }],
+  ]) {
+    expect(await read({ funding })).toBeUndefined();
+  }
+});
+
 test("a project without an address that exists is left out", async () => {
   answerWith({
     names: [{ address: `${ROUTER}X`, ...known, project: "blend" }],

@@ -216,8 +216,9 @@ test("shows some of everything to whoever does not know yet what to look for", a
     "Stablecoins 1",
     "Payments 1",
     "Real-world assets 1",
+    "Apps 1",
     "Infrastructure 2",
-    "More 2",
+    "More 1",
   ]);
 
   for (const [title, members] of [
@@ -251,19 +252,17 @@ test("shows some of everything to whoever does not know yet what to look for", a
       ["Alpha FundShares of a fund that holds bonds.ALPHABETAGAMMA2 more"],
     ],
     [
+      "Apps",
+      ["BlocksGameA game in which people stack blocks.Not called this week"],
+    ],
+    [
       "Infrastructure",
       [
         "Price FeedOracleBrings prices from outside.2,800 calls this week+33%",
         "GateBridgeMoves tokens to other networks.2,100 calls this week-50%",
       ],
     ],
-    [
-      "More",
-      [
-        "BlocksGameA game in which people stack blocks.Not called this week",
-        "ShelterInsurancePeople insure what they hold here.",
-      ],
-    ],
+    ["More", ["ShelterInsurancePeople insure what they hold here."]],
   ] as const) {
     await expect(tiles(part(page, title))).toHaveText([...members]);
   }
@@ -296,7 +295,7 @@ test("a project is not said to be unused on its first day", async ({
       { contract: GAME, name: "play", calls: 0, before: 0, firstCalledAt },
     ]),
   );
-  await page.goto("/projects?tab=more");
+  await page.goto("/projects?tab=apps");
   await expect(tiles(page).first()).toHaveText(
     "BlocksGameA game in which people stack blocks.Its first day is not over yet",
   );
@@ -319,6 +318,7 @@ test("without anybody who rises or is new there is no word about that", async ({
     "Stablecoins",
     "Payments",
     "Real-world assets",
+    "Apps",
     "Infrastructure",
     "More",
   ]);
@@ -369,17 +369,25 @@ for (const [search, tab, title, about, members, columns] of [
     "?tab=infrastructure",
     "Infrastructure",
     "Bridges, oracles and tools on Stellar",
-    "What other projects build on: ways to other networks, prices from outside, tools.",
+    "What other projects build on: ways to other networks, prices from outside, tools and services.",
     ["Price Feed", "Gate"],
+    ["Project", "Contracts", "In use since", "Trend", "Change", "Calls"],
+  ],
+  [
+    "?tab=apps",
+    "Apps",
+    "Apps and games on Stellar",
+    "Games, and apps for work, learning, art and more.",
+    ["Blocks"],
     ["Project", "Contracts", "In use since", "Trend", "Change", "Calls"],
   ],
   [
     "?tab=more",
     "More",
     "More projects on Stellar",
-    "Games, foundations and everything else.",
-    ["Blocks", "Shelter"],
-    ["Project", "Contracts", "In use since", "Trend", "Change", "Calls"],
+    "Everything else that people build on Stellar.",
+    ["Shelter"],
+    ["Project"],
   ],
 ] as const) {
   test(`/projects${search} shows the group ${tab}, in tiles and in a list`, async ({
@@ -442,8 +450,9 @@ test("a group that does not exist is all of them, and one without a project has 
     "Stablecoins 1",
     "Payments 1",
     "Real-world assets 1",
+    "Apps 1",
     "Infrastructure 2",
-    "More 2",
+    "More 1",
   ]);
   await expect(page.getByRole("tab", { name: /^All/ })).toHaveAttribute(
     "aria-selected",
@@ -497,6 +506,7 @@ test("a few letters find a project, by its name and by what it does", async ({
     "Stablecoins 0",
     "Payments 0",
     "Real-world assets 0",
+    "Apps 0",
     "Infrastructure 0",
     "More 0",
   ]);
@@ -778,6 +788,7 @@ test("filters keep to what somebody wants, and say how many they leave", async (
     "Called this week4",
     "Has a token3",
     "Open source2",
+    "Funded by SCF0",
   ]);
   await boxes.nth(1).click();
   await expect(names(page)).toHaveText(["Swap", "Alpha Fund", "Coin House"]);
@@ -790,6 +801,7 @@ test("filters keep to what somebody wants, and say how many they leave", async (
     "Called this week1",
     "Has a token3",
     "Open source1",
+    "Funded by SCF0",
   ]);
   await boxes.nth(0).click();
   await expect(names(page)).toHaveText(["Swap"]);
@@ -809,6 +821,59 @@ test("filters keep to what somebody wants, and say how many they leave", async (
   await expect(names(page)).toHaveText(["Gate"]);
   await filterMenu(page).click();
   await expect(boxes.nth(2)).toHaveAttribute("aria-checked", "true");
+});
+
+const award = (program: string, round: string) => ({
+  program,
+  round,
+  source: "https://communityfund.example/project/library",
+});
+/** Those that are known only because somebody paid for them. */
+const FUNDED = [
+  {
+    id: "library",
+    name: "Library",
+    kind: "tool",
+    about: "Code to build apps with.",
+    funding: [award("scf-build", "#44")],
+  },
+  {
+    id: "almanac",
+    name: "Almanac",
+    kind: "app",
+    about: "People looked up dates here.",
+    gone: true,
+    funding: [award("scf-legacy", "#3"), award("scf-legacy", "#8")],
+  },
+];
+
+test("a project without a known address is there, behind those that have one", async ({
+  page,
+}) => {
+  await countCalls(page, ordinary);
+  await labelWith(page, { ...LIST, projects: [...FUNDED, ...LIST.projects] });
+  await page.goto("/projects");
+  await expect(tiles(part(page, "Infrastructure")).last()).toHaveText(
+    "LibraryToolCode to build apps with.Funded by SCF in round #44",
+  );
+  await expect(tiles(part(page, "Apps"))).toHaveText([
+    "BlocksGameA game in which people stack blocks.Not called this week",
+    "AlmanacAppWebsite is gonePeople looked up dates here.Funded by SCF 2 times",
+  ]);
+
+  await filterMenu(page).click();
+  await page.getByRole("menuitemcheckbox", { name: "Funded by SCF 2" }).click();
+  await expect(names(page)).toHaveText(["Library", "Almanac"]);
+  await expect(reason(page)).toHaveText(
+    "The most used first. Only those funded by the Stellar Community Fund.",
+  );
+  await expect(page).toHaveURL("/projects?only=funded");
+
+  await page.goto("/projects?q=scf&view=list");
+  await expect(rows(page).last()).toContainText(
+    "Funded by Stellar Community Fund",
+  );
+  await expect(names(page)).toHaveCount(2);
 });
 
 test("the menu and the heads of the list put projects in the same order", async ({
@@ -1126,6 +1191,7 @@ test("without the calls the first look at them still has every group", async ({
     "Stablecoins",
     "Payments",
     "Real-world assets",
+    "Apps",
     "Infrastructure",
     "More",
   ]);
@@ -1259,14 +1325,14 @@ for (const width of [320, 820, 1280]) {
       return route.fallback();
     });
     await page.goto("/projects");
-    await expect(page.getByRole("tab")).toHaveCount(7);
+    await expect(page.getByRole("tab")).toHaveCount(8);
     // what is typed meanwhile is looked for once there is something
     await expect(field(page)).toBeEditable();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const outline = async () => {
       const all = "h1, [role=tab], input, main button, h2";
       // the titles of the groups follow the tiles above them
-      return (await places(page, all)).slice(0, 1 + 7 + 1 + 4 + 6 + 1);
+      return (await places(page, all)).slice(0, 1 + 8 + 1 + 4 + 6 + 1);
     };
     const before = await outline();
     list();

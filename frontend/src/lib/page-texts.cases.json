@@ -177,6 +177,51 @@
         "website": "javascript:alert(1)"
       },
       {
+        "id": "new-library",
+        "name": "New library",
+        "kind": "tool",
+        "about": "Code to build apps with.",
+        "funding": [
+          {
+            "program": "scf-build",
+            "round": "#44",
+            "source": "https://fund.example/new-library"
+          },
+          {
+            "program": "scf-legacy",
+            "round": 7,
+            "source": "https://fund.example/new-library"
+          }
+        ]
+      },
+      {
+        "id": "old-game",
+        "name": "Old game",
+        "kind": "game",
+        "about": "People raced with cars here.",
+        "gone": true,
+        "funding": [
+          {
+            "program": "scf-legacy",
+            "round": "#3",
+            "source": "https://fund.example/old-game"
+          }
+        ]
+      },
+      {
+        "id": "unproven",
+        "name": "Unproven",
+        "kind": "defi",
+        "about": "Has no address, and says without a link that it was funded.",
+        "funding": [
+          {
+            "program": "scf-build",
+            "round": "#44",
+            "source": "javascript:alert(1)"
+          }
+        ]
+      },
+      {
         "id": "nobody-there",
         "name": "Nobody there",
         "kind": "defi",
@@ -268,9 +313,37 @@
       "canonical": "https://soroscan.io/projects?tab=defi"
     },
     {
+      "path": "/projects?tab=apps",
+      "title": "Apps and games on Stellar - Soroscan",
+      "description": "Games, and apps for work, learning, art and more, that people build on Stellar.",
+      "canonical": "https://soroscan.io/projects?tab=apps"
+    },
+    {
+      "path": "/projects?tab=infrastructure",
+      "title": "Bridges, oracles and tools on Stellar - Soroscan",
+      "description": "What other projects on Stellar build on: ways to other networks, prices from outside, tools and services.",
+      "canonical": "https://soroscan.io/projects?tab=infrastructure"
+    },
+    {
+      "path": "/project/new-library",
+      "title": "New library on Stellar - Soroscan",
+      "description": "Code to build apps with. Its contracts and accounts on Stellar are not known yet.",
+      "canonical": "https://soroscan.io/project/new-library"
+    },
+    {
+      "path": "/project/old-game",
+      "title": "Old game on Stellar - Soroscan",
+      "description": "People raced with cars here. Its website is gone.",
+      "canonical": "https://soroscan.io/project/old-game"
+    },
+    {
+      "path": "/project/unproven",
+      "title": "Project - Soroscan"
+    },
+    {
       "path": "/projects?tab=more",
       "title": "More projects on Stellar - Soroscan",
-      "description": "Games, foundations and everything else that people build on Stellar, with contracts, tokens and accounts.",
+      "description": "Everything else that people build on Stellar, with contracts, tokens and accounts.",
       "canonical": "https://soroscan.io/projects?tab=more"
     },
     {

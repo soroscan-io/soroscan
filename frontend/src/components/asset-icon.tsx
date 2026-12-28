@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import xlmIcon from "@/assets/xlm.svg";
+import { Letter } from "@/components/letter";
 import { isNativeAsset } from "@/lib/asset-meta";
 import { assetIconUrl } from "@/lib/indexer/client";
 import {
@@ -12,14 +13,6 @@ import {
 } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 import { cn } from "@/lib/utils";
-
-function hueOf(code: string) {
-  let hash = 0;
-  for (let i = 0; i < code.length; i++) {
-    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
-  }
-  return hash % 360;
-}
 
 /** Where its picture can come from, the best one first. */
 function picturesOf(labels: Labels, code: string, issuer?: string): string[] {
@@ -84,21 +77,13 @@ export function AssetLogo({
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <span
-        // the glyph lives in a pseudo-element so the letter never leaks
-        // into the copyable text of a sentence the chip sits in
-        data-glyph={code.slice(0, 1)}
+      <Letter
+        name={code}
+        size={size}
         className={cn(
-          "flex h-full w-full items-center justify-center rounded-full font-bold text-white transition-opacity before:content-[attr(data-glyph)]",
+          "rounded-full transition-opacity",
           loadedSrc === src && src !== undefined && "opacity-0",
         )}
-        style={{
-          // a glyph drawn inside the chip, so it scales with the chip
-          // rather than sitting on the text scale
-          fontSize: Math.round(size * 0.5),
-          lineHeight: 1,
-          background: `hsl(${hueOf(code)} 55% 45%)`,
-        }}
       />
       {src !== undefined ? (
         <img

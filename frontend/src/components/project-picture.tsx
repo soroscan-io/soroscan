@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { AssetLogo } from "@/components/asset-icon";
 import { Identicon } from "@/components/identicon";
+import { Letter } from "@/components/letter";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Project } from "@/lib/labels";
 import { cn } from "@/lib/utils";
@@ -10,18 +11,19 @@ const SHAPE = "shrink-0 rounded-[22%]";
 
 /**
  * Its logo, or else the icon of its main token, or else the face of its first
- * address. Nothing comes from the website of the project, which would learn
- * who looks at it.
+ * address, or else its first letter. Nothing comes from the website of the
+ * project, which would learn who looks at it.
  */
 export function ProjectPicture({
   project: {
+    name,
     logo,
     tokens: [token],
     addresses: [address],
   },
   size,
   className,
-  face = <Identicon address={address} size={size} className={className} />,
+  face,
 }: {
   project: Project;
   size: number;
@@ -43,10 +45,14 @@ export function ProjectPicture({
       />
     );
   }
-  return token === undefined ? (
-    face
-  ) : (
-    <AssetLogo {...token} size={size} className={className} />
+  if (token !== undefined) {
+    return <AssetLogo {...token} size={size} className={className} />;
+  }
+  if (address === undefined) {
+    return <Letter name={name} size={size} className={cn(SHAPE, className)} />;
+  }
+  return (
+    face ?? <Identicon address={address} size={size} className={className} />
   );
 }
 

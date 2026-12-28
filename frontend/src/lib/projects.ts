@@ -1,6 +1,6 @@
 import { sum } from "@/lib/contract-activity";
 import type { CountedContract } from "@/lib/indexer/client";
-import type { Labels, Project } from "@/lib/labels";
+import type { Award, Labels, Project } from "@/lib/labels";
 import { appPath } from "@/lib/network";
 
 /** Projects of one sort, which share a tab. */
@@ -31,17 +31,17 @@ const ALL: ProjectGroup = {
   },
 };
 
-/** Also has every kind that is newer than this list. */
+/** Has every kind that is newer than this list. */
 const REST: ProjectGroup = {
   tab: "more",
   title: "More",
-  about: "Games, foundations and everything else.",
-  kinds: ["game", "foundation"],
-  words: ["game", "foundation"],
+  about: "Everything else that people build on Stellar.",
+  kinds: [],
+  words: [],
   seo: {
     title: "More projects on Stellar - Soroscan",
     description:
-      "Games, foundations and everything else that people build on Stellar, with contracts, tokens and accounts.",
+      "Everything else that people build on Stellar, with contracts, tokens and accounts.",
   },
 };
 
@@ -97,16 +97,28 @@ export const GROUPS: ProjectGroup[] = [
     },
   },
   {
+    tab: "apps",
+    title: "Apps",
+    about: "Games, and apps for work, learning, art and more.",
+    kinds: ["app", "game"],
+    words: ["game", "learn", "art"],
+    seo: {
+      title: "Apps and games on Stellar - Soroscan",
+      description:
+        "Games, and apps for work, learning, art and more, that people build on Stellar.",
+    },
+  },
+  {
     tab: "infrastructure",
     title: "Infrastructure",
     about:
-      "What other projects build on: ways to other networks, prices from outside, tools.",
-    kinds: ["bridge", "oracle", "tool"],
+      "What other projects build on: ways to other networks, prices from outside, tools and services.",
+    kinds: ["bridge", "oracle", "tool", "service", "foundation"],
     words: ["bridge", "price", "tool"],
     seo: {
       title: "Bridges, oracles and tools on Stellar - Soroscan",
       description:
-        "What other projects on Stellar build on: ways to other networks, prices from outside, and tools.",
+        "What other projects on Stellar build on: ways to other networks, prices from outside, tools and services.",
     },
   },
   REST,
@@ -148,6 +160,23 @@ const KIND_WORDS = new Map([
 /** What a project is, in a word or two. */
 export function kindWord(kind: string): string {
   return KIND_WORDS.get(kind) ?? kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+const PROGRAM_WORDS = new Map([
+  ["scf-build", "Build Award"],
+  ["scf-legacy", "Legacy Award"],
+  ["scf-liquidity", "Liquidity Award"],
+  ["scf-public-goods", "Public Goods Award"],
+]);
+
+/** What an award is called by those who gave it. */
+export function awardWord({ program }: Award): string {
+  return PROGRAM_WORDS.get(program) ?? "Award";
+}
+
+/** What it got from the Stellar Community Fund. */
+export function communityAwardsOf({ funding = [] }: Project): Award[] {
+  return funding.filter(({ program }) => program.startsWith("scf-"));
 }
 
 export function contractsOf({ addresses }: Project): string[] {

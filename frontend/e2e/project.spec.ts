@@ -674,6 +674,64 @@ test("a project has only the parts it has something for", async ({ page }) => {
   expect(asked.every(([period]) => period === "week")).toBe(true);
 });
 
+const FUND = "https://communityfund.example/project/library";
+
+test("a project without a known address says so, and who paid for it", async ({
+  page,
+}) => {
+  await countCalls(page, ordinary);
+  await labelWith(page, {
+    ...LIST,
+    projects: [
+      ...LIST.projects,
+      {
+        id: "library",
+        name: "Library",
+        kind: "tool",
+        about: "Code to build apps with.",
+        funding: [
+          { program: "scf-public-goods", round: "Q4 2026", source: FUND },
+          { program: "scf-build", round: "#44", source: `${FUND}-2` },
+        ],
+      },
+    ],
+  });
+  await page.goto("/project/library");
+  await expect(page.getByRole("heading")).toHaveText([
+    "Library",
+    "Contracts and accounts",
+    "Funding",
+  ]);
+  await expect(
+    page.getByRole("link", { name: "Do you know one?" }),
+  ).toHaveAttribute("href", /template=correction\.yml&title=.*Library/);
+  await expect(rows(page, "Funding")).toHaveText([
+    "Public Goods AwardQ4 2026",
+    "Build Award#44",
+  ]);
+  const link = page.getByRole("link", { name: "Public Goods Award" });
+  await expect(link).toHaveAttribute("href", FUND);
+  await expect(link).toHaveAttribute("rel", "noreferrer");
+});
+
+test("a project whose website is gone comes with a word of warning", async ({
+  page,
+}) => {
+  await countCalls(page, ordinary);
+  await labelWith(page, {
+    ...LIST,
+    projects: LIST.projects.map((project) =>
+      project.id === "pocket" ? { ...project, gone: true } : project,
+    ),
+  });
+  const words = page.getByText("The website of this project is gone");
+  await page.goto("/project/pocket");
+  await expect(words).toBeVisible();
+  await page.goto("/project/lender");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lender");
+  await expect(words).toHaveCount(0);
+});
+
 for (const [problem, broken] of [
   ["no answer", { status: 503, json: { error: "try again later" } }],
   ["an answer about another contract", { json: ordinary([POCKET], "week") }],
