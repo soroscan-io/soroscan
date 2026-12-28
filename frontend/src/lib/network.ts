@@ -9,6 +9,8 @@ export interface NetworkConfig {
   rpcUrls: string[];
   /** soroscan's own index of contract invocations; empty = not indexed */
   indexerUrls: string[];
+  /** where soroscan tells how a transaction was signed; empty = not here */
+  signatureUrls: string[];
   /** soroscan's own list of names and reports; empty = none here */
   labelUrls: string[];
   /** the contract that lets other contracts hold and move XLM */
@@ -32,6 +34,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
       "https://stellar.api.onfinality.io/public",
     ],
     indexerUrls: ["https://api.soroscan.io"],
+    signatureUrls: ["https://api.soroscan.io"],
     labelUrls: [
       "https://soroscan-io.github.io/directory",
       // where the list was before, as long as it still is
@@ -46,6 +49,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     horizonUrls: ["https://horizon-testnet.stellar.org"],
     rpcUrls: ["https://soroban-testnet.stellar.org"],
     indexerUrls: [],
+    signatureUrls: ["https://api.soroscan.io/testnet"],
     labelUrls: [],
     xlmContract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   },
@@ -56,6 +60,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     horizonUrls: ["https://horizon-futurenet.stellar.org"],
     rpcUrls: ["https://rpc-futurenet.stellar.org"],
     indexerUrls: [],
+    signatureUrls: [],
     labelUrls: [],
     xlmContract: "CB64D3G7SM2RTH6JSGG34DDTFTQ5CFDKVDZJZSODMCX4NJ2HV2KN7OHT",
   },

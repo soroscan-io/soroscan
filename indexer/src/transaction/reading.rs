@@ -15,6 +15,7 @@ use crate::history::envelope::{Envelope, envelopes};
 use crate::history::events::{MovementKind, fee, token_event};
 use crate::history::ledger::verify_known;
 use crate::history::model::Token;
+use crate::network::Network;
 use crate::verify::header_entry;
 
 /// An amount of a token that changed hands.
@@ -74,10 +75,15 @@ pub struct Reading {
 impl Reading {
   /// None when the ledger, which has to pass its checks, has no such
   /// transaction. The hash can also be the one inside of a fee bump.
-  pub fn find(sequence: u32, ledger: &LedgerCloseMeta, hash: [u8; 32]) -> Result<Option<Self>> {
+  pub fn find(
+    network: Network,
+    sequence: u32,
+    ledger: &LedgerCloseMeta,
+    hash: [u8; 32],
+  ) -> Result<Option<Self>> {
     verify_known(sequence, ledger)?;
     for raw in envelopes(ledger) {
-      let envelope = Envelope::open(raw)?;
+      let envelope = Envelope::open(network, raw)?;
       if envelope.hash != hash && envelope.inner_hash != Some(hash) {
         continue;
       }
@@ -90,7 +96,14 @@ impl Reading {
       };
       let close_time = header_entry(ledger).header.scp_value.close_time.0;
       let signatures = signatures(raw, &envelope);
-      let reading = Self::new((sequence, close_time), &envelope, signatures, pair, meta);
+      let reading = Self::new(
+        network,
+        (sequence, close_time),
+        &envelope,
+        signatures,
+        pair,
+        meta,
+      );
       let failed = |error| ledger_error(sequence, format!("transaction: {error}"));
       return reading.map(Some).map_err(failed);
     }
@@ -98,6 +111,7 @@ impl Reading {
   }
 
   fn new(
+    network: Network,
     (ledger, close_time): (u32, u64),
     envelope: &Envelope<'_>,
     signatures: Vec<Signature>,
@@ -121,7 +135,7 @@ impl Reading {
     // nothing of a failed transaction took effect
     for (at, operation) in (1..).zip(meta.operations.iter()).filter(|_| succeeded) {
       for event in operation.events.iter() {
-        transfers.extend(transfer(event, at)?);
+        transfers.extend(transfer(network, event, at)?);
         if meta.soroban_meta.is_some() && event.type_ == ContractEventType::Contract {
           events.extend(reported(event)?);
         }
@@ -208,15 +222,15 @@ fn called(operation: &stellar_xdr::Operation) -> Option<&InvokeContractArgs> {
   None
 }
 
-fn code_of(key: &LedgerKey) -> Option<[u8; 32]> {
+pub(crate) fn code_of(key: &LedgerKey) -> Option<[u8; 32]> {
   if let LedgerKey::ContractCode(code) = key {
     return Some(code.hash.0);
   }
   None
 }
 
-fn transfer(event: &ContractEvent, operation: usize) -> Result<Option<Transfer>> {
-  let Some(moved) = token_event(event)? else {
+fn transfer(network: Network, event: &ContractEvent, operation: usize) -> Result<Option<Transfer>> {
+  let Some(moved) = token_event(network, event)? else {
     return Ok(None);
   };
   let contract = event.contract_id.as_ref().map(|contract| contract.0.0);

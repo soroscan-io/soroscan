@@ -44,6 +44,8 @@ import {
   fetchContractTransactions,
   fetchIndexStatus,
   fetchLedgerSoroban,
+  fetchPostQuantumUse,
+  fetchSignatures,
   type ActivityPeriod,
   type IndexedTransaction,
   type IndexStatus,
@@ -69,6 +71,9 @@ import { decodeReturnValue } from "@/lib/tx-meta";
 import { builtInError } from "@/lib/failure-text";
 import { UpstreamError } from "@/lib/failover";
 import { fetchBuildProof } from "@/lib/github/client";
+import { signatureChecks } from "@/lib/signature-checks";
+import type { SignatureKind } from "@/lib/signature-kinds";
+import { countSignatures } from "@/lib/given-signatures";
 import { hexOf } from "@/lib/hex";
 import { fetchHoldings, tokensToCheck, type Holdings } from "@/lib/holdings";
 import { labelsQuery, NO_LABELS } from "@/lib/labels";
@@ -609,6 +614,8 @@ export interface ContractCodeDetails {
   notes: ContractNotes;
   /** whether a contract with this code can replace it; missing if unknown */
   canChange?: boolean;
+  /** the signatures that it can check by itself; missing without code */
+  checks?: SignatureKind[];
 }
 
 // keyed by hash alone, not by contract id: every contract deployed from
@@ -629,6 +636,7 @@ export function contractCodeQuery(network: NetworkId, wasmHash: string) {
         interface: await contractInterface(code.wasmBytes),
         notes: contractNotes(code.wasmBytes),
         canChange: canReplaceCode(code.wasmBytes),
+        checks: signatureChecks(code.wasmBytes),
       };
     },
     staleTime: Infinity,
@@ -870,6 +878,36 @@ export function busiestContractsQuery(network: NetworkId) {
     queryKey: [network, "indexer", "busiest-contracts"],
     queryFn: askForCount((signal) => fetchBusiestContracts(network, signal)),
     staleTime: 60_000,
+  });
+}
+
+/** Which contracts can check post-quantum signatures, and what was signed. */
+export function postQuantumQuery(network: NetworkId) {
+  return queryOptions({
+    queryKey: [network, "indexer", "post-quantum"],
+    queryFn: ({ signal }) => fetchPostQuantumUse(network, signal),
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * What accounts signed beside the envelope, and with which kind of signature.
+ * Most transactions have nothing of it, which the envelope itself can tell.
+ */
+export function givenSignaturesQuery(
+  network: NetworkId,
+  hash: string,
+  envelopeXdr = "",
+) {
+  return queryOptions({
+    queryKey: [network, "indexer", "tx", hash, "given-signatures"],
+    queryFn: async ({ signal }) => {
+      const { onEnvelope, hasMore } = await countSignatures(envelopeXdr);
+      return hasMore
+        ? (await fetchSignatures(network, hash, signal)).slice(onEnvelope)
+        : [];
+    },
+    staleTime: Infinity, // a confirmed transaction is immutable
   });
 }
 

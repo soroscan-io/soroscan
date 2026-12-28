@@ -27,6 +27,7 @@ use crate::query::{Cursor, Filter, freshness, ledger_stats};
 
 mod calls;
 pub mod history;
+mod post_quantum;
 pub mod transaction;
 
 const DEFAULT_LIMIT: usize = 20;
@@ -60,6 +61,7 @@ pub fn routes<W: Web + 'static>(
     calls = calls.layer(from_fn(in_time));
     own = history::routes(Arc::clone(history));
   }
+  own = own.merge(post_quantum::routes(pool.clone()));
   Router::new()
     .route("/contracts/activity", get(contract_activity::<W>))
     .route("/contracts/busiest", get(busiest_contracts::<W>))

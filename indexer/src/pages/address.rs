@@ -47,6 +47,7 @@ pub struct Token {
 pub enum Place {
   Home,
   Contracts,
+  PostQuantum,
   /// With the group that is asked for, if it is one of them.
   Projects(Option<&'static str>),
   /// By an id that may not be in the list, or an empty one that cannot be.
@@ -83,6 +84,7 @@ impl Place {
     match self {
       Self::Home => Some("/".to_owned()),
       Self::Contracts => Some("/contracts".to_owned()),
+      Self::PostQuantum => Some("/contracts/post-quantum".to_owned()),
       Self::Projects(None | Some("all")) => Some("/projects".to_owned()),
       Self::Projects(Some(tab)) => Some(format!("/projects?tab={tab}")),
       Self::Project(id) => Some(format!("/project/{id}")),
@@ -188,6 +190,7 @@ fn page_of(parts: &[String], query: &Query) -> Option<Place> {
   match (place.as_str(), id) {
     ("", None) => Some(Place::Home),
     ("contracts", None) => Some(Place::Contracts),
+    ("contracts", Some(id)) if id.eq_ignore_ascii_case("post-quantum") => Some(Place::PostQuantum),
     ("projects", None) => {
       let asked = value(query, "tab");
       let tab = TABS.into_iter().find(|tab| Some(*tab) == asked);
@@ -472,6 +475,7 @@ mod tests {
         Place::TokensNamed("12345".to_owned()),
       ),
       ("/contracts//".to_owned(), Place::Contracts),
+      ("/Contracts/Post-Quantum/".to_owned(), Place::PostQuantum),
       ("/PROJECTS".to_owned(), Place::Projects(None)),
       (
         format!("/account/{MUXED}"),
@@ -603,6 +607,7 @@ mod tests {
       parts in prop::collection::vec(prop_oneof![
         prop::sample::select(vec![
           "account", "contract", "asset", "tx", "ledger", "project", "projects", "pool",
+          "contracts", "post-quantum",
           "testnet", "/", "/", "/", "-", ":", "%20", "%3C", "%E2%80%AE", "5", ACCOUNT, CONTRACT, MUXED, HASH,
         ]).prop_map(str::to_owned),
         any::<char>().prop_map(String::from),

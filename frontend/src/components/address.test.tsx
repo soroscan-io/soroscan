@@ -177,6 +177,21 @@ test("near a large face stands the icon of the kind, not a second face", () => {
   expect(box?.textContent).toBe(FULL);
 });
 
+test("a transaction in a list leads to its page, and on its page nowhere", () => {
+  const hash = "beef".repeat(16);
+  renderInApp(<Address value={hash} byKind />);
+  expect(screen.getByRole("link", { name: hash }).getAttribute("href")).toBe(
+    `/tx/${hash}`,
+  );
+  cleanup();
+  renderInApp(<Address value={hash} full byKind />);
+  expect(screen.queryByRole("link")).toBeNull();
+  cleanup();
+  // what is not said to be a transaction can be the hash of anything
+  renderInApp(<Address value={hash} />);
+  expect(screen.queryByRole("link")).toBeNull();
+});
+
 test("UntrustedText neutralizes bidi spoofing before rendering", () => {
   render(<UntrustedText value={"safe\u202Egnp.exe"} />);
 

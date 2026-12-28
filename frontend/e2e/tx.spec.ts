@@ -3,6 +3,7 @@ import {
   blockLiveHosts,
   expectNoLookup,
   HORIZON_PROVIDERS,
+  INDEXER,
   labelWith,
   LEDGER_ARCHIVE,
   RPC_PROVIDERS,
@@ -18,6 +19,9 @@ const MALFORMED_HASH = "1234".repeat(16);
 // has to escape base64 the way the lab expects
 const ENVELOPE_XDR =
   "AAAAAgAAAAAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIgAAAIYAAAAAAAAAIwAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAPv7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7AAAAAAAAAAAAmJaiAAAAAAAAAAA=";
+// a call that a smart account agreed to
+const SMART_ACCOUNT_ENVELOPE_XDR =
+  "AAAAAgAAAAAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIgAAAIYAAAAAAAAAIwAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAEl16cZh/mf23h2uJ8y/P2N6hcd1niSSEAnUcE7JXgb7wAAAAh0cmFuc2ZlcgAAAAAAAAABAAAAAQAAAAEl16cZh/mf23h2uJ8y/P2N6hcd1niSSEAnUcE7JXgb7wAAAAAAAAAFAAAACQAAAA0AAAADAAAAAAAAAAAAAAABJdenGYf5n9t4drifMvz9jeoXHdZ4kkhAJ1HBOyV4G+8AAAAIdHJhbnNmZXIAAAAAAAAAAAAAAAAAAAAA";
 const RESULT_XDR = "AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=";
 // a payment that went through, undone because the second operation, a trade,
 // returned less than its sender would accept
@@ -674,7 +678,7 @@ test("a shared tab link never shows the overview on the way", async ({
   );
 });
 
-test("the tab strip never gains or moves a tab while loading", async ({
+test("the tab strip never gains or swaps a tab while loading", async ({
   page,
 }) => {
   let releaseOps = () => {};
@@ -692,22 +696,24 @@ test("the tab strip never gains or moves a tab while loading", async ({
   }
 
   await page.goto(`/tx/${SOROBAN_HASH}`);
-  await expect(page.getByRole("tab", { name: "Details" })).toBeVisible();
-  const before = await page.getByRole("tab").allInnerTexts();
-  const beforeX = (await page.getByRole("tab", { name: "XDR" }).boundingBox())
-    ?.x;
+  // the transaction itself is there, and what it did is not
+  await expect(title(page)).toHaveText("Transaction succeeded");
+  const tabs = page.getByRole("tab");
+  const names = [
+    "Details",
+    "Trace",
+    "Balance changes",
+    /^Operations\s*1$/,
+    "XDR",
+    "Decoded",
+  ];
+  await expect(tabs).toHaveText(names);
 
+  // the trace tab is there from the first paint, so only its count is added
+  // once the operations answer
   releaseOps();
-  await expect(page.getByRole("tab", { name: "Operations 1" })).toBeVisible();
-  const after = await page.getByRole("tab").allInnerTexts();
-  const afterX = (await page.getByRole("tab", { name: "XDR" }).boundingBox())
-    ?.x;
-
-  // the trace tab is there from the first paint, so no tab is inserted
-  // beside the others once the operations answer
-  expect(before.length).toBe(after.length);
-  expect(before[1]).toContain("Trace");
-  expect(afterX).toBe(beforeX);
+  await expect(tabs.nth(1)).toHaveText(/^Trace\s*2$/);
+  await expect(tabs).toHaveText(names.with(1, /^Trace\s*2$/));
 });
 
 test("an old transaction gets its trace from the public ledger archive", async ({
@@ -1347,6 +1353,63 @@ test("hovering an asset underlines every mention of the same token", async ({
 
   await page.mouse.move(0, 0);
   await expect(page.locator("[data-asset-match]")).toHaveCount(0);
+});
+
+test("says which kind of signature a smart account gave", async ({ page }) => {
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().endsWith(`/transactions/${SOROBAN_HASH}`)
+        ? route.fulfill({
+            json: {
+              ...detail(SOROBAN_HASH, true),
+              operation_count: 1,
+              envelope_xdr: SMART_ACCOUNT_ENVELOPE_XDR,
+              signatures: [],
+            },
+          })
+        : route.fallback(),
+    );
+  }
+  await page.route(
+    INDEXER.replace("**", `transactions/${SOROBAN_HASH}`),
+    (route) =>
+      route.fulfill({
+        json: { signatures: [{ signer: CONTRACT, type: "ml_dsa_65" }] },
+      }),
+  );
+  await page.goto(`/tx/${SOROBAN_HASH}`);
+  await expect(page.getByText("ML-DSA-65")).toBeVisible();
+  await page
+    .getByRole("link", { name: "See all post-quantum signatures" })
+    .click();
+  await expect(page).toHaveURL("/contracts/post-quantum");
+});
+
+test("on testnet too, where there is no list of them", async ({ page }) => {
+  await page.route("https://horizon-testnet.stellar.org/**", (route) =>
+    route.request().url().endsWith(`/transactions/${SOROBAN_HASH}`)
+      ? route.fulfill({
+          json: {
+            ...detail(SOROBAN_HASH, true),
+            operation_count: 1,
+            envelope_xdr: SMART_ACCOUNT_ENVELOPE_XDR,
+            signatures: [],
+          },
+        })
+      : route.fallback(),
+  );
+  await page.route(
+    INDEXER.replace("**", `testnet/transactions/${SOROBAN_HASH}`),
+    (route) =>
+      route.fulfill({
+        json: { signatures: [{ signer: CONTRACT, type: "ml_dsa_65" }] },
+      }),
+  );
+  await page.goto(`/tx/${SOROBAN_HASH}?network=testnet`);
+  await expect(page.getByText("ML-DSA-65")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "See all post-quantum signatures" }),
+  ).toHaveCount(0);
 });
 
 test("an address is a link to the entity it names", async ({ page }) => {

@@ -17,10 +17,13 @@ use super::contracts::{Contract, Known, Runs, Unit};
 use super::failure::Sentences;
 use super::find::{NoAnswer, Older, Transactions};
 use super::reading::Reading;
-use super::signatures::Proof;
+use super::signatures::{Kind, Proof};
+use super::testnet::Testnet;
 use crate::args::hex;
 use crate::history::reader::{Lake, SingleLedgers};
-use crate::lake::fixture;
+use crate::lake::{decode, fixture, object_key};
+use crate::network::Network;
+use crate::post_quantum::find::Found;
 use crate::remote::Rpc;
 
 // compared with two other readers before they were kept
@@ -44,7 +47,7 @@ fn bytes(hash: &str) -> [u8; 32] {
 fn reading(hash: &str) -> Reading {
   let ledger = cases()[hash]["ledger"].as_u64().unwrap();
   let ledger = u32::try_from(ledger).unwrap();
-  let found = Reading::find(ledger, &fixture(ledger), bytes(hash));
+  let found = Reading::find(Network::Mainnet, ledger, &fixture(ledger), bytes(hash));
   found.unwrap().unwrap()
 }
 
@@ -68,7 +71,7 @@ fn real_transactions_are_told_completely() {
     // the one inside of a fee bump leads to the same answer
     if let Some(inner) = wanted["inner_transaction_hash"].as_str() {
       let ledger = u32::try_from(wanted["ledger"].as_u64().unwrap()).unwrap();
-      let found = Reading::find(ledger, &fixture(ledger), bytes(inner));
+      let found = Reading::find(Network::Mainnet, ledger, &fixture(ledger), bytes(inner));
       assert_eq!(answer(&found.unwrap().unwrap(), &Known::default()), wanted);
     }
   }
@@ -76,16 +79,30 @@ fn real_transactions_are_told_completely() {
 
 #[test]
 fn a_ledger_does_not_have_every_hash() {
-  let found = Reading::find(65_633_432, &fixture(65_633_432), bytes(PAYMENT));
+  let found = Reading::find(
+    Network::Mainnet,
+    65_633_432,
+    &fixture(65_633_432),
+    bytes(PAYMENT),
+  );
   assert!(found.unwrap().is_none());
 }
 
 #[test]
 fn a_damaged_ledger_gives_no_answer() {
   let sequence = 65_633_433;
-  let find = |ledger: &LedgerCloseMeta| Reading::find(sequence, ledger, bytes(PAYMENT));
+  let find =
+    |ledger: &LedgerCloseMeta| Reading::find(Network::Mainnet, sequence, ledger, bytes(PAYMENT));
   assert!(find(&fixture(sequence)).is_ok());
-  assert!(Reading::find(sequence + 1, &fixture(sequence), bytes(PAYMENT)).is_err());
+  assert!(
+    Reading::find(
+      Network::Mainnet,
+      sequence + 1,
+      &fixture(sequence),
+      bytes(PAYMENT)
+    )
+    .is_err()
+  );
 
   let edits: [fn(&mut stellar_xdr::LedgerCloseMetaV2); 4] = [
     |ledger| ledger.ledger_header.header.scp_value.close_time.0 += 1,
@@ -208,6 +225,14 @@ fn code_decides_what_a_smart_account_was_given() {
     };
     assert_eq!(proof.kind(&any).name(), wanted, "{length}");
   }
+  // a passkey can sign with it too, and its label says nothing about the key
+  let labelled = |length| Proof::ForCode {
+    length,
+    label: Some(Check::Secp256r1),
+  };
+  assert_eq!(labelled(3309).kind(&all).name(), "ml_dsa_65");
+  assert_eq!(labelled(3310).kind(&all).name(), "unknown");
+  assert_eq!(labelled(3309).kind(&all[2..]).name(), "secp256r1");
   let short = |label| Proof::ForCode { length: 64, label };
   for (proof, checks, wanted) in [
     (short(None), &all[..1], "ed25519"),
@@ -286,7 +311,7 @@ async fn ask(world: World, hash: &str) -> (Result<Answer, NoAnswer>, Vec<String>
   let ledgers = SingleLedgers::new(Lake::Folder(PathBuf::from(folder))).unwrap();
   let older = Older::horizon(url.parse().unwrap()).unwrap();
   let servers = vec![Rpc::new(&format!("{url}/rpc")).unwrap()];
-  let mut transactions = Transactions::new(servers, older, ledgers).unwrap();
+  let mut transactions = Transactions::new(Network::Mainnet, servers, older, ledgers).unwrap();
   transactions.patience = std::time::Duration::ZERO;
   let answer = transactions.answer(bytes(hash)).await;
   let asked = world.asked.lock().unwrap().clone();
@@ -346,4 +371,63 @@ async fn a_ledger_that_the_archive_lacks_is_too_new() {
   };
   let (answer, _) = ask(world, PAYMENT).await;
   assert!(matches!(answer, Err(NoAnswer::TooNew)));
+}
+
+const SMART_ACCOUNT_ON_TESTNET: &str =
+  "8fbe88da3663e19df1f5cff2448b960b4e63c22fcfbaafef7e3cba7a37338ae7";
+const TESTNET_LEDGER: u32 = 6_470_253;
+
+fn testnet_object() -> Vec<u8> {
+  let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/testnet/2025-12-18/");
+  std::fs::read(format!("{folder}{}", object_key(TESTNET_LEDGER))).unwrap()
+}
+
+#[test]
+fn each_signer_of_an_account_counts_by_itself() {
+  let ledger = decode(TESTNET_LEDGER, &testnet_object()).unwrap();
+  let hash = bytes(SMART_ACCOUNT_ON_TESTNET);
+  let find = |network| Reading::find(network, TESTNET_LEDGER, &ledger, hash).unwrap();
+  let signatures = find(Network::Testnet).unwrap().signatures;
+  let checks = [Check::Secp256r1, Check::MlDsa65];
+  let kinds = signatures.iter().map(|one| one.proof.kind(&checks));
+  let kinds: Vec<Kind> = kinds
+    .filter(|kind| *kind != Kind::Of(Check::Ed25519))
+    .collect();
+  assert_eq!(kinds, [Check::MlDsa65, Check::Secp256r1].map(Kind::Of));
+
+  // everybody signs for one network only
+  assert!(find(Network::Mainnet).is_none());
+  assert!(Found::read(TESTNET_LEDGER, &ledger).is_err());
+}
+
+#[tokio::test]
+async fn testnet_is_read_from_its_newest_folder() {
+  const FOLDERS: &str = "/v1.1/stellar/ledgers/testnet/";
+  let answer = async |uri: axum::http::Uri| match uri.path() {
+    "/" => {
+      let days = ["2025-12-17", "2025-12-18"];
+      let days = days.map(|day| format!("<Prefix>{}{day}/</Prefix>", &FOLDERS[1..]));
+      Ok(days.concat().into_bytes())
+    }
+    path if path == format!("/transactions/{SMART_ACCOUNT_ON_TESTNET}") => {
+      Ok(json!({"ledger": TESTNET_LEDGER}).to_string().into_bytes())
+    }
+    path if path == format!("{FOLDERS}2025-12-18/{}", object_key(TESTNET_LEDGER)) => {
+      Ok(testnet_object())
+    }
+    _ => Err(StatusCode::NOT_FOUND),
+  };
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let url: reqwest::Url = format!("http://{}", listener.local_addr().unwrap())
+    .parse()
+    .unwrap();
+  let routes = Router::new().fallback(answer);
+  tokio::spawn(async move { axum::serve(listener, routes).await.unwrap() });
+
+  let testnet = Testnet::new(url.clone(), Vec::new(), url).unwrap();
+  for _ in 0..2 {
+    let transactions = testnet.transactions().await.unwrap();
+    let answer = transactions.answer(bytes(SMART_ACCOUNT_ON_TESTNET)).await;
+    assert_eq!(ledger_of(answer), u64::from(TESTNET_LEDGER));
+  }
 }

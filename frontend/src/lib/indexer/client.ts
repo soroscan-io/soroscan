@@ -1,5 +1,11 @@
 import { fetchJsonWithFailover, UpstreamError } from "@/lib/failover";
 import { NETWORKS, type NetworkId } from "@/lib/network";
+import {
+  isPostQuantumKind,
+  isSignatureKind,
+  type PostQuantumKind,
+  type SignatureKind,
+} from "@/lib/signature-kinds";
 
 export interface IndexedTransaction {
   txHash: string;
@@ -23,13 +29,18 @@ export function indexerAvailable(network: NetworkId): boolean {
   return NETWORKS[network].indexerUrls.length > 0;
 }
 
+/** Whether soroscan tells how a transaction was signed. */
+export function signaturesAvailable(network: NetworkId): boolean {
+  return NETWORKS[network].signatureUrls.length > 0;
+}
+
 /** An answer of the indexer, in which any part may be missing. */
 async function indexerGet<T>(
   network: NetworkId,
   path: string,
   signal?: AbortSignal,
+  urls = NETWORKS[network].indexerUrls,
 ): Promise<Partial<T>> {
-  const urls = NETWORKS[network].indexerUrls;
   if (urls.length === 0) {
     throw new UpstreamError(`no indexer for ${network}`);
   }
@@ -162,6 +173,166 @@ export async function fetchTransactionLedgers(
     throw new UpstreamError("indexer: malformed response body");
   }
   return { ledgers, firstLedger, lastLedger };
+}
+
+export interface MadeSignature {
+  /** missing for a key that the transaction does not name */
+  signer?: string;
+  kind: SignatureKind;
+}
+
+/**
+ * Those of the envelope first, in its order, then those that contracts asked
+ * for.
+ */
+export async function fetchSignatures(
+  network: NetworkId,
+  hash: string,
+  signal?: AbortSignal,
+): Promise<MadeSignature[]> {
+  const { signatures } = await indexerGet<{
+    signatures: { signer?: string | null; type?: string }[];
+  }>(network, `/transactions/${hash}`, signal, NETWORKS[network].signatureUrls);
+  if (!Array.isArray(signatures)) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  return signatures.map(({ signer, type }) => ({
+    signer: signer ?? undefined,
+    // the API can learn of a kind before this site does
+    kind: isSignatureKind(type) ? type : "unknown",
+  }));
+}
+
+/** A smart account that signed with a post-quantum signature. */
+export interface PostQuantumAccount {
+  account: string;
+  /** what it signed with, at least one */
+  kinds: PostQuantumKind[];
+  signatures: number;
+  lastSignedAt: string;
+}
+
+/** A post-quantum signature that the network accepted. */
+export interface PostQuantumSignature {
+  txHash: string;
+  closedAt: string;
+  account: string;
+  /** what the transaction called, missing when it made a new contract */
+  contract?: string;
+  functionName?: string;
+  kind: PostQuantumKind;
+}
+
+/** A contract whose code can check post-quantum signatures. */
+export interface PostQuantumContract {
+  contract: string;
+  /** the hash of its code, which many contracts can share */
+  program: string;
+  /** at least one */
+  kinds: PostQuantumKind[];
+  /** when it took up that code */
+  since: string;
+}
+
+/** The newest of each, which can be fewer than there are. */
+export interface PostQuantumLists {
+  accounts: PostQuantumAccount[];
+  signatures: PostQuantumSignature[];
+  contracts: PostQuantumContract[];
+}
+
+export interface PostQuantumUse extends PostQuantumLists {
+  /** how many there are in all */
+  totals: Record<keyof PostQuantumLists | "programs", number>;
+}
+
+type Entry = Record<string, unknown>;
+
+export async function fetchPostQuantumUse(
+  network: NetworkId,
+  signal?: AbortSignal,
+): Promise<PostQuantumUse> {
+  const body = await indexerGet<
+    Record<keyof PostQuantumLists, Entry[]> & { totals: Entry }
+  >(network, "/post-quantum", signal);
+  const { totals, accounts, signatures, contracts } = body;
+  if (
+    !Array.isArray(accounts) ||
+    !Array.isArray(signatures) ||
+    !Array.isArray(contracts)
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  const total = (name: string) => {
+    const value = totals?.[name];
+    if (!isCount(value)) {
+      throw new UpstreamError("indexer: malformed totals");
+    }
+    return value;
+  };
+  return {
+    totals: {
+      accounts: total("accounts"),
+      signatures: total("signatures"),
+      contracts: total("contracts"),
+      programs: total("programs"),
+    },
+    accounts: accounts.map(readAccount),
+    signatures: signatures.map(readSignature),
+    contracts: contracts.map(readContract),
+  };
+}
+
+function readAccount(entry: Entry): PostQuantumAccount {
+  const { account, types, signatures, last_signed_at: lastSignedAt } = entry;
+  if (
+    typeof account !== "string" ||
+    !Array.isArray(types) ||
+    !isCount(signatures) ||
+    !isMoment(lastSignedAt)
+  ) {
+    throw new UpstreamError("indexer: malformed account");
+  }
+  const kinds = types.filter(isPostQuantumKind);
+  return { account, kinds, signatures, lastSignedAt };
+}
+
+function readSignature(entry: Entry): PostQuantumSignature {
+  const { transaction_hash: txHash, closed_at: closedAt } = entry;
+  const { account, contract, function: functionName, type: kind } = entry;
+  const isTextOrNull = (value: unknown): value is string | null =>
+    value === null || typeof value === "string";
+  if (
+    typeof txHash !== "string" ||
+    !isMoment(closedAt) ||
+    typeof account !== "string" ||
+    !isTextOrNull(contract) ||
+    !isTextOrNull(functionName) ||
+    !isPostQuantumKind(kind)
+  ) {
+    throw new UpstreamError("indexer: malformed signature");
+  }
+  return {
+    txHash,
+    closedAt,
+    account,
+    contract: contract ?? undefined,
+    functionName: functionName ?? undefined,
+    kind,
+  };
+}
+
+function readContract(entry: Entry): PostQuantumContract {
+  const { contract, program, types, since } = entry;
+  if (
+    typeof contract !== "string" ||
+    typeof program !== "string" ||
+    !Array.isArray(types) ||
+    !isMoment(since)
+  ) {
+    throw new UpstreamError("indexer: malformed contract");
+  }
+  return { contract, program, kinds: types.filter(isPostQuantumKind), since };
 }
 
 /** How far the index had read when it answered. */

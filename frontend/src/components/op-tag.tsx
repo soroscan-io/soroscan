@@ -1,6 +1,7 @@
 import {
   ArrowDownUp,
   ArrowRightLeft,
+  Atom,
   CircleX,
   FileCodeCorner,
   Settings2,
@@ -18,6 +19,7 @@ const ICONS: Record<OpTone, LucideIcon> = {
   transfer: ArrowRightLeft,
   contract: FileCodeCorner,
   other: ArrowRightLeft,
+  quantum: Atom,
 };
 
 // a badge is a token of its own, not a mark inside a sentence, so it gets

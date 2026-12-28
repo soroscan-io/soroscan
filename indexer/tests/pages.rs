@@ -425,6 +425,7 @@ async fn a_page_without_a_picture_of_its_own_gets_none() {
   for path in [
     "/preview/.png".to_owned(),
     "/preview/contracts.png".to_owned(),
+    "/preview/contracts/post-quantum.png".to_owned(),
     "/preview/projects.png?tab=defi".to_owned(),
     "/preview/asset/FUND.png".to_owned(),
     "/preview/project/nothing.png".to_owned(),

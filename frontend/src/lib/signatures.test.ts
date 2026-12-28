@@ -17,7 +17,7 @@ import {
   TransactionExt,
   TransactionV1Envelope,
 } from "@stellar/stellar-sdk/xdr";
-import { StrKey } from "@stellar/stellar-sdk/base";
+import { hash, StrKey } from "@stellar/stellar-sdk/base";
 import { addressHint, extractSignatureHints } from "./signatures";
 
 const G1 = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
@@ -92,9 +92,20 @@ test("recovers hints from the envelope tail and verifies each signature", () => 
     toBase64(sigB),
   ]);
   expect(hints).toEqual([
-    { hint: "deadbeef", signature: toBase64(sigA) },
-    { hint: "01020304", signature: toBase64(sigB) },
+    { hint: "deadbeef", signature: toBase64(sigA), kind: "ed25519" },
+    { hint: "01020304", signature: toBase64(sigB), kind: "ed25519" },
   ]);
+});
+
+test("tells the secret behind a hash from a signature", () => {
+  const secret = new Uint8Array(32).fill(7);
+  const given = (hint: Uint8Array) =>
+    extractSignatureHints(
+      envelopeOf([new XdrDecoratedSignature({ hint, signature: secret })]),
+      [toBase64(secret)],
+    )?.[0].kind;
+  expect(given(hash(secret).slice(28))).toBe("hash_x");
+  expect(given(new Uint8Array(4))).toBe("ed25519");
 });
 
 test("a paid fee leaves the signatures of the sender in the envelope", () => {
@@ -117,7 +128,11 @@ test("a paid fee leaves the signatures of the sender in the envelope", () => {
       [first.signature, second.signature],
     ),
   ).toEqual(
-    [fee, first, second].map(({ hint, signature }) => ({ hint, signature })),
+    [fee, first, second].map(({ hint, signature }) => ({
+      hint,
+      signature,
+      kind: "ed25519",
+    })),
   );
   // one that does not match takes the names of all of them away
   expect(

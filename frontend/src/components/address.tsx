@@ -146,10 +146,13 @@ export function Address({
   }
 
   const target = readId(clean);
-  const destination =
-    target?.type === "account" || target?.type === "contract"
-      ? appPath(searchTargetPath(target))
-      : undefined;
+  const isTransaction = target?.type === "tx" && byKind;
+  // one in full is what its own page is about
+  const hasPage =
+    target?.type === "account" ||
+    target?.type === "contract" ||
+    (isTransaction && full === false);
+  const destination = hasPage ? appPath(searchTargetPath(target)) : undefined;
   const label = name ? (
     <UntrustedText value={name} maxLength={60} className="font-sans" />
   ) : (
@@ -202,8 +205,7 @@ export function Address({
       >
         <span onCopy={copyFullValue} className={name && "min-w-0"}>
           {/* an entity with a page of its own reads as a link and is
-              coloured like one; a transaction hash rendered here is the
-              page's own subject, so it stays plain text */}
+              coloured like one */}
           {destination ? (
             <Link
               to={destination}

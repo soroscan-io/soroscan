@@ -11,6 +11,7 @@ use crate::error::{Error, Result};
 use crate::history::events::contract_of;
 use crate::history::model::{Address, LifeEvent, Program, Subject};
 use crate::history::operation::Step;
+use crate::network::Network;
 use crate::verify::sha256;
 
 /// What a transaction did to the lives of contracts and codes, in the order of
@@ -289,7 +290,7 @@ impl<'a> Changes<'a> {
 fn deployer(steps: &[Step<'_>], contract: [u8; 32]) -> Result<Option<Address>> {
   for preimage in steps.iter().flat_map(|step| preimages(step.body)) {
     if let ContractIdPreimage::Address(from) = preimage
-      && contract_of(preimage.clone())? == contract
+      && contract_of(Network::Mainnet, preimage.clone())? == contract
     {
       let deployer = Address::of(&from.address);
       return match deployer {
@@ -638,7 +639,7 @@ mod tests {
       (&from_contract, Some(Address::Contract([4; 32]))),
       (&from_token, None),
     ] {
-      let contract = contract_of(made_from.clone()).unwrap();
+      let contract = contract_of(Network::Mainnet, made_from.clone()).unwrap();
       let entry = instance_with(contract, wasm(8));
       let changes = [created(entry.clone()), created(life_of(&entry, 200))];
       let other = preimage(ScAddress::Contract(ContractId(Hash([4; 32]))), 2);

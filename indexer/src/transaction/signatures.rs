@@ -3,7 +3,7 @@
 use sha2::{Digest, Sha256};
 use stellar_xdr::{
   DecoratedSignature, FeeBumpTransactionInnerTx, OperationBody, ScAddress, ScVal,
-  SorobanAddressCredentials, SorobanCredentials, SorobanDelegateSignature, TransactionEnvelope,
+  SorobanAuthorizationEntry, SorobanCredentials, SorobanDelegateSignature, TransactionEnvelope,
 };
 
 use super::code::Check;
@@ -38,12 +38,7 @@ pub enum Kind {
 impl Kind {
   pub fn name(self) -> &'static str {
     match self {
-      Self::Of(Check::Ed25519) => "ed25519",
-      Self::Of(Check::Secp256k1) => "secp256k1",
-      Self::Of(Check::Secp256r1) => "secp256r1",
-      Self::Of(Check::MlDsa44) => "ml_dsa_44",
-      Self::Of(Check::MlDsa65) => "ml_dsa_65",
-      Self::Of(Check::MlDsa87) => "ml_dsa_87",
+      Self::Of(check) => check.name(),
       Self::HashX => "hash_x",
       Self::Unknown => "unknown",
     }
@@ -52,8 +47,7 @@ impl Kind {
   /// None when nobody can say.
   pub fn is_post_quantum(self) -> Option<bool> {
     match self {
-      Self::Of(Check::MlDsa44 | Check::MlDsa65 | Check::MlDsa87) => Some(true),
-      Self::Of(Check::Ed25519 | Check::Secp256k1 | Check::Secp256r1) => Some(false),
+      Self::Of(check) => Some(check.is_post_quantum()),
       Self::HashX | Self::Unknown => None,
     }
   }
@@ -79,6 +73,14 @@ pub enum Proof {
 }
 
 impl Proof {
+  /// Whether it is long enough. Only code can tell what it is.
+  pub fn may_be_post_quantum(&self) -> bool {
+    match self {
+      Self::Known(_) => false,
+      Self::ForCode { length, .. } => ML_DSA.iter().any(|(_, size)| length >= size),
+    }
+  }
+
   /// `checks` are the ones that the code of the transaction can use. A contract
   /// takes any bytes, so their number alone proves nothing.
   pub fn kind(&self, checks: &[Check]) -> Kind {
@@ -88,13 +90,17 @@ impl Proof {
     };
     // the key can stand in the same bytes, unless they are exactly a signature
     let is_exact = ML_DSA.iter().any(|(_, size)| length == *size);
+    // a passkey can also sign with a post-quantum key
+    let is_settled = ML_DSA
+      .iter()
+      .any(|(check, size)| length == *size && checks.contains(check));
     let post_quantum = ML_DSA
       .iter()
       .filter(|(_, size)| length == *size || (length > *size && !is_exact));
     let post_quantum = post_quantum.map(|(check, _)| *check);
     let short = [Check::Ed25519, Check::Secp256k1, Check::Secp256r1];
     let short = short.into_iter().filter(|check| match label {
-      Some(label) => *check == label,
+      Some(label) => *check == label && !is_settled,
       None => length == SHORT,
     });
     let mut possible = post_quantum
@@ -127,18 +133,11 @@ pub fn signatures(raw: &TransactionEnvelope, envelope: &Envelope<'_>) -> Vec<Sig
     let OperationBody::InvokeHostFunction(call) = &operation.body else {
       continue;
     };
-    for entry in call.auth.iter() {
-      match &entry.credentials {
-        SorobanCredentials::SourceAccount => {} // the envelope has it
-        SorobanCredentials::Address(given) | SorobanCredentials::AddressV2(given) => {
-          add_given(&mut found, given);
-        }
-        SorobanCredentials::AddressWithDelegates(given) => {
-          add_given(&mut found, &given.address_credentials);
-          add_delegates(&mut found, &given.delegates);
-        }
-      }
-    }
+    let given = call.auth.iter().flat_map(given_by);
+    found.extend(given.map(|(address, proof)| Signature {
+      signer: Some(address.to_string()),
+      proof,
+    }));
   }
   found
 }
@@ -163,48 +162,65 @@ fn on_envelope(signature: &DecoratedSignature, accounts: &[Address]) -> Signatur
   }
 }
 
-fn add_delegates(found: &mut Vec<Signature>, delegates: &[SorobanDelegateSignature]) {
+/// What each address gave to agree to a part of the transaction, beside the
+/// signatures of the envelope.
+pub fn given_by(entry: &SorobanAuthorizationEntry) -> Vec<(&ScAddress, Proof)> {
+  let mut found = Vec::new();
+  match &entry.credentials {
+    SorobanCredentials::SourceAccount => {} // the envelope has it
+    SorobanCredentials::Address(given) | SorobanCredentials::AddressV2(given) => {
+      add(&mut found, &given.address, &given.signature);
+    }
+    SorobanCredentials::AddressWithDelegates(given) => {
+      let own = &given.address_credentials;
+      add(&mut found, &own.address, &own.signature);
+      add_delegates(&mut found, &given.delegates);
+    }
+  }
+  found
+}
+
+fn add_delegates<'a>(
+  found: &mut Vec<(&'a ScAddress, Proof)>,
+  delegates: &'a [SorobanDelegateSignature],
+) {
   for delegate in delegates {
     add(found, &delegate.address, &delegate.signature);
     add_delegates(found, &delegate.nested_delegates);
   }
 }
 
-fn add_given(found: &mut Vec<Signature>, given: &SorobanAddressCredentials) {
-  add(found, &given.address, &given.signature);
-}
-
-fn add(found: &mut Vec<Signature>, address: &ScAddress, value: &ScVal) {
-  let signer = Some(address.to_string());
+fn add<'a>(found: &mut Vec<(&'a ScAddress, Proof)>, address: &'a ScAddress, value: &ScVal) {
   if let ScAddress::Account(_) = address {
     // the network itself checks these, and knows no other kind for them
-    found.push(Signature {
-      signer,
-      proof: Proof::Known(Kind::Of(Check::Ed25519)),
-    });
+    found.push((address, Proof::Known(Kind::Of(Check::Ed25519))));
     return;
   }
   let mut parts = Vec::new();
   add_parts(&mut parts, value);
-  found.extend(parts.into_iter().map(|part| Signature {
-    signer: signer.clone(),
-    proof: Proof::ForCode {
+  found.extend(parts.into_iter().map(|part| {
+    let proof = Proof::ForCode {
       length: part.length,
       label: part.label,
-    },
+    };
+    (address, proof)
   }));
 }
 
-// an account with many signers is given a list, or a map by signer; names
-// mean the fields of only one
+// an account with many signers is given a list, or a map by signer, which can
+// also stand in a field beside others; other names mean the fields of only one
 fn add_parts(parts: &mut Vec<Given>, value: &ScVal) {
   let is_name = |value: &ScVal| matches!(value, ScVal::Symbol(_));
+  let is_by_signer = |value: &ScVal| {
+    matches!(value, ScVal::Map(Some(entries))
+      if entries.first().is_some_and(|first| !is_name(&first.key)))
+  };
   if let ScVal::Vec(Some(values)) = value
     && values.first().is_some_and(|first| !is_name(first))
   {
     values.iter().for_each(|value| add_parts(parts, value));
   } else if let ScVal::Map(Some(entries)) = value
-    && entries.first().is_some_and(|first| !is_name(&first.key))
+    && is_by_signer(value)
   {
     parts.extend(entries.iter().map(|entry| {
       let mut part = Given::default();
@@ -212,6 +228,11 @@ fn add_parts(parts: &mut Vec<Given>, value: &ScVal) {
       part.collect(&entry.val);
       part
     }));
+  } else if let ScVal::Map(Some(fields)) = value
+    && fields.iter().any(|field| is_by_signer(&field.val))
+  {
+    let signers = fields.iter().filter(|field| is_by_signer(&field.val));
+    signers.for_each(|field| add_parts(parts, &field.val));
   } else {
     let mut part = Given::default();
     part.collect(value);
