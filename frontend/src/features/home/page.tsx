@@ -12,6 +12,7 @@ import { indexerAvailable } from "@/lib/indexer/client";
 import { useLatestLedgers } from "@/lib/live";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, DEFAULT_NETWORK, NETWORKS } from "@/lib/network";
+import { HOME_TEXT } from "@/lib/page-texts";
 import { Paused } from "@/lib/paused";
 import { useSeo } from "@/lib/seo";
 
@@ -38,7 +39,7 @@ function Welcome() {
  * numbers go first and the lists last.
  */
 export function HomePage() {
-  useSeo({ title: "Soroscan - Stellar and Soroban block explorer" });
+  useSeo(HOME_TEXT);
   const [isPaused, setPaused] = useState(false);
   const feed = useLatestLedgers(ACTIVE_NETWORK, LEDGERS, isPaused);
   const { ledgers, error } = feed;

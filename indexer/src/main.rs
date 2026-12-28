@@ -1,14 +1,18 @@
 use std::process::ExitCode;
+use std::sync::Arc;
 
+use reqwest::Url;
 use soroscan_indexer::error::{Error, Result};
 use soroscan_indexer::icons::Icons;
 use soroscan_indexer::lake::STACK_BYTES;
+use soroscan_indexer::pages::{self, Pages};
 use soroscan_indexer::remote::{ARCHIVE_URL, Archive};
 use soroscan_indexer::run::FIRST_CONTRACT_LEDGER;
 use soroscan_indexer::server::{self, Limits};
 use soroscan_indexer::source::Source;
 use soroscan_indexer::store::{Range, Store, connect};
 use soroscan_indexer::{api, run, watch};
+use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 
 const USAGE: &str = "usage:
@@ -16,11 +20,14 @@ const USAGE: &str = "usage:
   indexer backfill --start N --end N [--concurrency N]
   indexer check [--start N] [--sample N] [--seed N]
   indexer api
+  indexer pages
   indexer watch
-DATABASE_URL names the database; watch also needs ALERT_URL";
+DATABASE_URL names the database; watch also needs ALERT_URL, pages WEB_DIR";
 
 const DEFAULT_CONCURRENCY: u32 = 32;
 const MAX_CONCURRENCY: u32 = 64;
+const HORIZON_URL: &str = "https://horizon.stellar.org";
+const LABELS_URL: &str = "https://soroscan-io.github.io/directory";
 
 fn main() -> ExitCode {
   let args: Vec<String> = std::env::args().skip(1).collect();
@@ -98,14 +105,25 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
     }
     "api" if flags.is_empty() => {
       let pool = connect(&variable("DATABASE_URL")?)?;
-      let horizon = setting("HORIZON_URL");
-      let icons = Icons::new(horizon.as_deref().unwrap_or("https://horizon.stellar.org"))?;
-      let address = listen_address(setting("LISTEN_ADDR"));
-      let listener = tokio::net::TcpListener::bind(&address)
-        .await
-        .map_err(|error| Error::Usage(format!("listen on {address}: {error}")))?;
-      eprintln!("api: listening on {address}");
+      let icons = Icons::new(&setting("HORIZON_URL").unwrap_or(HORIZON_URL.to_owned()))?;
+      let listener = listen("127.0.0.1:8082").await?;
       server::serve(listener, api::routes(pool, icons), Limits::default()).await;
+      Ok(())
+    }
+    "pages" if flags.is_empty() => {
+      let settings = pages::Settings {
+        web: variable("WEB_DIR")?.into(),
+        list: url("LABELS_URL", LABELS_URL)?,
+        horizon: url("HORIZON_URL", HORIZON_URL)?,
+      };
+      let pool = connect(&variable("DATABASE_URL")?)?;
+      let pages = Arc::new(Pages::new(pool, settings)?);
+      let listener = listen("127.0.0.1:8094").await?;
+      let routes = pages::routes(Arc::clone(&pages));
+      tokio::select! {
+        () = pages.keep_up_to_date() => {}
+        () = server::serve(listener, routes, Limits::default()) => {}
+      }
       Ok(())
     }
     "watch" if flags.is_empty() => {
@@ -131,10 +149,24 @@ fn variable(name: &str) -> Result<String> {
   setting(name).ok_or_else(|| Error::Usage(format!("{name} must be set")))
 }
 
+fn url(name: &str, default: &str) -> Result<Url> {
+  let given = setting(name).unwrap_or_else(|| default.to_owned());
+  Url::parse(&given).map_err(|error| Error::Usage(format!("{name}: {error}")))
+}
+
+async fn listen(default: &str) -> Result<TcpListener> {
+  let address = listen_address(setting("LISTEN_ADDR"), default);
+  let listener = TcpListener::bind(&address)
+    .await
+    .map_err(|error| Error::Usage(format!("listen on {address}: {error}")))?;
+  eprintln!("listening on {address}");
+  Ok(listener)
+}
+
 // ":8082" is short for that port on every interface
-fn listen_address(given: Option<String>) -> String {
+fn listen_address(given: Option<String>, default: &str) -> String {
   match given {
-    None => "127.0.0.1:8082".to_owned(),
+    None => default.to_owned(),
     Some(address) if address.starts_with(':') => format!("[::]{address}"),
     Some(address) => address,
   }
@@ -169,7 +201,8 @@ mod tests {
       (Some(":18082"), "[::]:18082"),
       (Some("127.0.0.1:9000"), "127.0.0.1:9000"),
     ] {
-      assert_eq!(listen_address(given.map(str::to_owned)), wanted);
+      let given = given.map(str::to_owned);
+      assert_eq!(listen_address(given, "127.0.0.1:8082"), wanted);
     }
   }
 }

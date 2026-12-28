@@ -70,6 +70,7 @@ import { followPath } from "@/lib/flow/link";
 import { formatMinute } from "@/lib/flow/text";
 import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { transactionText } from "@/lib/page-texts";
 import { CHECK, CROSS, UNKNOWN, WAITING, type Art } from "@/lib/pixel-drawings";
 import {
   txEffectsQuery,
@@ -1060,9 +1061,7 @@ function Transaction({ hash }: { hash: string }) {
   const isMissing = tx.error instanceof NotFoundError;
   const website = reportedWebsiteIn(useLabels(), tx.data?.memo ?? "");
   useSeo({
-    title: `Transaction ${truncateMiddle(hash, 6)} - Soroscan`,
-    description:
-      "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+    ...transactionText(hash),
     noindex: isMissing,
   });
   // asked for at the same time, as they tell what the transaction did

@@ -18,6 +18,7 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 - **Token pages** - price and trades on Stellar's own exchange, where the supply is, and a check for danger signs, such as a token that nobody buys back
 - **Live network view** - prices, new ledgers, and what happens in them as they close, with the most used contracts of the day
 - **Built-in AI assistant** - answers questions about on-chain data, grounded in the same live Horizon, RPC, and index data the explorer shows
+- **Links that tell what they lead to** - a page that is shared in a chat or on social media shows its title, its main facts, and a picture, and projects, contracts, and names can be read without JavaScript
 - **Free API** - most used contracts, their calls, names, and reports as JSON for programs and AI agents, without signing up: [api.soroscan.io](https://api.soroscan.io)
 - **Honest data boundaries** - the UI always tells you how far history goes and where the data comes from
 
@@ -68,9 +69,10 @@ One program, `target/release/indexer`, holds every service:
 | `backfill --start N --end N`     | indexes a closed range, and can be stopped and run again                                           |
 | `check [--start N] [--sample N]` | compares stored calls with the public archive, column by column, and the counts per hour with them |
 | `api`                            | serves the read API on `LISTEN_ADDR`                                                               |
+| `pages`                          | serves the pages of the site with their own title, facts, and preview picture, on `LISTEN_ADDR`     |
 | `watch`                          | raises an alarm when the index falls behind                                                        |
 
-All of them read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension, reached without TLS. `watch` also needs `ALERT_URL`, an address that accepts a plain text POST. Storage tests need `TEST_DATABASE_URL`, a server where they may create databases, and skip without it.
+All of them read `DATABASE_URL` for a PostgreSQL database with the TimescaleDB extension, reached without TLS. `watch` also needs `ALERT_URL`, an address that accepts a plain text POST, and `pages` needs `WEB_DIR`, the folder of the built frontend. Storage tests need `TEST_DATABASE_URL`, a server where they may create databases, and skip without it.
 
 After an outage, `backfill` the missing range from the last indexed ledger + 1. `follow` continues from the end of it, but only when no ledger is missing in between.
 

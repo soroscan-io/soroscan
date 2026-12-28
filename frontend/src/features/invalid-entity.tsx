@@ -4,47 +4,31 @@ import { WebsiteNotice } from "@/components/website";
 import { EntityShell } from "@/features/entity-shell";
 import { GoTo } from "@/features/go-to";
 import { useLabels } from "@/lib/labels";
+import { EXPECTED, invalidText } from "@/lib/page-texts";
 import { UNKNOWN } from "@/lib/pixel-drawings";
 import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { classifySearch, isExact, type Place } from "@/lib/search";
 import { explain, problemOf } from "@/lib/search-problem";
 import { useSeo } from "@/lib/seo";
 
-const EXPECTED: Record<Place, { name: string; shape: string }> = {
-  account: {
-    name: "account address",
-    shape: "The address of an account starts with G and has 56 characters.",
-  },
-  contract: {
-    name: "contract address",
-    shape: "The address of a contract starts with C and has 56 characters.",
-  },
-  tx: {
-    name: "transaction hash",
-    shape:
-      "The hash of a transaction has 64 characters: digits and the letters a to f.",
-  },
-  ledger: {
-    name: "ledger number",
-    shape: "Ledgers are counted from 1, and the newest has the highest number.",
-  },
-  asset: {
-    name: "token",
-    shape:
-      "A token is found by its name, such as USDC. Its name can have up to 12 letters and digits.",
-  },
+const SHAPES: Record<Place, string> = {
+  account: "The address of an account starts with G and has 56 characters.",
+  contract: "The address of a contract starts with C and has 56 characters.",
+  tx: "The hash of a transaction has 64 characters: digits and the letters a to f.",
+  ledger: "Ledgers are counted from 1, and the newest has the highest number.",
+  asset:
+    "A token is found by its name, such as USDC. Its name can have up to 12 letters and digits.",
 };
 
 function Invalid({ expected, value }: { expected: Place; value: string }) {
-  const { name, shape } = EXPECTED[expected];
-  const title = `Not a valid ${name}`;
+  const title = `Not a valid ${EXPECTED[expected]}`;
   const website = reportedWebsiteIn(useLabels(), value);
   const problem = problemOf(value);
   const { title: reason, text } =
     problem.kind === "unknown" || website !== undefined
-      ? { title, text: shape }
+      ? { title, text: SHAPES[expected] }
       : explain(problem);
-  useSeo({ title: `${title} - Soroscan`, noindex: true });
+  useSeo({ ...invalidText(expected), noindex: true });
   return (
     <EntityShell
       title={reason}

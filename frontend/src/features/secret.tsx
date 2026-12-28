@@ -1,5 +1,6 @@
 import { SearchBox } from "@/components/search-box";
 import { EntityShell } from "@/features/entity-shell";
+import { secretText } from "@/lib/page-texts";
 import { KEY, type Art } from "@/lib/pixel-drawings";
 import { useSeo } from "@/lib/seo";
 
@@ -8,7 +9,7 @@ const ART: Art = { rows: KEY, className: "text-destructive" };
 /** Where a page address that held a secret ends up, without the secret. */
 export function SecretPage({ secret, of }: { secret: string; of: string }) {
   const title = `That was a ${secret}`;
-  useSeo({ title: `${title} - Soroscan`, noindex: true });
+  useSeo({ ...secretText(secret), noindex: true });
   return (
     <EntityShell
       title={title}

@@ -25,6 +25,7 @@ import { markOf, useLabels, warningOf } from "@/lib/labels";
 import { XLM } from "@/lib/market";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { tokenText } from "@/lib/page-texts";
 import { assetStatQuery } from "@/lib/queries";
 import { classifySearch, readId } from "@/lib/search";
 import { useSeo } from "@/lib/seo";
@@ -92,16 +93,8 @@ function AssetShell({
   );
 }
 
-function useAssetSeo(code: string, noindex = false) {
-  useSeo({
-    title: `${code} - Soroscan`,
-    description: `${code} on Stellar: price, holders, supply, and who issues it, on Soroscan.`,
-    noindex,
-  });
-}
-
 function XlmPage() {
-  useAssetSeo(XLM.code);
+  useSeo(tokenText(XLM));
   return (
     <AssetShell asset={XLM} stats={<XlmStats asset={XLM} />}>
       {hasMarket(ACTIVE_NETWORK) ? (
@@ -159,7 +152,7 @@ function TokenPage({ asset }: { asset: Required<AssetRef> }) {
     ),
   };
   const isUnheld = stat.error instanceof NotFoundError;
-  useAssetSeo(asset.code, isUnheld);
+  useSeo({ ...tokenText(asset, mark), noindex: isUnheld });
   if (stat.isError) {
     return (
       <AssetShell {...shell}>

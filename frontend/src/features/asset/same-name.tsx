@@ -23,6 +23,7 @@ import { reportOfWebsite, useLabels } from "@/lib/labels";
 import { wellKnownAs } from "@/lib/market";
 import { hasMarket, sameCodeQuery } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, appPath, NETWORKS } from "@/lib/network";
+import { tokensNamedText } from "@/lib/page-texts";
 import { COIN, type Art } from "@/lib/pixel-drawings";
 import { holdersOf } from "@/lib/same-code";
 import { useSeo } from "@/lib/seo";
@@ -119,8 +120,7 @@ export function TokensNamed({ code }: { code: string }) {
   const tokens = useQuery(sameCodeQuery(ACTIVE_NETWORK, code));
   const isNone = tokens.data?.length === 0;
   useSeo({
-    title: `Tokens named ${code} - Soroscan`,
-    description: `Every token on Stellar that is named ${code}, who issued it, and how many accounts hold it.`,
+    ...tokensNamedText(code),
     noindex: isNone,
   });
   if (isNone || tokens.isError) {

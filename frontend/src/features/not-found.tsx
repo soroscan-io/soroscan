@@ -5,6 +5,7 @@ import { EntityShell } from "@/features/entity-shell";
 import { GoTo } from "@/features/go-to";
 import { useLabels } from "@/lib/labels";
 import { appPath } from "@/lib/network";
+import { NOT_FOUND_TEXT } from "@/lib/page-texts";
 import { UNKNOWN } from "@/lib/pixel-drawings";
 import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { classifySearch, isExact } from "@/lib/search";
@@ -25,7 +26,7 @@ const NO_PAGE = {
 };
 
 function NotFound({ path, reason }: { path: string; reason?: Problem }) {
-  useSeo({ title: "Page not found - Soroscan", noindex: true });
+  useSeo({ ...NOT_FOUND_TEXT, noindex: true });
   const website = reportedWebsiteIn(useLabels(), path);
   const { title, text } =
     reason === undefined || website !== undefined ? NO_PAGE : explain(reason);

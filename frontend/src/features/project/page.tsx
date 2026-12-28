@@ -22,7 +22,6 @@ import { ProjectStats, ProjectStatsSkeleton } from "@/features/project/stats";
 import { Tokens } from "@/features/project/tokens";
 import { NoProjects } from "@/features/projects/no-projects";
 import { useCounted } from "@/features/projects/use-counted";
-import { sanitizeChainText } from "@/lib/format";
 import { identiconFace } from "@/lib/identicon";
 import type { ContractUse } from "@/lib/indexer/client";
 import {
@@ -34,6 +33,7 @@ import {
   type Project,
 } from "@/lib/labels";
 import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { projectText } from "@/lib/page-texts";
 import { BLOCKS, UNKNOWN } from "@/lib/pixel-drawings";
 import {
   accountsOf,
@@ -310,12 +310,7 @@ export function ProjectPage() {
   const all = useMemo(() => projects && [...projects.values()], [projects]);
   const project = projects?.get(id);
   useSeo({
-    title: project
-      ? `${sanitizeChainText(project.name)} on Stellar - Soroscan`
-      : "Project - Soroscan",
-    description:
-      project &&
-      `${sanitizeChainText(project.about)} What belongs to it on Stellar, and how much it is used.`,
+    ...projectText(project),
     noindex: !hasProjects || (projects !== undefined && project === undefined),
   });
   if (!hasProjects || labels.isError) {
