@@ -72,7 +72,7 @@ import { followPath } from "@/lib/flow/link";
 import { formatMinute } from "@/lib/flow/text";
 import { indexerAvailable, signaturesAvailable } from "@/lib/indexer/client";
 import { useLabels } from "@/lib/labels";
-import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { ACTIVE_NETWORK, appPath, IS_LASTING } from "@/lib/network";
 import { transactionText } from "@/lib/page-texts";
 import { CHECK, CROSS, UNKNOWN, WAITING, type Art } from "@/lib/pixel-drawings";
 import { isBeforeProtocol } from "@/lib/protocol";
@@ -1124,7 +1124,7 @@ function Transaction({ hash, ledger }: { hash: string; ledger?: number }) {
   const website = reportedWebsiteIn(useLabels(), tx.data?.memo ?? "");
   useSeo({
     ...transactionText(hash),
-    noindex: isMissing,
+    noindex: isMissing || !IS_LASTING,
   });
   // asked for at the same time, as they tell what the transaction did
   const operations = useQuery({

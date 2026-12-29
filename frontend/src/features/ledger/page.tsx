@@ -37,7 +37,7 @@ import {
 } from "@/lib/horizon/client";
 import { indexerAvailable } from "@/lib/indexer/client";
 import { hasMarket } from "@/lib/market-queries";
-import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { ACTIVE_NETWORK, appPath, IS_LASTING } from "@/lib/network";
 import { ledgerText } from "@/lib/page-texts";
 import { ENTRIES, UNKNOWN, type Art } from "@/lib/pixel-drawings";
 import { isBeforeProtocol } from "@/lib/protocol";
@@ -445,7 +445,7 @@ function Ledger({ sequence: seq }: { sequence: number }) {
   const ledger = useQuery(ledgerQuery(ACTIVE_NETWORK, String(seq)));
   useSeo({
     ...ledgerText(seq),
-    noindex: ledger.isError,
+    noindex: ledger.isError || !IS_LASTING,
   });
   const { data: prev } = useQuery({
     ...ledgerQuery(ACTIVE_NETWORK, String(seq - 1)),

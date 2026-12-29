@@ -52,7 +52,7 @@ import {
   type AccountRecord,
   type OfferAsset,
 } from "@/lib/horizon/client";
-import { ACTIVE_NETWORK } from "@/lib/network";
+import { ACTIVE_NETWORK, IS_LASTING } from "@/lib/network";
 import {
   accountOffersQuery,
   accountOperationsQuery,
@@ -441,7 +441,7 @@ function Account({ id }: { id: string }) {
       markOf(labels, ledgerAddress),
       projectOf(labels, ledgerAddress),
     ),
-    noindex: isUnknown,
+    noindex: isUnknown || !IS_LASTING,
   });
 
   const activity: EntityTab[] = [

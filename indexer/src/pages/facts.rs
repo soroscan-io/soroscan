@@ -88,7 +88,7 @@ impl<'a> Page<'a> {
         format!("{title} - Soroscan")
       },
       description,
-      is_public: path.is_some(),
+      is_public: path.is_some() && self.is_lasting(place),
       url: format!("{origin}{}", path.as_deref().unwrap_or("/")),
       picture: card.map_or_else(
         || PICTURE.to_owned(),
@@ -116,6 +116,15 @@ impl<'a> Page<'a> {
       | Place::Invalid(_)
       | Place::Unknown => true,
     }
+  }
+
+  // testnet starts over a few times a year, and these are gone then
+  fn is_lasting(&self, place: &Place) -> bool {
+    self.asked.network != Network::Testnet
+      || !matches!(
+        place,
+        Place::Account(_) | Place::Transaction(_) | Place::Ledger(_)
+      )
   }
 
   fn said(&self, place: &Place) -> Said {
@@ -1246,6 +1255,29 @@ mod tests {
       assert!(!markup.as_str().contains("javascript:"));
     }
     assert!(links > 200);
+  }
+
+  #[test]
+  fn no_search_shows_what_testnet_will_forget() {
+    let account = format!("/account/{EXCHANGE}");
+    let hash = format!("/tx/{HASH}");
+    let token = format!("/asset/FREE-{SCAM}");
+    let contract = format!("/contract/{ROUTER}");
+    for (path, is_lasting) in [
+      (account.as_str(), false),
+      (&hash, false),
+      ("/ledger/5", false),
+      ("/", true),
+      (&token, true),
+      (&contract, true),
+    ] {
+      for (network, is_public) in [("", true), ("testnet.", is_lasting), ("futurenet.", true)] {
+        let url = format!("https://{network}soroscan.io{path}");
+        let (head, _) = page(&url, None, None);
+        assert_eq!(head.is_public, is_public, "{url}");
+        assert_eq!(head.url, url, "the app knows its page by this");
+      }
+    }
   }
 
   #[test]

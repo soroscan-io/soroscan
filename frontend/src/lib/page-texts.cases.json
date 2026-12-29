@@ -666,8 +666,7 @@
     {
       "path": "/account/GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4?network=testnet",
       "title": "Account GASTAO...XXUDB4 - Soroscan",
-      "description": "A Stellar account on Soroscan: balances, transactions, and Soroban activity.",
-      "canonical": "https://testnet.soroscan.io/account/GASTAO2GKFOGO4T5RCJZ5KNUX7FNLYHL6YAQYFZCFU4EGTSZMRXXUDB4"
+      "description": "A Stellar account on Soroscan: balances, transactions, and Soroban activity."
     },
     {
       "path": "/asset/FREE-GABQ4GJEF45EKUC3MZYXZB4STWULHPWJ2TP6V5IABMLCCLBXIJGVROAT?network=testnet",
@@ -678,8 +677,12 @@
     {
       "path": "/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4?network=testnet",
       "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
-      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
-      "canonical": "https://testnet.soroscan.io/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4"
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded."
+    },
+    {
+      "path": "/ledger/60123456?network=testnet",
+      "title": "Ledger 60123456 - Soroscan",
+      "description": "Stellar ledger 60123456 on Soroscan: transactions, operations, and close time."
     },
     {
       "path": "/contracts?network=testnet",

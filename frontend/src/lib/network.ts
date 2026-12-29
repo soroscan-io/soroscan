@@ -91,6 +91,13 @@ export const ACTIVE_NETWORK: NetworkId = resolveNetwork(
   window.location.search,
 );
 
+/**
+ * Whether what happens on the network is worth finding with a search. Testnet
+ * starts over a few times a year, and its transactions, accounts and ledgers
+ * are gone then.
+ */
+export const IS_LASTING = ACTIVE_NETWORK !== "testnet";
+
 const onNetworkSubdomain =
   window.location.hostname.startsWith("testnet.") ||
   window.location.hostname.startsWith("futurenet.");
