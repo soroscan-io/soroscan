@@ -12,22 +12,26 @@ import { indexerAvailable } from "@/lib/indexer/client";
 import { useLatestLedgers } from "@/lib/live";
 import { hasMarket } from "@/lib/market-queries";
 import { ACTIVE_NETWORK, DEFAULT_NETWORK, NETWORKS } from "@/lib/network";
-import { HOME_TEXT } from "@/lib/page-texts";
+import { HOME_TEXTS } from "@/lib/page-texts";
 import { Paused } from "@/lib/paused";
 import { useSeo } from "@/lib/seo";
 
 const LEDGERS = 60; // about five minutes, for the numbers that are averages
 
 function Welcome() {
-  const place =
-    ACTIVE_NETWORK === DEFAULT_NETWORK
-      ? "Stellar"
-      : NETWORKS[ACTIVE_NETWORK].label;
+  const isMain = ACTIVE_NETWORK === DEFAULT_NETWORK;
+  const place = isMain ? "Stellar" : NETWORKS[ACTIVE_NETWORK].label;
   return (
     <section className="flex flex-col justify-between gap-6">
-      <h1 className="text-3xl font-medium tracking-tight text-balance sm:text-5xl">
-        See what's happening on {place}
-      </h1>
+      <div className="flex flex-col gap-3">
+        <h1 className="text-3xl font-medium tracking-tight text-balance sm:text-5xl">
+          See what's happening on {place}
+        </h1>
+        <p className="text-pretty text-muted-foreground">
+          A free Stellar {isMain ? "block" : ACTIVE_NETWORK} explorer. Look up
+          any account, transaction, token or smart contract.
+        </p>
+      </div>
       <SearchBox className="w-full" />
       <StartingPoints />
     </section>
@@ -39,7 +43,7 @@ function Welcome() {
  * numbers go first and the lists last.
  */
 export function HomePage() {
-  useSeo(HOME_TEXT);
+  useSeo(HOME_TEXTS[ACTIVE_NETWORK]);
   const [isPaused, setPaused] = useState(false);
   const feed = useLatestLedgers(ACTIVE_NETWORK, LEDGERS, isPaused);
   const { ledgers, error } = feed;

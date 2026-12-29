@@ -3,7 +3,7 @@
 //! The words are those of the app, and `page-texts.cases.json` holds both to
 //! them. What has to be read first, such as a report, stands first.
 
-use super::address::{Place, Token};
+use super::address::{Asked, Network, Place, Token};
 use super::list::{Award, List, Mark, Name, Project, ReportedWebsite};
 use super::words::{plain, short};
 
@@ -96,9 +96,26 @@ pub fn settled(place: Place, list: &List) -> Place {
   place
 }
 
-pub fn text_of(place: &Place, list: &List) -> Text {
+fn of_home(network: Network) -> Text {
+  match network {
+    Network::Mainnet => said(
+      "Stellar block explorer with Soroban contracts",
+      "Look up any transaction, account, token, smart contract or ledger on Stellar and Soroban, and see what is happening on the network now. Free and open source.",
+    ),
+    Network::Testnet => said(
+      "Stellar testnet explorer",
+      "Look up any transaction, account, token, smart contract or ledger on Stellar testnet, the network for trying things out. Free and open source.",
+    ),
+    Network::Futurenet => said(
+      "Stellar futurenet explorer",
+      "Look up any transaction, account, token, smart contract or ledger on Stellar futurenet, where new features run first. Free and open source.",
+    ),
+  }
+}
+
+pub fn text_of(Asked { network, place, .. }: &Asked, list: &List) -> Text {
   match place {
-    Place::Home => of_the_site("Soroscan - Stellar and Soroban block explorer"),
+    Place::Home => of_home(*network),
     Place::Contracts => said(
       "Most used contracts on Stellar",
       "Which smart contracts on Stellar are called the most, which are rising and which are new, over 24 hours, 7 days, 30 days and a year.",

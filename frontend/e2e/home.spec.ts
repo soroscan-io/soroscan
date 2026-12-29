@@ -712,6 +712,9 @@ test.describe("on a network where hardly anything happens", () => {
     await expect(
       page.getByRole("heading", { name: "See what's happening on Futurenet" }),
     ).toBeVisible();
+    await expect(
+      page.getByText("A free Stellar futurenet explorer."),
+    ).toBeVisible();
     const last = panel(page, "What happened last");
     await expect(last.getByRole("row").nth(1)).toBeVisible();
     await expect(
@@ -735,4 +738,10 @@ test.describe("on a network where hardly anything happens", () => {
       page.getByText("Nothing has happened on Futurenet yet."),
     ).toBeVisible();
   });
+});
+
+test("the start page says what the site is", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("A free Stellar block explorer.")).toBeVisible();
+  await expect(page).toHaveTitle(/^Stellar block explorer /);
 });

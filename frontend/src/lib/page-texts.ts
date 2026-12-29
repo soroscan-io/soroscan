@@ -7,6 +7,7 @@ import {
   type Mark,
   type Project,
 } from "@/lib/labels";
+import type { NetworkId } from "@/lib/network";
 import { contractsOf } from "@/lib/projects";
 import type { Place } from "@/lib/search";
 
@@ -193,8 +194,22 @@ export function ledgerText(sequence: number): PageText {
   };
 }
 
-export const HOME_TEXT: PageText = {
-  title: "Soroscan - Stellar and Soroban block explorer",
+export const HOME_TEXTS: Record<NetworkId, PageText> = {
+  mainnet: {
+    title: titled("Stellar block explorer with Soroban contracts"),
+    description:
+      "Look up any transaction, account, token, smart contract or ledger on Stellar and Soroban, and see what is happening on the network now. Free and open source.",
+  },
+  testnet: {
+    title: titled("Stellar testnet explorer"),
+    description:
+      "Look up any transaction, account, token, smart contract or ledger on Stellar testnet, the network for trying things out. Free and open source.",
+  },
+  futurenet: {
+    title: titled("Stellar futurenet explorer"),
+    description:
+      "Look up any transaction, account, token, smart contract or ledger on Stellar futurenet, where new features run first. Free and open source.",
+  },
 };
 
 export const CONTRACTS_TEXT: PageText = {

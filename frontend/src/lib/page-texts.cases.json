@@ -238,12 +238,14 @@
   "pages": [
     {
       "path": "/",
-      "title": "Soroscan - Stellar and Soroban block explorer",
+      "title": "Stellar block explorer with Soroban contracts - Soroscan",
+      "description": "Look up any transaction, account, token, smart contract or ledger on Stellar and Soroban, and see what is happening on the network now. Free and open source.",
       "canonical": "https://soroscan.io/"
     },
     {
       "path": "/?from=somewhere",
-      "title": "Soroscan - Stellar and Soroban block explorer",
+      "title": "Stellar block explorer with Soroban contracts - Soroscan",
+      "description": "Look up any transaction, account, token, smart contract or ledger on Stellar and Soroban, and see what is happening on the network now. Free and open source.",
       "canonical": "https://soroscan.io/"
     },
     {
@@ -660,7 +662,8 @@
     },
     {
       "path": "/?network=testnet",
-      "title": "Soroscan - Stellar and Soroban block explorer",
+      "title": "Stellar testnet explorer - Soroscan",
+      "description": "Look up any transaction, account, token, smart contract or ledger on Stellar testnet, the network for trying things out. Free and open source.",
       "canonical": "https://testnet.soroscan.io/"
     },
     {
