@@ -54,7 +54,7 @@ impl<'a> Page<'a> {
 
   pub fn write(&self) -> (Head, Markup) {
     let place = &self.asked.place;
-    let Text { title, description } = text_of(place, self.list);
+    let Text { title, description } = text_of(self.asked, self.list);
     let Said {
       sentence,
       body,
@@ -82,11 +82,7 @@ impl<'a> Page<'a> {
     let origin = self.asked.network.origin();
     let card = path.as_ref().and_then(|path| Some((path, self.card()?)));
     let head = Head {
-      title: if *place == Place::Home {
-        title
-      } else {
-        format!("{title} - Soroscan")
-      },
+      title: format!("{title} - Soroscan"),
       description,
       is_public: path.is_some() && self.is_lasting(place),
       url: format!("{origin}{}", path.as_deref().unwrap_or("/")),
@@ -353,7 +349,7 @@ impl<'a> Page<'a> {
     let total = self.total(project);
     let is_used = |used: &&Use| used.calls > 0;
     let sentence = total.as_ref().filter(is_used).map(|used| {
-      let Text { description, .. } = text_of(&self.asked.place, self.list);
+      let Text { description, .. } = text_of(self.asked, self.list);
       let whose = if contracts == 1 {
         "The contract was"
       } else {

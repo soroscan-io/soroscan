@@ -38,9 +38,8 @@ export function SiteFooter() {
             </span>
           </span>
           <p className="text-muted-foreground">
-            See what's happening on Stellar. Open source under MIT, with data
-            from public Horizon and Stellar RPC providers and an index of its
-            own.
+            A Stellar block explorer, open source under MIT, with data from
+            public Horizon and Stellar RPC providers and an index of its own.
           </p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-16 gap-y-4">
