@@ -28,8 +28,8 @@ function Welcome() {
           See what's happening on {place}
         </h1>
         <p className="text-pretty text-muted-foreground">
-          A free Stellar {isMain ? "block" : ACTIVE_NETWORK} explorer. Look up
-          any account, transaction, token or smart contract.
+          A Stellar {isMain ? "block" : ACTIVE_NETWORK} explorer. Look up any
+          account, transaction, token or smart contract.
         </p>
       </div>
       <SearchBox className="w-full" />
