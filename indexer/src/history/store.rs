@@ -22,7 +22,7 @@ pub struct Store {
   // those that all segments share, open since the first chunk that was added
   names: Option<Dictionaries>,
   // held for as long as the store lives, so that no second one can open
-  _lock: File,
+  _lock: Lock,
 }
 
 impl Store {
@@ -201,14 +201,24 @@ fn is_named_like_a_segment(index: &Path, path: &Path) -> bool {
   ends.is_some_and(|(first, last)| segment_folder(index, first, last) == path)
 }
 
-fn lock(folder: &Path) -> Result<File> {
+struct Lock(File);
+
+impl Drop for Lock {
+  // a process that is just starting can hold a copy of the file, and closing
+  // ours alone would leave the index locked until then
+  fn drop(&mut self) {
+    let _ = self.0.unlock();
+  }
+}
+
+fn lock(folder: &Path) -> Result<Lock> {
   let path = folder.join("lock");
   let file = File::create(&path).map_err(at(&path))?;
   file.try_lock().map_err(|_| Error::Damaged {
     path: folder.to_owned(),
     reason: "is in use by another build".to_owned(),
   })?;
-  Ok(file)
+  Ok(Lock(file))
 }
 
 fn seal(
@@ -370,6 +380,17 @@ mod tests {
     drop(store);
     assert!(open(&folder, None, false).is_err());
     assert!(open(&folder, None, true).is_ok());
+  }
+
+  #[test]
+  fn a_copy_of_the_file_does_not_keep_the_lock() {
+    let folder = Folder::create();
+    let held = lock(folder.path()).unwrap();
+    let copy = held.0.try_clone().unwrap();
+    assert!(lock(folder.path()).is_err());
+    drop(held);
+    assert!(lock(folder.path()).is_ok());
+    drop(copy);
   }
 
   #[test]
