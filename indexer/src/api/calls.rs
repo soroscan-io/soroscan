@@ -3,11 +3,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use deadpool_postgres::Pool;
-use jiff::Timestamp;
 use serde_json::Value;
 use stellar_xdr::{ReadXdr, ScVal, ScVec, VecM};
 
-use crate::api::history::{History, LONGEST, text};
+use crate::api::history::{History, LONGEST, first_after, seconds, text};
 use crate::api::{CallOut, Mark, PageOut, Request};
 use crate::args::{hex, to_json};
 use crate::error::{Error, Result, ledger_error};
@@ -293,14 +292,10 @@ fn ledgers_within(index: &Index, filter: &Filter) -> Result<Range<u32>> {
     None => index.first_ledger(),
   };
   let end = match filter.to {
-    Some(to) => index.first_since(seconds(to).saturating_add(1))?,
+    Some(to) => first_after(index, to)?,
     None => index.last_ledger().saturating_add(1),
   };
   Ok(start..end)
-}
-
-fn seconds(time: Timestamp) -> u64 {
-  u64::try_from(time.as_second()).unwrap_or(0) // no ledger is older than 1970
 }
 
 #[cfg(test)]
@@ -314,7 +309,7 @@ mod tests {
   use crate::history::sample::{ledgers, parts, some_ledgers, store};
   use crate::history::unkept::Unkept;
   use crate::history::unkept::fake::Archive;
-  use jiff::SignedDuration;
+  use jiff::{SignedDuration, Timestamp};
   use proptest::prelude::*;
   use serde_json::json;
   use std::collections::HashMap;

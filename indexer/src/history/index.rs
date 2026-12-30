@@ -221,7 +221,18 @@ impl Index {
     Ok(page)
   }
 
-  /// How many transactions of an account have no row.
+  /// The oldest transaction that has a row.
+  pub fn first(&self, subject: &Subject) -> Result<Option<Listed>> {
+    for shelf in &self.shelves {
+      if let Some(first) = shelf.first(subject)? {
+        return Ok(Some(first));
+      }
+    }
+    Ok(None)
+  }
+
+  /// How many transactions have no row, counted for the source of their main
+  /// operation. Whoever only sent or paid for one has no row either, uncounted.
   pub fn left_out(&self, address: &Address) -> Result<u64> {
     let mut count = 0u64;
     for shelf in &self.shelves {
@@ -321,6 +332,19 @@ impl Shelf {
       }
     }
     Ok(())
+  }
+
+  fn first(&self, subject: &Subject) -> Result<Option<Listed>> {
+    let Some(id) = self.id(subject)? else {
+      return Ok(None);
+    };
+    let segments = self.segments.iter();
+    for segment in segments.filter(|segment| id < segment.names(subject)) {
+      if let Some(found) = segment.walk(subject, id, Position::END)?.first()? {
+        return self.listed(segment, subject, &found).map(Some);
+      }
+    }
+    Ok(None)
   }
 
   fn add_calls(
@@ -514,6 +538,16 @@ impl SegmentReader {
     })
   }
 
+  // Its rows and lists have only ids below this one. A name gets its id when
+  // it first appears.
+  fn names(&self, subject: &Subject) -> u32 {
+    let bounds = self.rows.bounds();
+    match subject {
+      Subject::Account(_) | Subject::Contract(_) => bounds.addresses,
+      Subject::Token(_) => bounds.tokens,
+    }
+  }
+
   fn ledgers(&self) -> RangeInclusive<u32> {
     self.first_ledger..=self.last_ledger
   }
@@ -543,14 +577,14 @@ impl SegmentReader {
 
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects)]
-mod tests {
+pub mod tests {
   use super::*;
   use crate::history::file::tests::Folder;
   use crate::history::groups::merge_all;
   use crate::history::ledger::LedgerFacts;
   use crate::history::model::{Listing, Transaction};
   use crate::history::sample::{
-    addresses, ledgers, parts, reopened, some_ledgers, store, tokens, with_failures,
+    addresses, ledgers, parts, reopened, some_ledgers, store, tokens, transaction_of, with_failures,
   };
   use proptest::prelude::*;
   use std::collections::HashMap;
@@ -569,8 +603,33 @@ mod tests {
     accounts.chain(contracts).chain(tokens).collect()
   }
 
-  // every transaction that must have a row, the newest first
-  fn with_a_row<'a>(parts: &[&'a [LedgerFacts]]) -> Vec<(Position, &'a Transaction)> {
+  // lets an account take part in few transactions, sometimes as their source
+  fn add_guest(
+    ledgers: &mut [LedgerFacts],
+    guest: Address,
+    visits: &[(prop::sample::Index, bool)],
+  ) {
+    let transactions = ledgers
+      .iter_mut()
+      .flat_map(|ledger| &mut ledger.transactions);
+    let mut transactions: Vec<&mut Transaction> = transactions.collect();
+    if transactions.is_empty() {
+      return;
+    }
+    for (place, is_source) in visits {
+      let place = place.index(transactions.len());
+      let transaction = &mut transactions[place];
+      transaction.accounts.push(guest);
+      transaction.accounts.sort_unstable();
+      transaction.accounts.dedup();
+      if *is_source {
+        transaction.row.source = guest;
+      }
+    }
+  }
+
+  /// Every transaction that must have a row, the newest first.
+  pub fn with_a_row<'a>(parts: &[&'a [LedgerFacts]]) -> Vec<(Position, &'a Transaction)> {
     let mut rows = Vec::new();
     for ledgers in parts.iter().rev() {
       let mut kept: HashMap<Address, usize> = HashMap::new();
@@ -743,6 +802,67 @@ mod tests {
     }
 
     #[test]
+    fn the_first_row_is_found_in_whichever_segment_it_lies(
+      mut ledgers in ledgers(),
+      guests in prop::collection::vec(
+        prop::collection::vec((any::<prop::sample::Index>(), any::<bool>()), 0..4),
+        9,
+      ),
+      cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..5),
+      separate in any::<bool>(),
+      transactions_per_group in 1u64..1000,
+    ) {
+      let names = (100..).map(|number| Address::Account([number; 32]));
+      let guests: Vec<_> = names.zip(guests).collect();
+      for (guest, visits) in &guests {
+        add_guest(&mut ledgers, *guest, visits);
+      }
+      let parts = parts(&ledgers, &cuts);
+      let folder = Folder::create();
+      store(folder.path(), &parts, separate);
+      if !separate {
+        merge_all(reopened(folder.path()), transactions_per_group).unwrap();
+      }
+      let index = Index::open(folder.path()).unwrap();
+      let rows = with_a_row(&parts);
+      for (guest, _) in guests {
+        let subject = Subject::Account(guest);
+        let mut oldest = rows.iter().rev();
+        let first = oldest.find_map(|(place, row)| wanted(&subject, *place, row));
+        prop_assert_eq!(index.first(&subject).unwrap(), first);
+      }
+    }
+
+    // a page has room for 124 addresses, and the last page of a segment counts as full
+    #[test]
+    fn the_first_row_is_found_where_the_names_of_a_segment_end(
+      accounts in prop::collection::vec(prop_oneof![Just(124), 1usize..260], 1..5),
+      merge in any::<bool>(),
+    ) {
+      let mut ledgers = some_ledgers();
+      ledgers.truncate(accounts.len());
+      for ((part, ledger), accounts) in (0u8..).zip(&mut ledgers).zip(accounts) {
+        let own = (0u32..).take(accounts).map(|number| {
+          let mut id = [part; 32];
+          id[..4].copy_from_slice(&number.to_be_bytes());
+          transaction_of(Address::Account(id), Listing::Always)
+        });
+        ledger.transactions = own.collect();
+      }
+      let parts: Vec<_> = ledgers.chunks(1).collect();
+      let folder = Folder::create();
+      store(folder.path(), &parts, false);
+      if merge {
+        merge_all(reopened(folder.path()), 200).unwrap();
+      }
+      let index = Index::open(folder.path()).unwrap();
+      for (place, row) in with_a_row(&parts) {
+        let subject = Subject::Account(row.row.source);
+        prop_assert_eq!(index.first(&subject).unwrap(), wanted(&subject, place, row));
+      }
+    }
+
+    #[test]
     fn numbers_and_times_are_those_of_the_ledgers(
       ledgers in ledgers().prop_map(with_failures),
       cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..5),
@@ -816,6 +936,7 @@ mod tests {
         let rows = rows.iter().filter_map(|(place, row)| wanted(&subject, *place, row));
         let rows: Vec<Listed> = rows.collect();
         prop_assert_eq!(&walk(&index, &subject, end, limit), &rows);
+        prop_assert_eq!(index.first(&subject).unwrap(), rows.last().cloned());
         let page = rows.iter().filter(|listed| listed.position < middle).take(limit);
         let page: Vec<Listed> = page.cloned().collect();
         prop_assert_eq!(index.page(&subject, middle, limit).unwrap(), page);
@@ -851,6 +972,7 @@ mod tests {
           let wanted = before.page(&subject, start, limit).unwrap();
           prop_assert_eq!(after.page(&subject, start, limit).unwrap(), wanted);
         }
+        prop_assert_eq!(after.first(&subject).unwrap(), before.first(&subject).unwrap());
       }
       let transactions = ledgers.iter().flat_map(|ledger| &ledger.transactions);
       let hashes = transactions.flat_map(|transaction| [Some(transaction.hash), transaction.inner_hash]);

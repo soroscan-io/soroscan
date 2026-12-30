@@ -310,6 +310,40 @@ impl Program {
   }
 }
 
+/// What can happen to a contract or a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LifeKind {
+  Uploaded,
+  Created,
+  Changed,
+  Restored,
+  Extended,
+}
+
+impl LifeKind {
+  pub const ALL: [Self; 5] = [
+    Self::Uploaded,
+    Self::Created,
+    Self::Changed,
+    Self::Restored,
+    Self::Extended,
+  ];
+
+  pub fn name(self) -> &'static str {
+    match self {
+      Self::Uploaded => "uploaded",
+      Self::Created => "created",
+      Self::Changed => "changed",
+      Self::Restored => "restored",
+      Self::Extended => "extended",
+    }
+  }
+
+  pub fn named(name: &str) -> Option<Self> {
+    Self::ALL.into_iter().find(|kind| kind.name() == name)
+  }
+}
+
 /// A turn in the life of a contract or a code. `until` is the last ledger in
 /// which it lives.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -351,6 +385,16 @@ impl LifeEvent {
       Self::Changed { contract, .. } => (2, Subject::Contract(*contract)),
       Self::Restored { subject, .. } => (3, *subject),
       Self::Extended { subject, .. } => (4, *subject),
+    }
+  }
+
+  pub fn kind(&self) -> LifeKind {
+    match self {
+      Self::Uploaded { .. } => LifeKind::Uploaded,
+      Self::Created { .. } => LifeKind::Created,
+      Self::Changed { .. } => LifeKind::Changed,
+      Self::Restored { .. } => LifeKind::Restored,
+      Self::Extended { .. } => LifeKind::Extended,
     }
   }
 

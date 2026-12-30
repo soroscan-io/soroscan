@@ -112,7 +112,7 @@ mod tests {
   use crate::history::groups::merge_all;
   use crate::history::index::{CallSearch, Subject};
   use crate::history::ledger::LedgerFacts;
-  use crate::history::model;
+  use crate::history::model::{self, LifeKind};
   use crate::history::rows::Position;
   use crate::history::sample::{addresses, ledgers, parts, reopened, some_ledgers, store};
   use proptest::prelude::*;
@@ -142,11 +142,14 @@ mod tests {
     }
     for number in 0..10 {
       let contract = [number; 32];
-      lists.push(Box::new(move |index, before, limit| {
-        let subject = model::Subject::Contract(contract);
-        let lives = index.lives().page(&subject, before, limit).unwrap();
-        page(&lives.lives, |lives| lives.position, lives.has_more)
-      }));
+      for what in [None, Some(LifeKind::Extended)] {
+        lists.push(Box::new(move |index, before, limit| {
+          let subject = model::Subject::Contract(contract);
+          let lives = index.lives().page(&subject, what, before, limit);
+          let lives = lives.unwrap();
+          page(&lives.lives, |lives| lives.position, lives.has_more)
+        }));
+      }
       lists.push(Box::new(move |index, before, limit| {
         let search = CallSearch {
           contract,

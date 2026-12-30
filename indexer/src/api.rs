@@ -197,11 +197,10 @@ fn parse_request(
     return Err("malformed function name");
   }
   let from = param("from").map(|raw| parse_time(raw)).transpose();
-  let to = param("to").map(|raw| parse_time(raw)).transpose();
   let filter = Filter {
     function,
     from: from.map_err(|()| "from must be an RFC 3339 timestamp")?,
-    to: to.map_err(|()| "to must be an RFC 3339 timestamp")?,
+    to: parse_to(params)?,
     after: None,
   };
   if let (Some(from), Some(to)) = (filter.from, filter.to)
@@ -244,6 +243,13 @@ fn is_function(name: &str) -> bool {
     && name
       .bytes()
       .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+fn parse_to(
+  params: &HashMap<String, String>,
+) -> std::result::Result<Option<Timestamp>, &'static str> {
+  let to = given(params, "to").map(|raw| parse_time(raw)).transpose();
+  to.map_err(|()| "to must be an RFC 3339 timestamp")
 }
 
 // the parser also takes a time zone name in brackets, which RFC 3339 has not

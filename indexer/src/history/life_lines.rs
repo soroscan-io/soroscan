@@ -58,9 +58,10 @@ pub struct Columns<'a> {
 
 impl<'a> Columns<'a> {
   pub fn of(event: &'a LifeEvent) -> Self {
+    let what = event.kind().name();
     match event {
       LifeEvent::Uploaded { code, until } => Self {
-        what: "uploaded",
+        what,
         subject: hex(code),
         until: Some(*until),
         ..Self::default()
@@ -71,7 +72,7 @@ impl<'a> Columns<'a> {
         until,
         deployer,
       } => Self {
-        what: "created",
+        what,
         subject: contract_name(contract),
         code: Some(program),
         until: Some(*until),
@@ -83,20 +84,20 @@ impl<'a> Columns<'a> {
         program,
         before,
       } => Self {
-        what: "changed",
+        what,
         subject: contract_name(contract),
         code: Some(program),
         before: Some(before),
         ..Self::default()
       },
       LifeEvent::Restored { subject, until } => Self {
-        what: "restored",
+        what,
         subject: subject_name(subject),
         until: Some(*until),
         ..Self::default()
       },
       LifeEvent::Extended { subject, until } => Self {
-        what: "extended",
+        what,
         subject: subject_name(subject),
         until: Some(*until),
         ..Self::default()
