@@ -17,6 +17,7 @@ A Stellar block explorer for Mainnet, Testnet, and Futurenet, live at [soroscan.
 - **Names and warnings** - who is behind an address or a token, and which ones were reported, from a [public list](https://github.com/soroscan-io/directory) that everybody can add to
 - **Token pages** - price and trades on Stellar's own exchange, where the supply is, and a check for danger signs, such as a token that nobody buys back
 - **Every ledger since 2015** - ledgers and transactions that the public servers have dropped are read from the public Stellar ledger archive, right in the browser
+- **The whole history of an account** - from its first transaction on, as far back as 2015 and also for accounts that were closed years ago, with a calendar that leads straight to any day
 - **Live network view** - prices, new ledgers, and what happens in them as they close, with the most used contracts of the day
 - **Built-in AI assistant** - answers questions about on-chain data, grounded in the same live Horizon, RPC, and index data the explorer shows
 - **Links that tell what they lead to** - a page that is shared in a chat or on social media shows its title, its main facts, and a picture, and projects, contracts, and names can be read without JavaScript

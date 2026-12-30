@@ -48,6 +48,7 @@ import {
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
 import { FailureBanner, OperationOutcome } from "@/features/tx/failure";
+import { PlacedTransaction } from "@/features/tx/place";
 import {
   isContractInvocation,
   presentOperation,
@@ -70,8 +71,14 @@ import {
 } from "@/lib/horizon/client";
 import { followPath } from "@/lib/flow/link";
 import { formatMinute } from "@/lib/flow/text";
-import { indexerAvailable, signaturesAvailable } from "@/lib/indexer/client";
+import {
+  indexerAvailable,
+  isFromStart,
+  reaches,
+  signaturesAvailable,
+} from "@/lib/indexer/client";
 import { useLabels } from "@/lib/labels";
+import { readPlace } from "@/lib/ledger-place";
 import { ACTIVE_NETWORK, appPath, IS_LASTING } from "@/lib/network";
 import { transactionText } from "@/lib/page-texts";
 import { CHECK, CROSS, UNKNOWN, WAITING, type Art } from "@/lib/pixel-drawings";
@@ -519,6 +526,11 @@ function TabSkeleton({ tab }: { tab: string }) {
       return <DetailsSkeleton />;
   }
 }
+
+const PENDING_TABS: EntityTab[] = TABS.map((tab) => ({
+  ...tab,
+  content: <TabSkeleton tab={tab.value} />,
+}));
 
 function TxStats({
   tx,
@@ -1075,8 +1087,6 @@ const SUCCEEDED: Art = {
 const FAILED: Art = { rows: CROSS, className: "text-destructive" };
 const PENDING: Art = { rows: WAITING, className: "text-muted-foreground" };
 
-const FIRST_USED_LEDGER = 3; // there are no transactions before it
-
 function NoTransaction({ hash }: { hash: string }) {
   const { data: oldest, isPending } = useQuery(
     oldestLedgerQuery(ACTIVE_NETWORK),
@@ -1087,9 +1097,8 @@ function NoTransaction({ hash }: { hash: string }) {
   // the index and Horizon leave out nothing when one begins where the other ends
   const isInNoLedger =
     index != null &&
-    index.firstLedger <= FIRST_USED_LEDGER &&
-    (isPending ||
-      (oldest !== undefined && index.lastLedger + 1 >= oldest.sequence));
+    isFromStart(index) &&
+    (isPending || (oldest !== undefined && reaches(index, oldest.sequence)));
   return (
     <Missing
       found={{ type: "tx", value: hash }}
@@ -1161,10 +1170,7 @@ function Transaction({ hash, ledger }: { hash: string; ledger?: number }) {
   let tabs: EntityTab[] | undefined;
   let message: ReactNode;
   if (tx.isPending) {
-    tabs = TABS.map((tab) => ({
-      ...tab,
-      content: <TabSkeleton tab={tab.value} />,
-    }));
+    tabs = PENDING_TABS;
   } else if (tx.isSuccess) {
     const { successful, source_account: source } = tx.data;
     title = successful ? "Transaction succeeded" : "Transaction failed";
@@ -1298,10 +1304,42 @@ function Transaction({ hash, ledger }: { hash: string; ledger?: number }) {
   );
 }
 
+/** What stands there before it is even known which transaction it is. */
+function Unnamed() {
+  return (
+    <EntityShell
+      title="Transaction"
+      art={PENDING}
+      about={
+        <div className="md:text-lg">
+          <SentenceSkeleton />
+        </div>
+      }
+      identifier={
+        <div>
+          <ValueBar className="w-full max-w-[40rem]" />
+          <div className="sm:hidden">
+            <ValueBar className="w-4/5" />
+          </div>
+        </div>
+      }
+      tabs={PENDING_TABS}
+    />
+  );
+}
+
 export function TxPage() {
   const { hash = "" } = useParams();
   const [params] = useSearchParams();
   const place = readId(params.get("ledger") ?? "");
+  const where = readPlace(hash);
+  if (where !== undefined && indexerAvailable(ACTIVE_NETWORK)) {
+    return (
+      <PlacedTransaction key={hash} where={where}>
+        <Unnamed />
+      </PlacedTransaction>
+    );
+  }
   return readId(hash)?.type === "tx" ? (
     <Transaction
       key={hash}

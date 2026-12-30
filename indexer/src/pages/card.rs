@@ -156,6 +156,7 @@ impl Page<'_> {
       | Place::PostQuantum
       | Place::Projects(_)
       | Place::TokensNamed(_)
+      | Place::TransactionAt(_)
       | Place::Secret(_)
       | Place::Invalid(_)
       | Place::Unknown => None,

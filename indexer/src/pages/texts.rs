@@ -152,10 +152,8 @@ pub fn text_of(Asked { network, place, .. }: &Asked, list: &List) -> Text {
         "Every token on Stellar that is named {code}, who issued it, and how many accounts hold it."
       ),
     ),
-    Place::Transaction(hash) => said(
-      &format!("Transaction {}", short(hash, 6)),
-      "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
-    ),
+    Place::Transaction(hash) => of_transaction(hash),
+    Place::TransactionAt(position) => of_transaction(&position.to_string()),
     Place::Ledger(0) => of_the_site("Ledger 0"),
     Place::Ledger(sequence) => said(
       &format!("Ledger {sequence}"),
@@ -165,6 +163,13 @@ pub fn text_of(Asked { network, place, .. }: &Asked, list: &List) -> Text {
     Place::Invalid(expected) => of_the_site(&format!("Not a valid {expected}")),
     Place::Unknown => of_the_site("Page not found"),
   }
+}
+
+fn of_transaction(id: &str) -> Text {
+  said(
+    &format!("Transaction {}", short(id, 6)),
+    "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded.",
+  )
 }
 
 fn said(title: &str, description: &str) -> Text {

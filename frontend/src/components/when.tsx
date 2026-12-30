@@ -2,7 +2,12 @@ import { Link } from "react-router";
 import { Tip } from "@/components/tip";
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip";
 import { useExactTimes } from "@/lib/exact-times";
-import { formatAgo, formatMoment, formatTimestamp } from "@/lib/format";
+import {
+  formatAgo,
+  formatDay,
+  formatMoment,
+  formatTimestamp,
+} from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 
 /**
@@ -39,6 +44,23 @@ export function When({
         )}
       </TooltipTrigger>
       <Tip>{isExact && !isShort ? ago : exact}</Tip>
+    </Tooltip>
+  );
+}
+
+/** The day of something, with the exact time in the tooltip. */
+export function Day({ at, to }: { at: string; to: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link
+          to={to}
+          className="text-link transition-colors hover:text-link-hover"
+        >
+          <time dateTime={at}>{formatDay(Date.parse(at))}</time>
+        </Link>
+      </TooltipTrigger>
+      <Tip>{formatTimestamp(at)}</Tip>
     </Tooltip>
   );
 }

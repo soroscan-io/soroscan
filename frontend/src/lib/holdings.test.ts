@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { assetContract } from "./asset-contract";
 import type { InstanceEntry } from "./contract";
 import { resetFailoverState } from "./failover";
-import { fetchHoldings, tokensToCheck } from "./holdings";
+import { fetchHoldings, fetchTokenDetails, tokensToCheck } from "./holdings";
 import { NO_LABELS, type Labels } from "./labels";
 import {
   answerFrom,
@@ -172,6 +172,16 @@ test("finds the name and the decimals wherever a token keeps them", async () => 
     { ...common, token: separate, symbol: "ICE", decimals: 6 },
     { ...common, token: together, symbol: "POOL" },
   ]);
+});
+
+test("tells what a token is without a look at any balance", async () => {
+  const gone = contractOf(1);
+  const asked = serve(SHARES_INSTANCE);
+  const details = await fetchTokenDetails("mainnet", [SHARES, gone]);
+  expect(details).toEqual(
+    new Map([[SHARES, { symbol: "deJTRSY", decimals: 18 }]]),
+  );
+  expect(asked.map((keys) => keys.length)).toEqual([2]);
 });
 
 test("asks for no more at once than a provider answers", async () => {

@@ -15,6 +15,7 @@ import {
   fetchLatestOperations,
   fetchLedger,
   fetchLedgerOperations,
+  fetchNewestTransaction,
   fetchOldestLedger,
   fetchTransaction,
   fetchTransactionEffects,
@@ -524,6 +525,18 @@ export function accountOperationsQuery(
     ],
     queryFn: ({ signal }) =>
       fetchAccountOperations(network, address, limit, cursor, signal),
+    staleTime: LEDGER_CLOSE_MS,
+  });
+}
+
+/** When the newest transaction of an account was, or null without any. */
+export function newestTransactionQuery(network: NetworkId, address: string) {
+  return queryOptions({
+    queryKey: [network, "horizon", "account", address, "newest-transaction"],
+    queryFn: async ({ signal }) => {
+      const page = await fetchNewestTransaction(network, address, signal);
+      return page._embedded.records.at(0)?.created_at ?? null;
+    },
     staleTime: LEDGER_CLOSE_MS,
   });
 }

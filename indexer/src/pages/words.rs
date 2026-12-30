@@ -52,8 +52,12 @@ fn is_hostile(letter: char) -> bool {
   )
 }
 
-/// The two ends of an id, each with so many characters.
+/// The two ends of an id, each with so many characters. A short one stays whole.
 pub fn short(id: &str, visible: usize) -> String {
+  let longest = visible.saturating_mul(2).saturating_add("...".len());
+  if id.len() <= longest {
+    return id.to_owned();
+  }
   let start = id.get(..visible).unwrap_or(id);
   let end = id.len().saturating_sub(visible);
   format!("{start}...{}", id.get(end..).unwrap_or_default())

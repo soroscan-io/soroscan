@@ -24,6 +24,12 @@ test("a project is kept as one, also beside a ledger of the same name", () => {
   expect(loadRecents()).toEqual([project, ledger("42")]);
 });
 
+test("a transaction is kept by its place in a ledger too", () => {
+  const place = { type: "tx" as const, value: "38115806-122" };
+  saveRecent(place);
+  expect(loadRecents()).toEqual([place]);
+});
+
 test("whatever else is in the storage leads nowhere", () => {
   const store = (kept: unknown) =>
     localStorage.setItem(KEY, JSON.stringify(kept));

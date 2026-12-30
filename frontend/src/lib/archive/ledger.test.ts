@@ -8,6 +8,7 @@ import { UnreadableLedgerError } from "./applied";
 import { closeOf, closes, onlyTransactionOf } from "./closes.fixture";
 import { openLedger } from "./ledger";
 import cases from "./ledgers.cases.json";
+import { placeOfToken } from "@/lib/ledger-place";
 
 test.each(cases)(
   "a ledger reads like Horizon tells it: $about",
@@ -54,6 +55,26 @@ test.each(cases)(
     }
   },
 );
+
+test("the places in a ledger are those that Horizon counts by", () => {
+  const all = cases.flatMap(({ ledger, transactions = [] }) =>
+    transactions.map(({ record }) => ({ ledger: ledger.sequence, record })),
+  );
+  expect(
+    all.map(({ record }) => placeOfToken(record.paging_token).place),
+  ).toEqual(expect.arrayContaining([0, 1, 2, 3]));
+  for (const { ledger, record } of all) {
+    const { place } = placeOfToken(record.paging_token);
+    expect(openLedger(closes, ledger).hashAt(place)).toBe(record.hash);
+  }
+});
+
+test("there is nothing after the last place of a ledger", () => {
+  const { hashAt } = openLedger(closes, 12761110);
+  expect(hashAt(3)).toMatch(/^[0-9a-f]{64}$/);
+  expect(hashAt(4)).toBeUndefined();
+  expect(hashAt(-1)).toBeUndefined();
+});
 
 test("every kind of operation is among them", () => {
   const told = cases.flatMap(({ transactions = [] }) =>

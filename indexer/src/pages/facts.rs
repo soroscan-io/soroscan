@@ -107,6 +107,7 @@ impl<'a> Page<'a> {
       | Place::Token(_)
       | Place::TokensNamed(_)
       | Place::Transaction(_)
+      | Place::TransactionAt(_)
       | Place::Ledger(_)
       | Place::Secret(_)
       | Place::Invalid(_)
@@ -139,7 +140,7 @@ impl<'a> Page<'a> {
       Place::TokensNamed(code) => self.tokens_named(code),
       Place::Transaction(hash) => self.transaction(hash),
       Place::Ledger(sequence) => self.ledger(*sequence),
-      Place::Xlm => Said::default(),
+      Place::Xlm | Place::TransactionAt(_) => Said::default(),
       Place::Secret(_) | Place::Invalid(_) | Place::Unknown => {
         let mut body = Markup::default();
         body.raw("<p>If you typed the address, check it for a mistake. If you pasted it, check that all of it was copied.</p>\n");

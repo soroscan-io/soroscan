@@ -8,6 +8,7 @@ use reqwest::Url;
 use stellar_strkey::{Contract, ed25519};
 
 use super::list::is_project_id;
+use crate::history::rows::Position;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Network {
@@ -58,6 +59,8 @@ pub enum Place {
   Token(Token),
   TokensNamed(String),
   Transaction(String),
+  /// One of which only its ledger and its place in there are known.
+  TransactionAt(Position),
   Ledger(u32),
   /// Where the app leads whoever typed one of these into the address bar.
   Secret(&'static str),
@@ -95,7 +98,11 @@ impl Place {
       Self::Token(Token { code, issuer }) => Some(format!("/asset/{code}-{issuer}")),
       Self::TokensNamed(code) => Some(format!("/asset/{code}")),
       Self::Transaction(hash) => Some(format!("/tx/{hash}")),
-      Self::Ledger(0) | Self::Secret(_) | Self::Invalid(_) | Self::Unknown => None,
+      Self::TransactionAt(_)
+      | Self::Ledger(0)
+      | Self::Secret(_)
+      | Self::Invalid(_)
+      | Self::Unknown => None,
       Self::Ledger(sequence) => Some(format!("/ledger/{sequence}")),
     }
   }
@@ -141,6 +148,13 @@ impl Asked {
     let network = of_text.or(of_host).or(of_query);
     let network = network.unwrap_or(Network::Mainnet);
     let is_at_home = network == of_host.unwrap_or(Network::Mainnet);
+    // such places come from the index, which only the main network has
+    let is_placed = matches!(place, Place::TransactionAt(_));
+    let place = if is_placed && network != Network::Mainnet {
+      Place::Invalid(TX_NEEDS)
+    } else {
+      place
+    };
     Self {
       network,
       place,
@@ -172,6 +186,9 @@ fn decoded(part: &str) -> String {
   let text = percent_encoding::percent_decode_str(part).decode_utf8();
   text.map_or_else(|_| part.to_owned(), |text| text.into_owned())
 }
+
+/// What the address of a transaction has to hold.
+const TX_NEEDS: &str = "transaction hash";
 
 // None for a path that is none of the site's own
 fn page_of(parts: &[String], query: &Query) -> Option<Place> {
@@ -210,7 +227,7 @@ fn page_of(parts: &[String], query: &Query) -> Option<Place> {
     ("recovery-phrase", None) => Some(Place::Secret("recovery phrase")),
     ("account", Some(id)) => Some(expected("account address")(id)),
     ("contract", Some(id)) => Some(expected("contract address")(id)),
-    ("tx", Some(id)) => Some(expected("transaction hash")(id)),
+    ("tx", Some(id)) => Some(placed(id).unwrap_or_else(|| expected(TX_NEEDS)(id))),
     ("ledger", Some(id)) => Some(expected("ledger number")(id)),
     ("asset", Some(id)) => Some(match find(id) {
       Some(Place::Xlm) => Place::Xlm,
@@ -219,6 +236,19 @@ fn page_of(parts: &[String], query: &Query) -> Option<Place> {
     }),
     _ => None,
   }
+}
+
+/// So many transactions of one ledger can have a number at Horizon.
+const PLACES: u32 = 1 << 20;
+
+// "ledger-place", and only in the one way in which the app writes it
+fn placed(text: &str) -> Option<Place> {
+  let (ledger, place) = text.split_once('-')?;
+  let position = Position {
+    ledger: ledger.parse().ok().filter(|ledger| *ledger > 0)?,
+    place: place.parse().ok().filter(|place| *place < PLACES)?,
+  };
+  (position.to_string() == text).then_some(Place::TransactionAt(position))
 }
 
 fn is_word(letter: char) -> bool {
@@ -532,6 +562,41 @@ mod tests {
     for path in ["/project/Not%20an%20id", "/project/a--b", "/project/%2F"] {
       assert_eq!(read(path), Place::Project(String::new()), "{path}");
     }
+  }
+
+  #[test]
+  fn a_place_in_a_ledger_is_read_as_the_app_writes_it() {
+    for (text, ledger, place) in [
+      ("38115806-122", 38_115_806, 122),
+      ("3-0", 3, 0),
+      ("4294967295-1048575", u32::MAX, 1_048_575),
+    ] {
+      let wanted = Place::TransactionAt(Position { ledger, place });
+      assert_eq!(wanted.path(), None);
+      for path in [format!("/tx/{text}"), format!("/TX/{text}/")] {
+        assert_eq!(read(&path), wanted, "{path}");
+      }
+    }
+    for text in [
+      "38115806-",
+      "-122",
+      "0-1",
+      "038115806-122",
+      "38115806-0122",
+      "+38115806-122",
+      "38115806-+122",
+      "38115806-122-1",
+      "%2038115806-122",
+      "38115806-122%0A",
+      "4294967296-0",
+      "38115806-1048576",
+    ] {
+      let path = format!("/tx/{text}");
+      assert_eq!(read(&path), Place::Invalid("transaction hash"), "{path}");
+    }
+    let of_testnet = Asked::read("testnet.soroscan.io", "/tx/38115806-122", None);
+    assert_eq!(of_testnet.place, Place::Invalid("transaction hash"));
+    assert_eq!(read("/38115806-122"), Place::Unknown);
   }
 
   #[test]

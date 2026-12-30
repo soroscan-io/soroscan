@@ -248,6 +248,7 @@ impl Pages {
       | Place::Contract(_)
       | Place::Xlm
       | Place::TokensNamed(_)
+      | Place::TransactionAt(_)
       | Place::Secret(_)
       | Place::Invalid(_)
       | Place::Unknown => return None,

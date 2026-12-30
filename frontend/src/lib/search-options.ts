@@ -1,10 +1,13 @@
 import type { AssetRef } from "@/lib/horizon/client";
+import { indexerAvailable } from "@/lib/indexer/client";
 import {
   findNames,
   findProjects,
   type Labels,
   type ReportedWebsite,
 } from "@/lib/labels";
+import { readPlace } from "@/lib/ledger-place";
+import { ACTIVE_NETWORK } from "@/lib/network";
 import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { classifySearch, isExact, type Destination } from "@/lib/search";
 import type { Problem } from "@/lib/search-problem";
@@ -29,6 +32,11 @@ function placesFor(
   labels: Labels,
   wellKnown: AssetRef[],
 ): SearchOptions {
+  const place = text.trim();
+  // only with an index a transaction has a page under its place in a ledger
+  if (indexerAvailable(ACTIVE_NETWORK) && readPlace(place) !== undefined) {
+    return { options: [{ type: "tx", value: place }] };
+  }
   const target = classifySearch(text);
   if (target.type !== "unknown" && isExact(target)) {
     return { options: [target] };

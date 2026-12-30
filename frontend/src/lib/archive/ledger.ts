@@ -38,6 +38,8 @@ export interface ArchivedLedger {
   operations: () => OperationRecord[];
   /** a fee bump is found by its own hash and by that of the one inside */
   find: (hash: string) => ArchivedTransaction | undefined;
+  /** which transaction stands at a place, counted from 0 */
+  hashAt: (place: number) => string | undefined;
 }
 
 function countOperations(transactions: AppliedTransaction[]): number {
@@ -110,5 +112,6 @@ export function openLedger(
         }
       );
     },
+    hashAt: (place) => transactions[place]?.hash,
   };
 }

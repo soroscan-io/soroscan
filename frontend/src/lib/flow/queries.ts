@@ -113,6 +113,8 @@ export interface Payments {
   count: number;
   first?: Mark;
   last?: Mark;
+  /** the first that merged the account itself into another one */
+  merge?: Mark;
   /** there are more payments than the ones read */
   hasMore: boolean;
 }
@@ -146,6 +148,12 @@ export function paymentsQuery(
         count: records.length,
         first: markOf(records[0]),
         last: markOf(records.at(-1)),
+        merge: markOf(
+          records.find(
+            ({ type, account }) =>
+              type === "account_merge" && account === address,
+          ),
+        ),
         hasMore,
       };
     },

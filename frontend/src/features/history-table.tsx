@@ -2,6 +2,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 import { ChevronLeft, ChevronRight, FileCodeCorner } from "lucide-react";
@@ -14,6 +15,7 @@ import {
   DataRow,
   DataTable,
   NoValue,
+  SkeletonRows,
   TableSkeleton,
   type Column,
 } from "@/components/data-table";
@@ -65,6 +67,8 @@ interface HistoryProps {
   account?: string;
   /** all rows are calls of one contract, so each says which function it was */
   isOneContract?: boolean;
+  /** none of the rows knows its fee */
+  hasNoFees?: boolean;
 }
 
 // the first column to go where the others need its room
@@ -74,6 +78,7 @@ function columnsOf({
   isBrief,
   account,
   isOneContract,
+  hasNoFees,
 }: HistoryProps): Column[] {
   return [
     {
@@ -86,7 +91,7 @@ function columnsOf({
     ...(account === undefined
       ? []
       : [{ label: "In or out", numeric: true, tight: true, below: true }]),
-    ...(isBrief
+    ...(isBrief || hasNoFees
       ? []
       : [{ label: "Fee", numeric: true, tight: true, className: FEE }]),
     { label: "Age", title: <WhenSwitch />, numeric: true, tight: true },
@@ -116,6 +121,14 @@ export function HistoryRowsSkeleton({
   ...props
 }: HistoryProps & { rows: number }) {
   return <TableSkeleton columns={columnsOf(props)} rows={rows} stacks />;
+}
+
+/** The rest of a table, for as long as it is on its way. */
+export function MoreRowsSkeleton({
+  rows,
+  ...props
+}: HistoryProps & { rows: number }) {
+  return <SkeletonRows columns={columnsOf(props)} rows={rows} stacks />;
 }
 
 // the header of the table comes to rest under the pager: the site header
@@ -241,7 +254,7 @@ export function Pager({
  * open and the trace has been fetched. Among calls of one contract, only
  * who called and with what is left to say.
  */
-function CallLine({
+export function CallLine({
   record,
   op,
   isOneContract,
@@ -322,16 +335,10 @@ function BalanceMoves({ entry }: { entry: HistoryEntry }) {
   );
 }
 
-function HistoryDetail({
-  entry,
-  invokes,
-  invoker,
-}: {
-  entry: HistoryEntry;
-  invokes: boolean;
-  invoker: string;
-}) {
+function Steps({ entry }: { entry: HistoryEntry }) {
   const { hash, archivedIn } = entry;
+  const [record] = entry.operations;
+  const invokes = isContractInvocation(record);
   // the meta ages out of RPC retention in about a week, and after that the
   // only trace left is the one rebuilt from the envelope's authorization
   // entries. That is what the transaction page does, so this asks for the
@@ -397,7 +404,11 @@ function HistoryDetail({
             {/* a tree rebuilt from authorization data is not the execution,
                 and saying so belongs wherever the tree is shown */}
             {trace.source === "auth" ? <AuthTraceNote /> : null}
-            <CallTree calls={trace.calls} invoker={invoker} continuation />
+            <CallTree
+              calls={trace.calls}
+              invoker={record.source_account}
+              continuation
+            />
             <StateChanges label="State changes" changes={trace.stateChanges} />
             <StorageLifetimes
               label="Storage lifetime"
@@ -438,6 +449,44 @@ function HistoryDetail({
   );
 }
 
+/** What an open row shows of its transaction, and the way to the rest. */
+export function EntryDetail({
+  entry,
+  withFee,
+}: {
+  entry: HistoryEntry;
+  /** for a table without a column for it */
+  withFee?: boolean;
+}) {
+  return (
+    <>
+      <Steps entry={entry} />
+      {/* the row answers what happened; everything else about the
+          transaction, resources and fee split included, lives on
+          its own page, and this is the way there */}
+      <p className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-muted-foreground">
+        <Link
+          to={pathOf(entry)}
+          className="inline-flex items-center gap-2 transition-colors hover:text-foreground"
+        >
+          Open transaction
+          <span className="font-mono text-link">
+            {truncateMiddle(entry.hash, 8)}
+          </span>
+        </Link>
+        {withFee ? (
+          <span>
+            Fee{" "}
+            <span className="font-mono">
+              <Fee record={entry.operations[0]} />
+            </span>
+          </span>
+        ) : null}
+      </p>
+    </>
+  );
+}
+
 const MOST_SHOWN = 2;
 
 function Movements({ movements }: { movements: Movement[] }) {
@@ -466,7 +515,30 @@ function Movements({ movements }: { movements: Movement[] }) {
 }
 
 /** What a transaction brought the account or took from it, at a glance. */
-function InOrOut({
+export function InOrOutCell({
+  movements,
+  className,
+  children,
+}: {
+  movements?: Movement[];
+  className?: string;
+  /** stands there as long as it is not known */
+  children: ReactNode;
+}) {
+  return (
+    <DataCell
+      numeric
+      tight
+      below
+      className={cn(className, movements?.length === 0 && "stacked:hidden")}
+    >
+      {movements === undefined ? children : <Movements movements={movements} />}
+    </DataCell>
+  );
+}
+
+/** The same for one whose records are there, or else its effects. */
+export function InOrOut({
   entry,
   account,
   className,
@@ -485,27 +557,22 @@ function InOrOut({
     effects.data !== undefined && effects.data.length < MAX_TX_EFFECTS
       ? effects.data
       : undefined;
-  const movements = told ?? (all && movementsFor(all, account));
   return (
-    <DataCell
-      numeric
-      tight
-      below
-      className={cn(className, movements?.length === 0 && "stacked:hidden")}
+    <InOrOutCell
+      movements={told ?? (all && movementsFor(all, account))}
+      className={className}
     >
-      {movements !== undefined ? (
-        <Movements movements={movements} />
-      ) : effects.isPending ? (
+      {effects.isPending ? (
         <ValueBar className="ms-auto w-28" />
       ) : (
         <span className="text-muted-foreground">not known</span>
       )}
-    </DataCell>
+    </InOrOutCell>
   );
 }
 
 /** What kind of transaction a row is, or which function of one contract. */
-function TypeTag({
+export function TypeTag({
   op,
   failed,
   isOneContract,
@@ -534,7 +601,7 @@ function TypeTag({
 
 // a tag is taller than the line of text beside it, which begins that much
 // lower to be on one height with the words in the tag
-const BESIDE_TAG = "pt-[13.5px] align-top";
+export const BESIDE_TAG = "pt-[13.5px] align-top";
 
 interface RowProps extends Omit<HistoryProps, "isBrief"> {
   entry: HistoryEntry;
@@ -591,13 +658,101 @@ function Age({ entry }: { entry: HistoryEntry }) {
 }
 
 /**
- * What one transaction did, closed. A contract call reads as the call
- * itself, the way the call tree opens on the transaction page; a classic
- * transaction reads as a sentence. The row opens into the full detail,
- * which is the only part that needs a request of its own, so it is made
- * when the reader asks for it and not before. Shared between the account
- * page's history and the contract page's invocations, since both are one
- * transaction per row either way.
+ * What one transaction did, closed, which opens into what is behind it. The
+ * sentence beside the tag starts where the steps below it hang from.
+ */
+export function OpeningRow({
+  tag,
+  inOrOut,
+  fee,
+  age,
+  detail,
+  isOpen,
+  onToggle,
+  onPointerEnter,
+  summary,
+  children,
+}: {
+  /** what kind of thing it was, in a column of its own so the tags line up */
+  tag: ReactNode;
+  /** a cell, in a list about one account */
+  inOrOut: ReactNode;
+  /** left out in a table without a column for it */
+  fee?: ReactNode;
+  age: ReactNode;
+  detail: ReactNode;
+  isOpen: boolean;
+  onToggle: (isOpen: boolean) => void;
+  onPointerEnter?: () => void;
+  /** the part that opens and closes it */
+  summary?: Ref<HTMLElement>;
+  /** what it did in one sentence */
+  children: ReactNode;
+}) {
+  return (
+    <DataRow>
+      <DataCell tight className="align-top" onPointerEnter={onPointerEnter}>
+        {tag}
+      </DataCell>
+      <DataCell below className={BESIDE_TAG} onPointerEnter={onPointerEnter}>
+        <details
+          className="group"
+          open={isOpen}
+          onToggle={(event) => onToggle(event.currentTarget.open)}
+        >
+          <summary
+            ref={summary}
+            className="flex cursor-pointer list-none items-start gap-2"
+          >
+            <ChevronRight
+              className="mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
+            {children}
+          </summary>
+          {/* the disclosure marker holds a column of its own in the summary
+              above, so the body starts under the label rather than under the
+              marker: one chevron plus the gap after it */}
+          <div className="ps-[1.375rem]">{isOpen ? detail : null}</div>
+        </details>
+      </DataCell>
+      {inOrOut}
+      {fee === undefined ? null : (
+        <DataCell
+          numeric
+          tight
+          className={cn(BESIDE_TAG, FEE, "font-mono text-muted-foreground")}
+        >
+          {fee}
+        </DataCell>
+      )}
+      <DataCell numeric tight className={BESIDE_TAG}>
+        {age}
+      </DataCell>
+    </DataRow>
+  );
+}
+
+/** Charged once for a transaction, which each of its records comes with. */
+export function Fee({ record }: { record?: OperationRecord }) {
+  const fee = record?.transaction?.fee_charged;
+  return fee === undefined ? (
+    // like the ones in the other columns, which are not among digits
+    <span className="font-sans">
+      <NoValue />
+    </span>
+  ) : (
+    `${formatXlmDisplay(fee)} XLM`
+  );
+}
+
+/**
+ * A contract call reads as the call itself, the way the call tree opens on
+ * the transaction page; a classic transaction reads as a sentence. The detail
+ * is the only part that needs requests of its own, so they are made when the
+ * reader asks for it and not before. Shared between the account page's history
+ * and the contract page's invocations, since both are one transaction per row
+ * either way.
  */
 export function HistoryRow({
   entry,
@@ -605,12 +760,11 @@ export function HistoryRow({
   isOneContract,
   family,
 }: RowProps) {
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const client = useQueryClient();
   const record = entry.operations[0];
   const { op, failed } = presentEntry(entry);
   const invokes = isContractInvocation(record);
-  const fee = record.transaction?.fee_charged;
   // pointing at a row is the reader saying they might open it, and the two
   // cheap requests behind it are worth making then rather than on the click.
   // The trace is not among them: for an old transaction it pulls a whole
@@ -627,90 +781,45 @@ export function HistoryRow({
   };
 
   return (
-    <DataRow>
-      {/* what kind of thing this was, in a column of its own so the tags
-          line up and the sentence beside them still starts where the tree
-          below it hangs from */}
-      <DataCell tight className="align-top" onPointerEnter={warm}>
+    <OpeningRow
+      tag={
         <TypeTag
           op={op}
           failed={failed}
           isOneContract={isOneContract}
           family={family}
         />
-      </DataCell>
-      <DataCell below className={BESIDE_TAG} onPointerEnter={warm}>
-        <details
-          className="group"
-          onToggle={(event) => setOpen(event.currentTarget.open)}
-        >
-          <summary className="flex cursor-pointer list-none items-start gap-2">
-            <ChevronRight
-              className="mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
-              aria-hidden="true"
-            />
-            {invokes ? (
-              // arguments can run on for many lines, so a closed row shows
-              // their start
-              <CallLine
-                record={record}
-                op={op}
-                isOneContract={isOneContract}
-                className="line-clamp-2 group-open:line-clamp-none"
-              />
-            ) : (
-              <ActionSummary op={op} opCount={sizeOf(entry)} />
-            )}
-          </summary>
-          {/* the disclosure marker holds a column of its own in the summary
-              above, so the body starts under the label rather than under the
-              marker: one chevron plus the gap after it */}
-          <div className="ps-[1.375rem]">
-            {open ? (
-              <>
-                <HistoryDetail
-                  entry={entry}
-                  invokes={invokes}
-                  invoker={record.source_account}
-                />
-                {/* the row answers what happened; everything else about the
-                    transaction, resources and fee split included, lives on
-                    its own page, and this is the way there */}
-                <Link
-                  to={pathOf(entry)}
-                  className="mt-3 inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  Open transaction
-                  <span className="font-mono text-link">
-                    {truncateMiddle(entry.hash, 8)}
-                  </span>
-                </Link>
-              </>
-            ) : null}
-          </div>
-        </details>
-      </DataCell>
-      {account === undefined ? null : (
-        <InOrOut
-          entry={entry}
-          account={account}
-          // an open row says it again below the steps
-          className={cn(BESIDE_TAG, open && "stacked:hidden")}
+      }
+      inOrOut={
+        account === undefined ? null : (
+          <InOrOut
+            entry={entry}
+            account={account}
+            // an open row says it again below the steps
+            className={cn(BESIDE_TAG, isOpen && "stacked:hidden")}
+          />
+        )
+      }
+      fee={<Fee record={record} />}
+      age={<Age entry={entry} />}
+      detail={<EntryDetail entry={entry} />}
+      isOpen={isOpen}
+      onToggle={setIsOpen}
+      onPointerEnter={warm}
+    >
+      {invokes ? (
+        // arguments can run on for many lines, so a closed row shows
+        // their start
+        <CallLine
+          record={record}
+          op={op}
+          isOneContract={isOneContract}
+          className="line-clamp-2 group-open:line-clamp-none"
         />
+      ) : (
+        <ActionSummary op={op} opCount={sizeOf(entry)} />
       )}
-      <DataCell
-        numeric
-        tight
-        className={cn(BESIDE_TAG, FEE, "font-mono text-muted-foreground")}
-      >
-        {/* the fee is charged once for the transaction, not per operation,
-            and rides along with it in the same request */}
-        {fee === undefined ? <NoValue /> : `${formatXlmDisplay(fee)} XLM`}
-      </DataCell>
-      <DataCell numeric tight className={BESIDE_TAG}>
-        <Age entry={entry} />
-      </DataCell>
-    </DataRow>
+    </OpeningRow>
   );
 }
 

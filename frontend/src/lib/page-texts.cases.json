@@ -585,6 +585,16 @@
       "canonical": "https://soroscan.io/ledger/60123456"
     },
     {
+      "path": "/tx/38115806-122",
+      "title": "Transaction 38115806-122 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded."
+    },
+    {
+      "path": "/tx/4294967295-1048575",
+      "title": "Transaction 429496...048575 - Soroscan",
+      "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded."
+    },
+    {
       "path": "/tx/060123456",
       "title": "Ledger 60123456 - Soroscan",
       "description": "Stellar ledger 60123456 on Soroscan: transactions, operations, and close time.",
@@ -630,6 +640,14 @@
     },
     {
       "path": "/tx/zzzz",
+      "title": "Not a valid transaction hash - Soroscan"
+    },
+    {
+      "path": "/tx/38115806-0122",
+      "title": "Not a valid transaction hash - Soroscan"
+    },
+    {
+      "path": "/tx/38115806-1048576",
       "title": "Not a valid transaction hash - Soroscan"
     },
     {
@@ -681,6 +699,10 @@
       "path": "/tx/a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4c6d8e0a2b4?network=testnet",
       "title": "Transaction a2b4c6...e0a2b4 - Soroscan",
       "description": "A Stellar transaction on Soroscan: operations, Soroban contract events, and fees, decoded."
+    },
+    {
+      "path": "/tx/38115806-122?network=testnet",
+      "title": "Not a valid transaction hash - Soroscan"
     },
     {
       "path": "/ledger/60123456?network=testnet",

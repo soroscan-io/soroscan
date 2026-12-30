@@ -21,7 +21,8 @@ export function useCursorPages(): CursorPages {
   const [visited, setVisited] = useState<string[]>([]);
 
   const next = useCallback((token: string) => {
-    setVisited((pages) => [...pages, token]);
+    // until the next page is there, a second click asks for the same one
+    setVisited((pages) => (pages.at(-1) === token ? pages : [...pages, token]));
   }, []);
 
   const back = useCallback(() => {
