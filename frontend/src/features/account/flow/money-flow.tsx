@@ -8,6 +8,8 @@ import { UntrustedText } from "@/components/untrusted-text";
 import { FlowView } from "@/features/account/flow/flow-view";
 import { useFlow, type Flow } from "@/features/account/flow/use-flow";
 import { LookAlikeWarning } from "@/features/account/flow/warning";
+import { HORIZON_SPAN, IS_INDEXED } from "@/features/account/use-history-page";
+import { TabLink } from "@/features/entity-shell";
 import { MAX_PAGES } from "@/lib/flow/link";
 import { codeOf, count, formatMinute } from "@/lib/flow/text";
 import { issuerOf } from "@/lib/flow/transfers";
@@ -106,7 +108,7 @@ function ReadingLine({ flow }: { flow: Flow }) {
       <p>
         {payments.hasMore
           ? `Based on the last ${read}, back to ${back}.`
-          : `Based on ${read}, all that the public history still has, back to ${back}.`}
+          : `Based on ${read} in ${HORIZON_SPAN}, back to ${back}.`}
       </p>
       {canReadMore ? (
         <Button
@@ -191,8 +193,9 @@ export function MoneyFlow({ address }: { address: string }) {
   if (flow.start.data !== undefined && flow.assets.length === 0) {
     return (
       <p className="text-muted-foreground">
-        There is no money to follow: the public history has no payments of this
-        account.
+        There is no money to follow: this account has no payments in{" "}
+        {HORIZON_SPAN}.{" "}
+        {IS_INDEXED ? <TabLink tab="history">Full history</TabLink> : null}
       </p>
     );
   }

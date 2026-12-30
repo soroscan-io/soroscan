@@ -1,6 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { askOrOpen, findArchived } from "./archive-queries";
+import {
+  askOrOpen,
+  findArchived,
+  placedTransactionQuery,
+} from "./archive-queries";
 import { resetFailoverState } from "./failover";
 import { BeforeHistoryError, NotFoundError } from "./horizon/client";
 import { batch, hash, ledger } from "./ledger-lake.fixture";
@@ -118,6 +122,32 @@ test("a ledger is read once for all that is asked about it", async () => {
   ]);
 
   expect(asked.toSorted()).toEqual([String(ledger), "index"]);
+});
+
+test("a transaction is found by its place alone", async () => {
+  const asked = live({ archive: { [ledger]: file } });
+  const shared = client();
+  const query = (place: number) =>
+    shared.fetchQuery(placedTransactionQuery("mainnet", { ledger, place }));
+
+  const entry = await query(0);
+
+  expect(entry).toMatchObject({ hash, archivedIn: ledger });
+  expect(entry.operations).toHaveLength(1);
+  expect(entry.operations[0].transaction_hash).toBe(hash);
+  await expect(query(1)).rejects.toThrow(NotFoundError);
+  expect(asked).toEqual([String(ledger)]);
+});
+
+test("a place says nothing when its ledger cannot be read", async () => {
+  live({ archive: { [ledger]: broken } });
+  const at = (sequence: number) =>
+    client().fetchQuery(
+      placedTransactionQuery("mainnet", { ledger: sequence, place: 0 }),
+    );
+
+  await expect(at(ledger)).rejects.toThrow("503");
+  await expect(at(ELSEWHERE)).rejects.toThrow(NotFoundError);
 });
 
 test("a ledger named by mistake does not hold the hash, and is no answer", async () => {

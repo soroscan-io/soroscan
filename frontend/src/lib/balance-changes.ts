@@ -63,7 +63,7 @@ function movementOf(
 }
 
 /** One total per holder and asset, without those that cancel out. */
-function settle(movements: Movement[]): Movement[] {
+export function settle(movements: Movement[]): Movement[] {
   const totals = new Map<string, Movement>();
   for (const { holder, assetCode, assetIssuer, stroops } of movements) {
     // two assets can share a code and differ only by issuer

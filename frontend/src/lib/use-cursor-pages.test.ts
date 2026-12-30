@@ -21,6 +21,19 @@ test("each page forward carries the token it was opened with", () => {
   expect(result.current.depth).toBe(2);
 });
 
+test("asking twice for the next page opens it once", () => {
+  const { result } = renderHook(() => useCursorPages());
+
+  act(() => {
+    result.current.next("100");
+    result.current.next("100");
+  });
+  expect(result.current.depth).toBe(1);
+
+  act(() => result.current.back());
+  expect(result.current.atStart).toBe(true);
+});
+
 test("going back returns to the cursor of the page before, not to the start", () => {
   const { result } = renderHook(() => useCursorPages());
 

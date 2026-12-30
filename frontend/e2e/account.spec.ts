@@ -11,6 +11,7 @@ import {
   INDEXER,
   labelWith,
   LEDGER_ARCHIVE,
+  numbered,
   RPC_PROVIDERS,
   sideways,
 } from "./hermetic";
@@ -23,7 +24,7 @@ const MISSING = "GAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCF6M";
 const MUXED =
   "MADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOAAAAAAAAAAAAG4HM";
 const MALFORMED = "GBDVX4VELCDSQ54KQJYTNHXAHFLBCA77ZY2USQBM4CSHTTV7DME7KALE";
-// did nothing for longer than the public history goes back
+// did nothing for longer than Horizon goes back
 const SILENT = "GBNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFV3TR";
 
 const CONTRACT_SCVAL =
@@ -106,8 +107,6 @@ function account() {
 function operations(cursor?: string) {
   const base = cursor === undefined ? 0 : 100;
   const aged = {
-    id: "aged",
-    paging_token: String(275000000000000000n + BigInt(base + 2000)),
     transaction_hash: AGED_HASH,
     type: "invoke_host_function",
     source_account: G,
@@ -122,8 +121,6 @@ function operations(cursor?: string) {
     ],
   };
   const invocation = {
-    id: "invoke",
-    paging_token: String(275000000000000000n + BigInt(base + 1000)),
     transaction_hash: CONTRACT_HASH,
     type: "invoke_host_function",
     source_account: G,
@@ -138,8 +135,6 @@ function operations(cursor?: string) {
     ],
   };
   const payments = Array.from({ length: 18 }, (_, index) => ({
-    id: String(base + index),
-    paging_token: String(275000000000000000n + BigInt(base + index)),
     transaction_hash:
       index < 3
         ? "beef".repeat(16)
@@ -153,7 +148,8 @@ function operations(cursor?: string) {
     amount: `${base + index + 1}.0000000`,
     asset_type: "native",
   }));
-  return { _embedded: { records: [invocation, aged, ...payments] } };
+  const records = numbered([invocation, aged, ...payments], 64_000_000 - base);
+  return { _embedded: { records } };
 }
 
 // what one row opens into
@@ -489,6 +485,42 @@ test("the page leads with how old an account is and who opened it", async ({
   );
 });
 
+test("an account can be active for others after all that it did itself", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-08-24T12:00:00Z"));
+  let newest = "2026-08-24T11:30:00Z";
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      new URL(route.request().url()).pathname.endsWith("/transactions")
+        ? route.fulfill({
+            json: { _embedded: { records: [{ created_at: newest }] } },
+          })
+        : route.fallback(),
+    );
+  }
+  const onlyForOthers = /this account only sent or paid for transactions of/;
+  const latest = panel(page, "Latest activity");
+
+  // all of its own is from 10:00
+  await page.goto(`/account/${G}`);
+  await expect(headline(page, "Last activity")).toContainText("30m ago");
+  await expect(latest).toContainText("After these, this account only sent");
+
+  // a ledger can close between the two questions
+  newest = "2026-08-24T10:00:05Z";
+  await page.reload();
+  await expect(headline(page, "Last activity")).toContainText("1h ago");
+  await expect(latest.locator("tbody tr")).toHaveCount(5);
+  await expect(latest).not.toContainText(onlyForOthers);
+
+  await page.goto(`/account/${SILENT}`);
+  await expect(headline(page, "Last activity")).toContainText("1h ago");
+  await expect(latest).toContainText(
+    "In the last year or so this account only sent or paid for transactions of others.",
+  );
+});
+
 test("an account older than the history is dated by the ledger archive", async ({
   page,
 }) => {
@@ -519,7 +551,15 @@ test("an account older than the history is dated by the ledger archive", async (
     headline(page, "Opened").getByRole("link", { name: old.by }),
   ).toBeVisible();
   await expect(headline(page, "Last activity")).toContainText(
-    "none in the available history",
+    "none in the last year or so",
+  );
+
+  const latest = panel(page, "Latest activity");
+  await expect(latest).toContainText("No activity in the last year or so.");
+  await latest.getByRole("link", { name: "Full history" }).click();
+  await expect(page.getByRole("tab", { name: "History" })).toHaveAttribute(
+    "aria-selected",
+    "true",
   );
 });
 
@@ -1228,7 +1268,7 @@ test("an amount that a list leaves open is read from its transaction", async ({
   const [PASSED_ON, CLOSED, WAITING, LONG] = ["a1", "b2", "c3", "d4"].map(
     (part) => part.repeat(32),
   );
-  const steps = [
+  const operations = [
     {
       of: 2,
       hash: PASSED_ON,
@@ -1242,9 +1282,7 @@ test("an amount that a list leaves open is read from its transaction", async ({
     { of: 1, hash: WAITING, type: "manage_sell_offer", amount: "5" },
     // the page ends within this one
     { of: 3, hash: LONG, type: "payment", from: G, amount: "200", ...xlm },
-  ].map(({ of: size, hash, ...step }, index) => ({
-    id: String(900 - index),
-    paging_token: String(900 - index),
+  ].map(({ of: size, hash, ...step }) => ({
     transaction_hash: hash,
     transaction: {
       fee_charged: "100",
@@ -1273,7 +1311,7 @@ test("an amount that a list leaves open is read from its transaction", async ({
         part === "effects"
           ? effects[id]
           : list === "accounts" && part === "operations"
-            ? steps
+            ? numbered(operations, 64_000_000)
             : undefined;
       return records === undefined
         ? route.fallback()
@@ -1353,6 +1391,7 @@ test("the ring of the keyboard stays away from a tab that is clicked", async ({
   await history.click();
   expect(await ring(history)).toBe("none");
   await expect(page.getByRole("row").nth(1)).toContainText("harvest(");
+  await expect(page.getByText("Back to")).toBeVisible();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(history).toBeFocused();
@@ -1610,9 +1649,19 @@ test("an unfunded address says so instead of failing", async ({ page }) => {
   await expect(page.getByRole("tab")).toHaveCount(0);
 });
 
-test("an account that was silent for long has no history, not a broken one", async ({
+test("an account that nobody knows a transaction of has no history, not a broken one", async ({
   page,
 }) => {
+  await page.route(INDEXER, (route) =>
+    route.fulfill({
+      json: {
+        transactions: [],
+        left_out: 0,
+        first_ledger: 2,
+        last_ledger: 66_239_999,
+      },
+    }),
+  );
   await page.goto(`/account/${SILENT}?tab=history`);
 
   await expect(

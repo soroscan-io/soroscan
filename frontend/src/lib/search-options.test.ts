@@ -26,6 +26,13 @@ test("something exact has one meaning", () => {
   });
 });
 
+test("a place in a ledger leads to its transaction", () => {
+  const found = { options: [{ type: "tx", value: "38115806-122" }] };
+  expect(read("38115806-122")).toEqual(found);
+  expect(read(" 38115806-122\n")).toEqual(found);
+  expect(read("38115806-122-1").options).toEqual([]);
+});
+
 test("a name leads to its address before any token of that name", () => {
   expect(read("kraken")).toEqual({
     options: [

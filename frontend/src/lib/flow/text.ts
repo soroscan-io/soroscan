@@ -91,7 +91,7 @@ export function emptyText(side: Side, asset: string, isStart: boolean) {
   }
   return side === "out"
     ? `No ${code} has left this account since the money arrived.`
-    : `No ${code} reached this account before that.`;
+    : `No earlier ${code} payment to this account was found.`;
 }
 
 /** A length of time, to the nearest whole minute, hour, day or year. */

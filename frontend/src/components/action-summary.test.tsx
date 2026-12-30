@@ -1,11 +1,13 @@
 import { cleanup, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { ActionSummary } from "./action-summary";
-import { presentOperation } from "@/lib/activity";
+import { presentOperation, type PrimaryOp } from "@/lib/activity";
 import { Brief } from "@/lib/brief";
 import { MAX_AMOUNT } from "@/lib/format";
 import type { OperationRecord } from "@/lib/horizon/client";
+import type { PastTransaction } from "@/lib/indexer/client";
 import { USDC } from "@/lib/market";
+import { presentPast } from "@/lib/past";
 import { renderInApp } from "@/test-app";
 
 const G1 = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
@@ -13,7 +15,7 @@ const G2 = "GAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSH7S";
 
 function sentenceOf(
   op: Partial<OperationRecord>,
-  { isBrief = false, opCount = 1 } = {},
+  options?: { isBrief?: boolean; opCount?: number },
 ): string {
   const record: OperationRecord = {
     id: "1",
@@ -23,9 +25,13 @@ function sentenceOf(
     type: "payment",
     ...op,
   };
+  return read(presentOperation(record), options);
+}
+
+function read(op: PrimaryOp, { isBrief = false, opCount = 1 } = {}): string {
   renderInApp(
     <Brief value={isBrief}>
-      <ActionSummary op={presentOperation(record)} opCount={opCount} />
+      <ActionSummary op={op} opCount={opCount} />
     </Brief>,
   );
   // the sentence renders as flex pieces, so the readable form is the
@@ -412,4 +418,217 @@ test("a failed swap shows the limits its sender set, not the zero that moved", (
       amount: "0.8400000",
     }),
   ).toMatch(/tried to swap up to 6 XLM .*for 0.84 USDC/);
+});
+
+const ABC = `ABC-${G2}`;
+const CONTRACT = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+
+function pastSentenceOf(past: Partial<PastTransaction>): string {
+  return read(
+    presentPast({
+      ledger: 38115806,
+      place: 122,
+      closedAt: "2021-11-04T09:12:41Z",
+      succeeded: true,
+      kind: "payment",
+      operations: 1,
+      source: G1,
+      ...past,
+    }),
+  );
+}
+
+const ONE = "10000000";
+
+test.each<[string, Partial<PastTransaction>, string]>([
+  [
+    "a payment",
+    { other: G2, sent: { token: "XLM", amount: "1234567890001" } },
+    "sent 123,456.789 XLM stellar.org to",
+  ],
+  [
+    "a swap",
+    {
+      kind: "path_payment",
+      other: G1,
+      sent: { token: "XLM", amount: "50000000" },
+      received: { token: ABC, amount: "1" },
+    },
+    "swapped 5 XLM stellar.org for 0.0000001 ABC GAEQ...SH7S",
+  ],
+  [
+    "a conversion for somebody else",
+    {
+      kind: "path_payment",
+      other: G2,
+      sent: { token: ABC, amount: ONE },
+      received: { token: "XLM", amount: ONE },
+    },
+    "swapped 1 ABC GAEQ...SH7S for 1 XLM stellar.org to",
+  ],
+  [
+    "a trip around the market",
+    {
+      kind: "path_payment",
+      other: G1,
+      sent: { token: "XLM", amount: "50000000" },
+      received: { token: "XLM", amount: "50100000" },
+    },
+    "traded 5 XLM stellar.org in a circle and got 5.01 XLM stellar.org back",
+  ],
+  [
+    "a trade",
+    {
+      kind: "offer",
+      other: G2,
+      sent: { token: ABC, amount: "30000000" },
+      received: { token: "XLM", amount: "70000000" },
+    },
+    "traded 3 ABC GAEQ...SH7S for 7 XLM stellar.org",
+  ],
+  ["an offer that nobody took", { kind: "offer" }, "changed its DEX offers"],
+  [
+    "a trustline",
+    {
+      kind: "change_trust",
+      other: G2,
+      sent: { token: ABC, amount: "9223372036854775807" },
+    },
+    "trusted ABC GAEQ...SH7S from",
+  ],
+  [
+    "a trustline that is given up",
+    { kind: "change_trust", other: G2, sent: { token: ABC, amount: "0" } },
+    "removed the ABC GAEQ...SH7S trustline issued by",
+  ],
+  [
+    "a trustline for a pool, of which the limit is not known",
+    {
+      kind: "change_trust",
+      other: "LA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUPUI",
+    },
+    "changed a trustline",
+  ],
+  [
+    "a merge",
+    { kind: "account_merge", other: G2, sent: { token: "XLM", amount: ONE } },
+    "closed its account and gave all its XLM to",
+  ],
+  [
+    "a new account",
+    { kind: "create_account", other: G2, sent: { token: "XLM", amount: ONE } },
+    "created account with 1 XLM stellar.org",
+  ],
+  [
+    "a payout of inflation",
+    { kind: "inflation", sent: { token: "XLM", amount: "18732215000000" } },
+    "started the weekly payout of 1,873,221.5 XLM stellar.org",
+  ],
+  [
+    "a payment to claim",
+    {
+      kind: "create_claimable_balance",
+      other: G2,
+      sent: { token: ABC, amount: ONE },
+    },
+    "set aside 1 ABC GAEQ...SH7S for somebody to claim",
+  ],
+  [
+    "a claim",
+    { kind: "claim_claimable_balance", received: { token: ABC, amount: ONE } },
+    "claimed 1 ABC GAEQ...SH7S that was waiting",
+  ],
+  [
+    "a clawback",
+    { kind: "clawback", other: G2, received: { token: ABC, amount: ONE } },
+    "lost 1 ABC GAEQ...SH7S to its issuer, who took it back",
+  ],
+  [
+    "a clawback of what nobody had claimed",
+    { kind: "clawback", received: { token: ABC, amount: ONE } },
+    "took back 1 ABC GAEQ...SH7S that was waiting",
+  ],
+  [
+    "a deposit into a pool",
+    {
+      kind: "pool_deposit",
+      other: "LA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUPUI",
+      sent: { token: "XLM", amount: ONE },
+      received: { token: ABC, amount: "20000000" },
+    },
+    "added 1 XLM stellar.org and 2 ABC GAEQ...SH7S to a liquidity pool",
+  ],
+  [
+    "a withdrawal from a pool",
+    {
+      kind: "pool_withdraw",
+      sent: { token: "XLM", amount: ONE },
+      received: { token: ABC, amount: "20000000" },
+    },
+    "took 1 XLM stellar.org and 2 ABC GAEQ...SH7S out of a liquidity pool",
+  ],
+  [
+    "a new contract",
+    { kind: "create_contract", other: CONTRACT },
+    "created the contract",
+  ],
+  [
+    "somebody who pays the deposits of another one",
+    { kind: "sponsoring", other: G2 },
+    "began to pay the deposits of",
+  ],
+  ["settings", { kind: "set_options" }, "changed the settings of its account"],
+  [
+    "a kind that came up later",
+    { kind: "plant_a_tree" },
+    "performed plant a tree",
+  ],
+])("the index tells of %s", (_, past, sentence) => {
+  expect(pastSentenceOf(past)).toBe(sentence);
+});
+
+test.each<[string, Partial<PastTransaction>, string]>([
+  [
+    "a swap that had no price",
+    {
+      kind: "path_payment",
+      other: G1,
+      sent: { token: "XLM", amount: ONE },
+      received: { token: ABC },
+    },
+    "tried to swap 1 XLM stellar.org for ABC GAEQ...SH7S",
+  ],
+  [
+    "a round trip that did not pay",
+    {
+      kind: "path_payment",
+      other: G1,
+      sent: { token: "XLM", amount: ONE },
+      received: { token: "XLM" },
+    },
+    "tried to trade 1 XLM stellar.org in a circle",
+  ],
+  [
+    "a converted payment of the same token",
+    {
+      kind: "path_payment",
+      other: G2,
+      sent: { token: "XLM", amount: ONE },
+      received: { token: "XLM" },
+    },
+    "tried to send 1 XLM stellar.org to",
+  ],
+  [
+    "a payment in a token that cannot exist",
+    { other: G2, sent: { token: "\ufffd\ufffd-nobody", amount: ONE } },
+    "tried to send a payment",
+  ],
+  [
+    "a deposit",
+    { kind: "pool_deposit" },
+    "tried to add tokens to a liquidity pool",
+  ],
+  ["an offer", { kind: "offer" }, "tried to change its DEX offers"],
+])("the index tells of %s, which failed", (_, past, sentence) => {
+  expect(pastSentenceOf({ ...past, succeeded: false })).toBe(sentence);
 });

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useRef } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { Address } from "@/components/address";
 import { AssetLink } from "@/components/asset-link";
@@ -21,8 +21,11 @@ import { WebsiteNotice } from "@/components/website";
 import { When, WhenSwitch } from "@/components/when";
 import { About, DataEntries } from "@/features/account/about";
 import { Balances } from "@/features/account/balances";
+import { History } from "@/features/account/history";
 import { Issued } from "@/features/account/issued";
 import { AccountStats, AccountStatsSkeleton } from "@/features/account/stats";
+import { useEnd } from "@/features/account/use-end";
+import { HORIZON_SPAN, IS_INDEXED } from "@/features/account/use-history-page";
 import { AddressShell } from "@/features/address-shell";
 import { KindBar, KindBarSkeleton } from "@/features/kind-bar";
 import { TabLink, ValueBar, type EntityTab } from "@/features/entity-shell";
@@ -30,9 +33,7 @@ import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
 import {
   BriefRow,
-  HistoryRow,
   HistoryRowsSkeleton,
-  HistorySkeleton,
   HistoryTable,
   PagedPanel,
   Pager,
@@ -41,10 +42,12 @@ import {
 import { useKinds } from "@/features/use-kinds";
 import { assetCodeOf } from "@/lib/activity";
 import { codeQuery } from "@/lib/code-query";
-import { paymentsQuery } from "@/lib/flow/queries";
 import { formatMinute, formatSpan } from "@/lib/flow/text";
-import { formatDecimalDisplay } from "@/lib/format";
+import { formatDay, formatDecimalDisplay } from "@/lib/format";
+import { pastTransactionsQuery } from "@/lib/history-queries";
+import { isFromStart, reaches } from "@/lib/indexer/client";
 import { markOf, projectOf, reportOfWebsite, useLabels } from "@/lib/labels";
+import type { LastSign } from "@/lib/last-sign";
 import { accountText } from "@/lib/page-texts";
 import { useSeo } from "@/lib/seo";
 import {
@@ -57,6 +60,8 @@ import {
   accountOffersQuery,
   accountOperationsQuery,
   accountQuery,
+  newestTransactionQuery,
+  oldestLedgerQuery,
 } from "@/lib/queries";
 import { resolveMuxed, type MuxedAddress } from "@/lib/muxed";
 import { readId } from "@/lib/search";
@@ -195,10 +200,27 @@ function spanOf(rows: PresentedEntry[]): string | undefined {
     : formatSpan(newest - oldest);
 }
 
+// both are asked for at the same time, but a ledger can close in between
+const SAME_TIME_MS = 60_000;
+
+/** Whether an account only sent or paid for what came after its operations. */
+function isForOthers(newest: string | null = null, operation?: string) {
+  return (
+    newest !== null &&
+    (operation === undefined ||
+      Date.parse(newest) - Date.parse(operation) > SAME_TIME_MS)
+  );
+}
+
+const FOR_OTHERS = "this account only sent or paid for transactions of others";
+
 /** What the account has been doing: at a glance, then the last few things. */
 function LatestActivity({ address }: { address: string }) {
   const page = useQuery(
     accountOperationsQuery(ACTIVE_NETWORK, address, GLANCE),
+  );
+  const { data: newest } = useQuery(
+    newestTransactionQuery(ACTIVE_NETWORK, address),
   );
   const records = page.data?._embedded.records;
   const rows = useMemo(
@@ -207,6 +229,7 @@ function LatestActivity({ address }: { address: string }) {
   );
   const kinds = useKinds(rows);
   const span = spanOf(rows);
+  const isQuiet = isForOthers(newest, records?.at(0)?.created_at);
   return (
     <Panel
       title="Latest activity"
@@ -216,7 +239,9 @@ function LatestActivity({ address }: { address: string }) {
           : `How its last ${rows.length} transactions divide${span === undefined ? "" : `, all within ${span}`}.`
       }
       action={
-        rows.length === 0 ? null : <TabLink tab="history">Full history</TabLink>
+        rows.length > 0 || IS_INDEXED ? (
+          <TabLink tab="history">Full history</TabLink>
+        ) : null
       }
     >
       {page.isPending ? (
@@ -228,7 +253,9 @@ function LatestActivity({ address }: { address: string }) {
         <PartNotLoaded what="what it did last" query={page} />
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground">
-          The public history has no activity of this account.
+          {isQuiet
+            ? `In ${HORIZON_SPAN} ${FOR_OTHERS}.`
+            : `No activity in ${HORIZON_SPAN}.`}
         </p>
       ) : (
         <div className="flex flex-col gap-4">
@@ -245,6 +272,9 @@ function LatestActivity({ address }: { address: string }) {
                 />
               ))}
           </HistoryTable>
+          {isQuiet ? (
+            <p className="text-muted-foreground">After these, {FOR_OTHERS}.</p>
+          ) : null}
         </div>
       )}
     </Panel>
@@ -278,71 +308,6 @@ function Details({
         <Issued address={account.account_id} />
       </Columns>
     </>
-  );
-}
-
-function History({ address }: { address: string }) {
-  const pages = useCursorPages();
-  const top = useRef<HTMLDivElement>(null);
-  const page = useQuery(
-    accountOperationsQuery(ACTIVE_NETWORK, address, HISTORY_PAGE, pages.cursor),
-  );
-  const client = useQueryClient();
-  const records = page.data?._embedded.records;
-  const entries =
-    records === undefined ? undefined : groupByTransaction(records);
-  const nextCursor =
-    records?.length === HISTORY_PAGE
-      ? entries?.[entries.length - 1]?.lastToken
-      : undefined;
-
-  // one page ahead is one request that is almost always wanted next, so it
-  // is fetched while the reader is still on this one
-  useEffect(() => {
-    if (nextCursor === undefined) {
-      return;
-    }
-    void client.prefetchQuery(
-      accountOperationsQuery(ACTIVE_NETWORK, address, HISTORY_PAGE, nextCursor),
-    );
-  }, [client, address, nextCursor]);
-
-  if (page.isPending) {
-    return <HistorySkeleton account={address} />;
-  }
-  if (page.isError) {
-    return <PartNotLoaded what="the history of this account" query={page} />;
-  }
-  if (records === undefined || entries === undefined || entries.length === 0) {
-    return (
-      <Message>
-        {pages.cursor === undefined
-          ? "The public history has no activity of this account."
-          : "No activity on this page of the account's history."}
-      </Message>
-    );
-  }
-  return (
-    <PagedPanel ref={top}>
-      <Pager
-        pages={pages}
-        records={records.length}
-        pageSize={HISTORY_PAGE}
-        lastToken={entries[entries.length - 1]?.lastToken}
-        onMove={() => top.current?.scrollIntoView({ block: "start" })}
-      />
-      <div className="rows-in">
-        <HistoryTable account={address}>
-          {entries.map((entry) => (
-            <HistoryRow
-              key={entry.hash + entry.lastToken}
-              entry={entry}
-              account={address}
-            />
-          ))}
-        </HistoryTable>
-      </div>
-    </PagedPanel>
   );
 }
 
@@ -393,16 +358,57 @@ function MoneyFlowTab({ address }: { address: string }) {
   return <MoneyFlow address={address} />;
 }
 
-function NoAccount({ address }: { address: string }) {
+/** Says that an account is gone, and no more about when than is known. */
+function Gone({ at, isClosing }: LastSign) {
+  return (
+    <p className="text-muted-foreground">
+      {isClosing
+        ? `This account was closed on ${formatMinute(at)}. What it did before that is still here.`
+        : `There is no account at this address now. Its last known transaction was on ${formatMinute(at)}.`}
+    </p>
+  );
+}
+
+function NoAccount({
+  address,
+  search,
+}: {
+  address: string;
+  /** what went through everything that is older than the history of Horizon */
+  search: UseQueryResult<LastSign | null>;
+}) {
+  const { data: index } = useQuery({
+    ...pastTransactionsQuery(ACTIVE_NETWORK, address),
+    enabled: IS_INDEXED,
+  });
+  const { data: oldest } = useQuery({
+    ...oldestLedgerQuery(ACTIVE_NETWORK),
+    enabled: IS_INDEXED,
+  });
+  const isNew =
+    index !== undefined &&
+    oldest !== undefined &&
+    isFromStart(index) &&
+    reaches(index, oldest.sequence);
+  // without the index nothing is older than what Horizon has
+  const start =
+    search.isError && oldest
+      ? formatDay(Date.parse(oldest.closed_at))
+      : "the oldest records that Soroscan can reach";
   return (
     <Missing
       found={{ type: "account", value: address }}
       title="There is no account at this address"
+      next={
+        search.isError ? (
+          <PartNotLoaded what="older records" query={search} />
+        ) : undefined
+      }
     >
       <p>
         An address becomes an account when somebody sends the first XLM to it,
-        usually at least 1 XLM. Nobody has done that yet, or the account was
-        closed before the oldest records that Soroscan can reach.
+        usually at least 1 XLM. Nobody has done that yet
+        {isNew ? "." : `, or the account was closed before ${start}.`}
       </p>
       <p>
         If you expected something here, compare the first and the last
@@ -422,19 +428,13 @@ function Account({ id }: { id: string }) {
   const account = useQuery(accountQuery(ACTIVE_NETWORK, ledgerAddress));
   const isReported = labels?.reports.has(ledgerAddress) ?? false;
   const website = reportOfWebsite(labels, account.data?.home_domain ?? "");
-  // nothing can pay or be paid by an account that does not exist, so one
-  // with payments was closed, and the last of them is when
   const isMissing = account.error instanceof NotFoundError;
-  const past = useQuery({
-    ...paymentsQuery(ACTIVE_NETWORK, {
-      address: ledgerAddress,
-      order: "desc",
-      pages: 1,
-    }),
-    enabled: isMissing,
-  });
+  const { last, isPending, payments, search } = useEnd(
+    ledgerAddress,
+    isMissing,
+  );
   const isUnknown =
-    isMissing && past.isSuccess && past.data.first === undefined;
+    isMissing && !isPending && last === undefined && payments.isSuccess;
   useSeo({
     ...accountText(
       id,
@@ -444,21 +444,20 @@ function Account({ id }: { id: string }) {
     noindex: isUnknown || !IS_LASTING,
   });
 
-  const activity: EntityTab[] = [
-    {
-      value: "history",
-      label: "History",
-      content: <History address={ledgerAddress} />,
-    },
-    {
-      value: "flow",
-      label: "Money flow",
-      content: <MoneyFlowTab address={ledgerAddress} />,
-    },
-  ];
+  const history: EntityTab = {
+    value: "history",
+    label: "History",
+    content: <History address={ledgerAddress} />,
+  };
+  const flow: EntityTab = {
+    value: "flow",
+    label: "Money flow",
+    content: <MoneyFlowTab address={ledgerAddress} />,
+  };
   const allTabs = (details: ReactNode): EntityTab[] => [
     { value: "details", label: "Details", content: details },
-    ...activity,
+    history,
+    flow,
     {
       value: "offers",
       label: "Offers",
@@ -467,25 +466,21 @@ function Account({ id }: { id: string }) {
   ];
 
   let tabs: EntityTab[] | undefined;
-  let closed: ReactNode;
+  let end: ReactNode;
   let message: ReactNode;
-  if (account.isPending || (isMissing && past.isPending)) {
+  if (account.isPending || isPending) {
     tabs = allTabs(<DetailsSkeleton />);
   } else if (account.isSuccess) {
     tabs = allTabs(<Details account={account.data} muxed={muxed} />);
+  } else if (isMissing && last) {
+    // money is followed through the payments that Horizon still has
+    tabs = payments.data?.count === 0 ? [history] : [history, flow];
+    end = <Gone {...last} />;
   } else if (isUnknown) {
-    message = <NoAccount address={ledgerAddress} />;
-  } else if (past.data?.first === undefined) {
-    message = (
-      <NotLoaded what="this account" query={isMissing ? past : account} />
-    );
+    message = <NoAccount address={ledgerAddress} search={search} />;
   } else {
-    tabs = activity;
-    closed = (
-      <p className="text-muted-foreground">
-        This account was closed on {formatMinute(past.data.first.at)}. What it
-        did before that is still here.
-      </p>
+    message = (
+      <NotLoaded what="this account" query={isMissing ? payments : account} />
     );
   }
 
@@ -499,7 +494,7 @@ function Account({ id }: { id: string }) {
           {isReported || website === undefined ? null : (
             <WebsiteNotice website={website} whose="that this account names" />
           )}
-          {closed}
+          {end}
         </>
       }
       tabs={tabs}

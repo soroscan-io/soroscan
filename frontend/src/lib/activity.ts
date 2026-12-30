@@ -46,11 +46,16 @@ const OP_PRESENTATIONS: Record<string, { label: string; family: OpFamily }> = {
   clawback: { label: "Clawback", family: "transfer" },
   clawback_claimable_balance: { label: "Clawback", family: "transfer" },
   invoke_host_function: { label: "Contract call", family: "contract" },
+  create_contract: { label: "New contract", family: "contract" },
+  upload_contract_code: { label: "Upload code", family: "contract" },
   extend_footprint_ttl: { label: "Extend TTL", family: "contract" },
   restore_footprint: { label: "Restore data", family: "contract" },
   manage_sell_offer: { label: "DEX offer", family: "dex" },
   manage_buy_offer: { label: "DEX offer", family: "dex" },
   create_passive_sell_offer: { label: "DEX offer", family: "dex" },
+  // an offer of which only the outcome is known: a trade or none
+  trade: { label: "DEX offer", family: "dex" },
+  change_offers: { label: "DEX offer", family: "dex" },
   liquidity_pool_deposit: { label: "LP deposit", family: "dex" },
   liquidity_pool_withdraw: { label: "LP withdraw", family: "dex" },
   change_trust: { label: "Trustline", family: "config" },
@@ -64,6 +69,31 @@ const OP_PRESENTATIONS: Record<string, { label: string; family: OpFamily }> = {
   revoke_sponsorship: { label: "Sponsorship", family: "config" },
   inflation: { label: "Inflation", family: "config" },
 };
+
+/** What a list calls an operation of this type, and how it looks there. */
+export function presentType(
+  type: string,
+): Pick<PrimaryOp, "type" | "label" | "family"> {
+  const preset = OP_PRESENTATIONS[type];
+  return {
+    type,
+    label: preset?.label ?? sanitizeChainText(type).replace(/_/g, " "),
+    family: preset?.family ?? "other",
+  };
+}
+
+/**
+ * One asset in and another out is a swap. The same asset on both sides is a
+ * payment that merely took a route.
+ */
+export function presentRoute(op: PrimaryOp): PrimaryOp {
+  const isSwap =
+    op.assetCode !== undefined &&
+    op.sourceAssetCode !== undefined &&
+    (op.assetCode !== op.sourceAssetCode ||
+      op.assetIssuer !== op.sourceAssetIssuer);
+  return isSwap ? { ...op, label: "Swap", family: "dex" } : op;
+}
 
 function amountOf(value: string | undefined): string | undefined {
   return value !== undefined && /^\d+(\.\d+)?$/.test(value) ? value : undefined;
@@ -83,19 +113,10 @@ export function assetCodeOf(
 const INVOKE_CONTRACT_FN = "HostFunctionTypeHostFunctionTypeInvokeContract";
 
 /** What the operation that runs contracts can do besides calling one. */
-const CONTRACT_SETUPS: Record<string, { type: string; label: string }> = {
-  HostFunctionTypeHostFunctionTypeCreateContract: {
-    type: "create_contract",
-    label: "New contract",
-  },
-  HostFunctionTypeHostFunctionTypeCreateContractV2: {
-    type: "create_contract",
-    label: "New contract",
-  },
-  HostFunctionTypeHostFunctionTypeUploadContractWasm: {
-    type: "upload_contract_code",
-    label: "Upload code",
-  },
+const CONTRACT_SETUPS: Record<string, string> = {
+  HostFunctionTypeHostFunctionTypeCreateContract: "create_contract",
+  HostFunctionTypeHostFunctionTypeCreateContractV2: "create_contract",
+  HostFunctionTypeHostFunctionTypeUploadContractWasm: "upload_contract_code",
 };
 
 /** True when the operation calls a contract function (not wasm upload or deploy). */
@@ -112,7 +133,7 @@ function presentInvoke(op: OperationRecord, base: PrimaryOp): PrimaryOp {
   if (setup !== undefined) {
     return {
       ...base,
-      ...setup,
+      ...presentType(setup),
       from: op.source_account,
       to: op.address || undefined,
       toHint: "contract",
@@ -161,14 +182,8 @@ function claimableCodeOf(asset: string | undefined): string | undefined {
 }
 
 export function presentOperation(op: OperationRecord): PrimaryOp {
-  const preset = OP_PRESENTATIONS[op.type];
   const failed = op.transaction_successful === false;
-  const base = {
-    type: op.type,
-    label: preset?.label ?? sanitizeChainText(op.type).replace(/_/g, " "),
-    family: preset?.family ?? ("other" as OpFamily),
-    ...(failed ? { failed } : {}),
-  };
+  const base = { ...presentType(op.type), ...(failed ? { failed } : {}) };
   switch (op.type) {
     case "payment":
       return {
@@ -183,37 +198,27 @@ export function presentOperation(op: OperationRecord): PrimaryOp {
     // payment in one asset paid for with another when it does not
     case "path_payment_strict_send":
     case "path_payment_strict_receive": {
-      const assetCode = assetCodeOf(op.asset_type, op.asset_code);
-      const sourceAssetCode = assetCodeOf(
-        op.source_asset_type,
-        op.source_asset_code,
-      );
-      // one asset in and another out is a swap; the same asset on both
-      // sides is a payment that merely took a route
-      const swapped =
-        assetCode !== undefined &&
-        sourceAssetCode !== undefined &&
-        (assetCode !== sourceAssetCode ||
-          op.asset_issuer !== op.source_asset_issuer);
       // Horizon reports the side the market would have decided as zero when
       // the payment failed; the limit the sender set on it is the real figure
       const minimum = failed ? amountOf(op.destination_min) : undefined;
       const maximum = failed ? amountOf(op.source_max) : undefined;
-      return {
+      return presentRoute({
         ...base,
-        ...(swapped ? { label: "Swap", family: "dex" as const } : {}),
         from: op.from,
         to: op.to,
         amount: minimum ?? amountOf(op.amount),
         ...(minimum === undefined ? {} : { amountIsMinimum: true }),
-        assetCode,
+        assetCode: assetCodeOf(op.asset_type, op.asset_code),
         assetIssuer: op.asset_issuer,
         sourceAmount: maximum ?? amountOf(op.source_amount),
         ...(maximum === undefined ? {} : { sourceAmountIsMaximum: true }),
-        sourceAssetCode,
+        sourceAssetCode: assetCodeOf(
+          op.source_asset_type,
+          op.source_asset_code,
+        ),
         sourceAssetIssuer: op.source_asset_issuer,
         hops: op.path?.length,
-      };
+      });
     }
     case "create_account":
       return {

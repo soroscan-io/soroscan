@@ -60,6 +60,30 @@ test("what a closed account held is read from its transaction", async () => {
   expect(asked).toHaveLength(2);
 });
 
+test("the merge of the account itself is told apart from those into it", async () => {
+  const merge = (id: bigint, account: string, into: string) => ({
+    ...payment(id),
+    type: "account_merge",
+    account,
+    into,
+    created_at: `2026-12-0${id}T00:00:00Z`,
+  });
+  const into = merge(9n, CLOSED, ME);
+  horizonWith(() => [
+    into,
+    payment(8n),
+    merge(7n, ME, CLOSED),
+    merge(5n, ME, CLOSED),
+  ]);
+  await expect(read()).resolves.toMatchObject({
+    first: { id: "9" },
+    merge: { id: "7", at: "2026-12-07T00:00:00Z" },
+  });
+
+  horizonWith(() => [into, payment(8n)]);
+  expect((await read()).merge).toBeUndefined();
+});
+
 test("reading further goes on after the last payment, until there are no more", async () => {
   const newest = 284303624992325633n;
   const page = Array.from({ length: 200 }, (_, i) =>

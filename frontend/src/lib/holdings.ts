@@ -169,10 +169,11 @@ const MOST_DECIMALS = 38; // an amount has no more digits than that
 
 const DETAILS = ["metadata", "meta"];
 
+/** What is known of a token by the contract that keeps it. */
+export type TokenDetails = Pick<Holding, "asset" | "symbol" | "decimals">;
+
 /** What a token says about itself, in the places where most of them do. */
-function describe(
-  instance: InstanceEntry,
-): Pick<Holding, "asset" | "symbol" | "decimals"> {
+function describe(instance: InstanceEntry): TokenDetails {
   const asset = tokenOf(instance);
   if (asset !== undefined) {
     return { asset, decimals: ASSET_DECIMALS };
@@ -196,11 +197,12 @@ function describe(
   };
 }
 
-async function fetchDescriptions(
+/** Asks some contracts about the token of each. Those that are gone are left out. */
+export async function fetchTokenDetails(
   network: NetworkId,
   tokens: string[],
   signal?: AbortSignal,
-) {
+): Promise<Map<string, TokenDetails>> {
   const xdr: Xdr = await import("@stellar/stellar-sdk/xdr");
   const keys = await Promise.all(tokens.map(contractInstanceKey));
   const found = await readAll(network, keys, signal);
@@ -208,7 +210,7 @@ async function fetchDescriptions(
     found.map(async (dataXdr) => {
       const instance = await decodeContractInstance(dataXdr);
       const { contract } = readEntry(xdr, dataXdr);
-      return [contract, instance && describe(instance)] as const;
+      return [contract, instance ? describe(instance) : {}] as const;
     }),
   );
   return new Map(described);
@@ -244,13 +246,13 @@ export async function fetchHoldings(
   const unknown = balances
     .map(({ token }) => token)
     .filter((token) => tokens.get(token) === undefined);
-  const descriptions = await fetchDescriptions(network, unknown, signal);
+  const details = await fetchTokenDetails(network, unknown, signal);
   const held = balances.map((balance): Holding => {
     const asset = tokens.get(balance.token);
     return {
       ...balance,
       ...(asset === undefined
-        ? descriptions.get(balance.token)
+        ? details.get(balance.token)
         : { asset, decimals: ASSET_DECIMALS }),
     };
   });

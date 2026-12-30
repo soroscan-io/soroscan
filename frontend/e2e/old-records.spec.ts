@@ -1,11 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import cases from "../src/lib/archive/ledgers.cases.json" with { type: "json" };
-import { batch } from "../src/lib/archive/ledgers.fixture";
 import {
   blockLiveHosts,
   HORIZON_PROVIDERS,
   INDEXER,
-  LEDGER_ARCHIVE,
+  openArchive,
   RPC_PROVIDERS,
 } from "./hermetic";
 
@@ -35,24 +33,6 @@ function horizonOfToday(route: Route) {
   return pathname.startsWith("/ledgers/")
     ? route.fulfill({ status: 410, json: { status: 410 } })
     : route.fulfill({ status: 404, json: { status: 404 } });
-}
-
-/** The archive with the ledgers of the fixture. Tells which were read. */
-async function openArchive(page: Page) {
-  const read: number[] = [];
-  const held = new Set(cases.map(({ ledger }) => ledger.sequence));
-  await page.route(LEDGER_ARCHIVE, (route) => {
-    const sequence = Number(/--(\d+)\.xdr/.exec(route.request().url())?.[1]);
-    if (!held.has(sequence)) {
-      return route.fulfill({ status: 404 });
-    }
-    read.push(sequence);
-    return route.fulfill({
-      body: Buffer.from(batch),
-      contentType: "application/octet-stream",
-    });
-  });
-  return read;
 }
 
 /** An index that knows these transactions, and every ledger up to the last. */

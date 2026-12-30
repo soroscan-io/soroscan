@@ -188,6 +188,9 @@ test("money can be followed from account to account, up to an exchange", async (
   await page.goto(`/account/${ME}`);
   await page.getByRole("tab", { name: "Money flow" }).click();
 
+  await expect(
+    page.getByText("Based on 5 payments in the last year or so, back to Aug"),
+  ).toBeVisible();
   await expect(page.getByText("Received5,000 XLM")).toBeVisible();
   await expect(page.getByText("Sent4,500 XLM")).toBeVisible();
   await expect(
@@ -383,9 +386,29 @@ test("what an account did before it was closed can still be seen", async ({
   ).toContainText("1.49 XLM");
 });
 
-test("an account without payments says so", async ({ page }) => {
+test("an account without recent payments leads to its whole history", async ({
+  page,
+}) => {
   await page.goto(`/account/${USDC.asset_issuer}?tab=flow`);
-  await expect(page.getByText("There is no money to follow")).toBeVisible();
+  await expect(
+    page.getByText(
+      "There is no money to follow: this account has no payments in the last year or so.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Full history" }).click();
+  await expect(page).toHaveURL(`/account/${USDC.asset_issuer}?tab=history`);
+});
+
+test("where a trail back ends, older payments are not ruled out", async ({
+  page,
+}) => {
+  await page.goto(`/account/${ME}?tab=flow`);
+  await page
+    .getByRole("button", { name: `Follow the money back to ${short(BOSS)}` })
+    .click();
+  await expect(
+    page.getByText("No earlier XLM payment to this account was found."),
+  ).toBeVisible();
 });
 
 test("on a phone the trail is a list that never scrolls sideways", async ({

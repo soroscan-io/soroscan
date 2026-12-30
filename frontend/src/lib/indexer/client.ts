@@ -1,4 +1,5 @@
 import { fetchJsonWithFailover, UpstreamError } from "@/lib/failover";
+import { readPlace, type LedgerPlace } from "@/lib/ledger-place";
 import { NETWORKS, type NetworkId } from "@/lib/network";
 import {
   isPostQuantumKind,
@@ -142,12 +143,27 @@ export async function fetchContractTransactions(
   };
 }
 
-/** Where the index found a hash, among all ledgers from first to last. */
-export interface TransactionLedgers {
-  /** it keeps a part of each hash, so another one can be in there instead */
-  ledgers: number[];
+/** The ledgers that the index has, without a gap from the first to the last. */
+export interface IndexedLedgers {
   firstLedger: number;
   lastLedger: number;
+}
+
+const FIRST_USED_LEDGER = 3; // there are no transactions before it
+
+export function isFromStart({ firstLedger }: IndexedLedgers): boolean {
+  return firstLedger <= FIRST_USED_LEDGER;
+}
+
+/** Whether the index goes on until another history begins, or further. */
+export function reaches({ lastLedger }: IndexedLedgers, oldest: number) {
+  return lastLedger + 1 >= oldest;
+}
+
+/** Where the index found a hash. */
+export interface TransactionLedgers extends IndexedLedgers {
+  /** it keeps a part of each hash, so another one can be in there instead */
+  ledgers: number[];
 }
 
 /** The caller must validate the hash shape before interpolating it. */
@@ -173,6 +189,171 @@ export async function fetchTransactionLedgers(
     throw new UpstreamError("indexer: malformed response body");
   }
   return { ledgers, firstLedger, lastLedger };
+}
+
+/** How much of a token went one way. */
+export interface PastAmount {
+  /** XLM, CODE-ISSUER or the contract of a token; its code is untrusted text */
+  token: string;
+  /** in the smallest unit; missing where a failed transaction left it open */
+  amount?: string;
+}
+
+/** A transaction as the index keeps it, which tells its main operation. */
+export interface PastTransaction extends LedgerPlace {
+  closedAt: string;
+  succeeded: boolean;
+  /** what the main operation was; there can be kinds this site has no name for */
+  kind: string;
+  /** how many operations there are in all */
+  operations: number;
+  /** the account that the main operation acts for */
+  source: string;
+  other?: string;
+  sent?: PastAmount;
+  received?: PastAmount;
+  functionName?: string;
+}
+
+/** Some transactions of one account. */
+export interface PastTransactionsPage extends IndexedLedgers {
+  /** newest first */
+  transactions: PastTransaction[];
+  /** the place that everything on the next page is older than, if there is one */
+  next?: string;
+  /**
+   * how many the index does not list, in the whole history, of those whose
+   * main operation was the account's own. What failed or only placed an offer
+   * can be missing uncounted where the account sent or paid for it only
+   */
+  leftOut: number;
+  /** when the last of its ledgers closed */
+  lastClosedAt?: string;
+  /** the oldest one of the account that is listed */
+  first?: PastTransaction;
+}
+
+export interface PastTransactionsQuery {
+  /** a place, to go on with what is older */
+  before?: string;
+  /** RFC 3339 upper bound on the ledger close time */
+  to?: string;
+}
+
+/**
+ * What an account did or took part in since the first ledger, newest first.
+ * The caller must validate the address shape before interpolating it.
+ */
+export async function fetchAccountTransactions(
+  network: NetworkId,
+  address: string,
+  { before, to }: PastTransactionsQuery = {},
+  signal?: AbortSignal,
+): Promise<PastTransactionsPage> {
+  const params = new URLSearchParams({ limit: String(INDEXER_PAGE) });
+  if (before !== undefined) {
+    params.set("before", before);
+  }
+  if (to !== undefined) {
+    params.set("to", to);
+  }
+  const body = await indexerGet<{
+    transactions: Entry[];
+    next: string | null;
+    left_out: number;
+    first_ledger: number;
+    last_ledger: number;
+    last_closed_at: string | null;
+    first: Entry | null;
+  }>(network, `/accounts/${address}/transactions?${params}`, signal);
+  const {
+    transactions,
+    left_out: leftOut,
+    first_ledger: firstLedger,
+    last_ledger: lastLedger,
+  } = body;
+  const next = body.next ?? undefined;
+  const lastClosedAt = body.last_closed_at ?? undefined;
+  if (
+    !Array.isArray(transactions) ||
+    !isCount(leftOut) ||
+    !isCount(firstLedger) ||
+    !isCount(lastLedger) ||
+    !(next === undefined || isPlace(next)) ||
+    !(lastClosedAt === undefined || isMoment(lastClosedAt))
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  const page = {
+    transactions: transactions.map(readPastTransaction),
+    next,
+    leftOut,
+    firstLedger,
+    lastLedger,
+    lastClosedAt,
+    first: body.first == null ? undefined : readPastTransaction(body.first),
+  };
+  const newest = page.transactions.at(0);
+  if (to && newest && Date.parse(newest.closedAt) > Date.parse(to)) {
+    // a server that does not know this bound passes over it in silence
+    throw new UpstreamError("indexer: no answer for this time");
+  }
+  return page;
+}
+
+function isPlace(value: unknown): value is string {
+  return typeof value === "string" && readPlace(value) !== undefined;
+}
+
+function isTextOrNone(value: unknown): value is string | null | undefined {
+  return value == null || typeof value === "string";
+}
+
+function readPastTransaction(entry: Entry): PastTransaction {
+  const { ledger, place, closed_at: closedAt, succeeded, kind } = entry;
+  const { operations, source, other, function: functionName } = entry;
+  if (
+    !isPlace(`${ledger}-${place}`) ||
+    !isCount(ledger) ||
+    !isCount(place) ||
+    !isMoment(closedAt) ||
+    typeof succeeded !== "boolean" ||
+    typeof kind !== "string" ||
+    !isCount(operations) ||
+    typeof source !== "string" ||
+    !isTextOrNone(other) ||
+    !isTextOrNone(functionName)
+  ) {
+    throw new UpstreamError("indexer: malformed entry");
+  }
+  return {
+    ledger,
+    place,
+    closedAt,
+    succeeded,
+    kind,
+    operations,
+    source,
+    other: other ?? undefined,
+    sent: readPastAmount(entry.sent),
+    received: readPastAmount(entry.received),
+    functionName: functionName ?? undefined,
+  };
+}
+
+function readPastAmount(value: unknown): PastAmount | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  const { token, amount } = value as Entry;
+  if (
+    typeof token !== "string" ||
+    !isTextOrNone(amount) ||
+    (amount != null && !/^\d+$/.test(amount))
+  ) {
+    throw new UpstreamError("indexer: malformed amount");
+  }
+  return { token, amount: amount ?? undefined };
 }
 
 export interface MadeSignature {

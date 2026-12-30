@@ -1,5 +1,7 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { StrKey } from "@stellar/stellar-sdk/base";
+import cases from "../src/lib/archive/ledgers.cases.json" with { type: "json" };
+import { batch } from "../src/lib/archive/ledgers.fixture";
 import { answerFrom } from "../src/lib/ledger-entry.fixture";
 
 export const RPC_PROVIDERS = [
@@ -78,6 +80,38 @@ export async function keepInLedger(
         : route.fallback();
     });
   }
+}
+
+/** The archive with the ledgers of the fixture. Tells which were read. */
+export async function openArchive(page: Page): Promise<number[]> {
+  const read: number[] = [];
+  const held = new Set(cases.map(({ ledger }) => ledger.sequence));
+  await page.route(LEDGER_ARCHIVE, (route) => {
+    const sequence = Number(/--(\d+)\.xdr/.exec(route.request().url())?.[1]);
+    if (!held.has(sequence)) {
+      return route.fulfill({ status: 404 });
+    }
+    read.push(sequence);
+    return route.fulfill({
+      body: Buffer.from(batch),
+      contentType: "application/octet-stream",
+    });
+  });
+  return read;
+}
+
+/** Numbers operations as Horizon does, with a ledger for each transaction. */
+export function numbered<T extends { transaction_hash: string }>(
+  operations: T[],
+  newest: number,
+) {
+  const hashes = operations.map(({ transaction_hash: hash }) => hash);
+  return operations.map((operation, index) => {
+    const start = hashes.indexOf(operation.transaction_hash);
+    const step = BigInt(4096 + index - start + 1);
+    const id = String((BigInt(newest - start) << 32n) + step);
+    return { ...operation, id, paging_token: id };
+  });
 }
 
 /** Something to wait for, and what ends the wait. */

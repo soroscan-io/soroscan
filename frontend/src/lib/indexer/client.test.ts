@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
+  fetchAccountTransactions,
   fetchAssetMeta,
   fetchBusiestContracts,
   fetchContractActivity,
@@ -9,6 +10,8 @@ import {
   fetchTransactionLedgers,
   indexerAvailable,
   INDEXER_PAGE,
+  isFromStart,
+  reaches,
 } from "./client";
 import { resetFailoverState } from "@/lib/failover";
 
@@ -148,6 +151,15 @@ test.each([
   await expect(
     fetchTransactionLedgers("mainnet", "ab".repeat(32)),
   ).rejects.toThrow("malformed");
+});
+
+test("an index is whole from the first ledger that was used until another history begins", () => {
+  const index = { firstLedger: 3, lastLedger: 100 };
+  expect(isFromStart(index)).toBe(true);
+  expect(isFromStart({ ...index, firstLedger: 4 })).toBe(false);
+  expect(reaches(index, 100)).toBe(true);
+  expect(reaches(index, 101)).toBe(true);
+  expect(reaches(index, 102)).toBe(false);
 });
 
 test("says how far the index has read", async () => {
@@ -593,4 +605,147 @@ test("asset meta without a domain is malformed, not partial", async () => {
 
 test("asset meta is a quiet null on a network with no indexer", async () => {
   expect(await fetchAssetMeta("testnet", "AQUA", ISSUER)).toBeNull();
+});
+
+const ACCOUNT = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
+
+const WIRE_PAST = {
+  ledger: 38115806,
+  place: 122,
+  closed_at: "2021-11-04T09:12:41Z",
+  succeeded: true,
+  kind: "path_payment",
+  operations: 100,
+  source: ACCOUNT,
+  other: ISSUER,
+  sent: { token: "XLM", amount: "9223372036854775807" },
+  received: { token: `AQUA-${ISSUER}`, amount: "1" },
+};
+
+const WIRE_PAGE = {
+  transactions: [WIRE_PAST],
+  next: "38115806-122",
+  left_out: 2279,
+  first_ledger: 2,
+  last_ledger: 66239999,
+};
+
+test("asks for the newest transactions of an account and maps the wire shape", async () => {
+  const fetchMock = stubIndexer(200, WIRE_PAGE);
+
+  const page = await fetchAccountTransactions("mainnet", ACCOUNT);
+
+  const url = new URL(String(fetchMock.mock.calls[0][0]));
+  expect(url.pathname).toBe(`/accounts/${ACCOUNT}/transactions`);
+  expect([...url.searchParams]).toEqual([["limit", String(INDEXER_PAGE)]]);
+  expect(page).toEqual({
+    transactions: [
+      {
+        ledger: 38115806,
+        place: 122,
+        closedAt: "2021-11-04T09:12:41Z",
+        succeeded: true,
+        kind: "path_payment",
+        operations: 100,
+        source: ACCOUNT,
+        other: ISSUER,
+        // more than a number can hold
+        sent: { token: "XLM", amount: "9223372036854775807" },
+        received: { token: `AQUA-${ISSUER}`, amount: "1" },
+        functionName: undefined,
+      },
+    ],
+    next: "38115806-122",
+    leftOut: 2279,
+    firstLedger: 2,
+    lastLedger: 66239999,
+    lastClosedAt: undefined,
+    first: undefined,
+  });
+});
+
+test("goes on below a place, or begins at a time", async () => {
+  const fetchMock = stubIndexer(200, { ...WIRE_PAGE, transactions: [] });
+
+  await fetchAccountTransactions("mainnet", ACCOUNT, { before: "38115806-0" });
+  await fetchAccountTransactions("mainnet", ACCOUNT, {
+    to: "2019-12-31T23:59:59Z",
+  });
+
+  const asked = fetchMock.mock.calls.map(([url]) => {
+    const { searchParams } = new URL(String(url));
+    return [searchParams.get("before"), searchParams.get("to")];
+  });
+  expect(asked).toEqual([
+    ["38115806-0", null],
+    [null, "2019-12-31T23:59:59Z"],
+  ]);
+});
+
+test("takes what a newer index says besides", async () => {
+  const first = { ...WIRE_PAST, ledger: 3, place: 0, kind: "create_account" };
+  stubIndexer(200, {
+    ...WIRE_PAGE,
+    next: null,
+    last_closed_at: "2026-12-28T20:58:05Z",
+    first,
+  });
+
+  const page = await fetchAccountTransactions("mainnet", ACCOUNT);
+
+  expect(page.next).toBeUndefined();
+  expect(page.lastClosedAt).toBe("2026-12-28T20:58:05Z");
+  expect(page.first).toMatchObject({ ledger: 3, place: 0 });
+});
+
+test("an index that does not know the time it was asked for has no answer", async () => {
+  stubIndexer(200, WIRE_PAGE);
+
+  await expect(
+    fetchAccountTransactions("mainnet", ACCOUNT, {
+      to: "2019-12-31T23:59:59Z",
+    }),
+  ).rejects.toThrowError(/no answer for this time/);
+});
+
+test("a failed one can leave open how much it was about", async () => {
+  stubIndexer(200, {
+    ...WIRE_PAGE,
+    transactions: [
+      { ...WIRE_PAST, succeeded: false, sent: { token: "XLM" }, other: null },
+    ],
+  });
+
+  const { transactions } = await fetchAccountTransactions("mainnet", ACCOUNT);
+
+  expect(transactions[0].sent).toEqual({ token: "XLM", amount: undefined });
+  expect(transactions[0].other).toBeUndefined();
+});
+
+test.each([
+  ["no list", { transactions: undefined }],
+  ["no first ledger", { first_ledger: undefined }],
+  ["a next page that is no place", { next: "17" }],
+  ["a time that is none", { last_closed_at: "yesterday" }],
+  ["an entry without a place", { transactions: [{ ...WIRE_PAST, place: -1 }] }],
+  ["a ledger in quotes", { transactions: [{ ...WIRE_PAST, ledger: "3" }] }],
+  [
+    "an amount that is a number",
+    {
+      transactions: [{ ...WIRE_PAST, sent: { token: "XLM", amount: 5 } }],
+    },
+  ],
+  [
+    "an amount that is not whole",
+    {
+      transactions: [{ ...WIRE_PAST, sent: { token: "XLM", amount: "0.5" } }],
+    },
+  ],
+  ["a first one that is none", { first: {} }],
+])("rejects an account history with %s", async (_, damage) => {
+  stubIndexer(200, { ...WIRE_PAGE, ...damage });
+
+  await expect(
+    fetchAccountTransactions("mainnet", ACCOUNT),
+  ).rejects.toThrowError(/malformed/);
 });

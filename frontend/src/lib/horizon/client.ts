@@ -492,12 +492,12 @@ export function fetchAccount(
  * than Horizon's history gets the same 404 as an address nobody ever used,
  * so that answer reads as an empty page.
  */
-async function accountHistoryPage(
+async function accountHistoryPage<T = OperationRecord>(
   network: NetworkId,
   path: string,
   params: Record<string, string | number>,
   signal?: AbortSignal,
-): Promise<HorizonPage<OperationRecord>> {
+): Promise<HorizonPage<T>> {
   try {
     return await horizonPage(network, path, params, signal);
   } catch (error) {
@@ -529,6 +529,20 @@ export function fetchAccountOperations(
       join: "transactions",
       ...(cursor === undefined ? {} : { cursor }),
     },
+    signal,
+  );
+}
+
+/** The newest transaction that an account took part in, sent or paid for. */
+export function fetchNewestTransaction(
+  network: NetworkId,
+  address: string,
+  signal?: AbortSignal,
+) {
+  return accountHistoryPage<TxRecord>(
+    network,
+    `/accounts/${address}/transactions`,
+    { order: "desc", limit: 1, include_failed: "true" },
     signal,
   );
 }

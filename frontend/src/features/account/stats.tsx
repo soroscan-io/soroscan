@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { Address } from "@/components/address";
 import { SegmentedBar, Swatch, type Segment } from "@/components/segmented-bar";
 import { Stat, StatSkeleton } from "@/components/stat";
+import { HORIZON_SPAN } from "@/features/account/use-history-page";
 import { xlmBreakdown } from "@/lib/account";
 import {
   count,
@@ -17,7 +18,11 @@ import { useLabels } from "@/lib/labels";
 import { XLM } from "@/lib/market";
 import { hasMarket, worthQuery } from "@/lib/market-queries";
 import { ACTIVE_NETWORK } from "@/lib/network";
-import { accountOpeningQuery, accountOperationsQuery } from "@/lib/queries";
+import {
+  accountOpeningQuery,
+  accountOperationsQuery,
+  newestTransactionQuery,
+} from "@/lib/queries";
 import { useNow } from "@/lib/use-now";
 
 // shared with the placeholder, so the two cannot name a number differently
@@ -37,7 +42,7 @@ const STAT = {
   activity: {
     index: 2,
     label: "Last activity",
-    hint: "The newest entry in the history of this account, whether it sent something or received it.",
+    hint: "The newest transaction of this account, whether it sent something, received it or paid for it.",
   },
   tokens: {
     index: 3,
@@ -117,11 +122,7 @@ function Opened({ account }: { account: AccountRecord }) {
       <Stat
         {...STAT.opened}
         value="-"
-        sub={
-          opening.isError
-            ? "could not be looked up right now"
-            : "not in the available history"
-        }
+        sub={opening.isError ? "could not be looked up right now" : "not known"}
       />
     );
   }
@@ -149,19 +150,24 @@ function Activity({ address }: { address: string }) {
   const history = useQuery(
     accountOperationsQuery(ACTIVE_NETWORK, address, GLANCE),
   );
-  if (history.isPending) {
+  // among its operations are none of those that it only sent or paid for
+  const newest = useQuery(newestTransactionQuery(ACTIVE_NETWORK, address));
+  if (history.isPending || newest.isPending) {
     return <StatSkeleton {...STAT.activity} lines={1} />;
   }
-  const at = history.data?._embedded.records[0]?.created_at;
+  const at = [history.data?._embedded.records[0]?.created_at, newest.data]
+    .filter((time) => typeof time === "string")
+    .toSorted()
+    .at(-1);
   if (at === undefined) {
     return (
       <Stat
         {...STAT.activity}
         value="-"
         sub={
-          history.isError
+          history.isError || newest.isError
             ? "could not be looked up right now"
-            : "none in the available history"
+            : `none in ${HORIZON_SPAN}`
         }
       />
     );

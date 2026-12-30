@@ -24,6 +24,8 @@ const PLAIN: Record<string, [past: string, base: string]> = {
     "brought back archived contract data",
     "bring back archived contract data",
   ],
+  change_offers: ["changed its DEX offers", "change its DEX offers"],
+  trade: ["traded on the DEX", "trade on the DEX"],
   claim_claimable_balance: [
     "claimed a payment that was waiting",
     "claim a payment that was waiting",
@@ -55,12 +57,34 @@ const PLAIN: Record<string, [past: string, base: string]> = {
  * A word and what it belongs to, so that no line ends on the word unless
  * the two do not fit on one.
  */
-function Part({ word, children }: { word: ReactNode; children: ReactNode }) {
+export function Part({
+  word,
+  children,
+}: {
+  word: ReactNode;
+  children: ReactNode;
+}) {
   return (
     // the literal space costs the flex layout nothing and keeps the
     // sentence reading as words when selected, copied, or matched
     <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
       <span className="shrink-0">{word}</span> {children}
+    </span>
+  );
+}
+
+/** How much of something, where that is known, and what it is. */
+export function Sum({
+  size,
+  children,
+}: {
+  size?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5">
+      {size === undefined ? null : <span className="shrink-0">{size}</span>}{" "}
+      {children}
     </span>
   );
 }
@@ -106,14 +130,13 @@ export function ActionSummary({
       <Address value={address} />
     );
   const token = (code: string, issuer?: string, size?: string) => (
-    <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5">
-      {size === undefined ? null : <span className="shrink-0">{size}</span>}{" "}
+    <Sum size={size}>
       <AssetLink
         code={code}
         issuer={issuer}
         showDomain={!isBrief || !isWellKnown({ code, issuer })}
       />
-    </span>
+    </Sum>
   );
   // what the operation names first, with and without how much of it
   const asset =
@@ -124,6 +147,17 @@ export function ActionSummary({
     op.assetCode === undefined || !amount
       ? undefined
       : token(op.assetCode, op.assetIssuer, amount);
+  const spent =
+    op.sourceAssetCode === undefined
+      ? undefined
+      : token(op.sourceAssetCode, op.sourceAssetIssuer, sourceAmount);
+  const inFewWords = () => {
+    const [past, base] = PLAIN[op.type] ?? [
+      `performed ${op.label.toLowerCase()}`,
+      `perform ${op.label.toLowerCase()}`,
+    ];
+    return <span>{verb(past, base)}</span>;
+  };
 
   let action: ReactNode;
   switch (op.type) {
@@ -143,54 +177,87 @@ export function ActionSummary({
     // makes it a trip around the market
     case "path_payment_strict_send":
     case "path_payment_strict_receive": {
-      const paid =
-        sourceAmount && op.sourceAssetCode
-          ? token(op.sourceAssetCode, op.sourceAssetIssuer, sourceAmount)
-          : undefined;
       const isConverted =
         op.sourceAssetCode !== op.assetCode ||
         op.sourceAssetIssuer !== op.assetIssuer;
       const isBack = op.to === op.from;
+      const isRound =
+        isBack && Boolean(op.hops ?? op.sourceAmount !== op.amount);
       const through =
         op.hops && !isBrief ? (
           <span>through {count(op.hops, "other token")}</span>
         ) : null;
-      if (paid && sum && isConverted) {
+      // of a failed one it can be open how much the other side would have been
+      const bought = sum ?? (sourceAmount ? asset : undefined);
+      const sent = sum ?? (sourceAmount ? spent : undefined);
+      if (spent && bought && isConverted) {
         action = (
           <>
-            <Part word={verb("swapped", "swap")}>{paid}</Part>{" "}
-            <Part word="for">{sum}</Part> {through}
+            <Part word={verb("swapped", "swap")}>{spent}</Part>{" "}
+            <Part word="for">{bought}</Part> {through}
             {op.to === undefined || isBack ? null : (
               <Part word="to">{who(op.to, "")}</Part>
             )}
           </>
         );
-      } else if (paid && sum && isBack && op.hops) {
+      } else if (spent && bought && isRound) {
         action = isBrief ? (
           <>
-            <Part word={verb("turned", "turn")}>{paid}</Part>{" "}
-            <Part word="into">{sum}</Part>
+            <Part word={verb("turned", "turn")}>{spent}</Part>{" "}
+            <Part word="into">{bought}</Part>
           </>
         ) : (
           <>
-            <Part word={verb("traded", "trade")}>{paid}</Part>{" "}
+            <Part word={verb("traded", "trade")}>{spent}</Part>{" "}
             <span>in a circle</span> {through}{" "}
-            <Part word={op.failed ? "and get" : "and got"}>
-              {sum} <span>back</span>
-            </Part>
+            {sum ? (
+              <Part word={op.failed ? "and get" : "and got"}>
+                {sum} <span>back</span>
+              </Part>
+            ) : null}
           </>
         );
       } else {
         action =
-          sum && op.to ? (
+          sent && op.to ? (
             <>
-              <Part word={verb("sent", "send")}>{sum}</Part>{" "}
+              <Part word={verb("sent", "send")}>{sent}</Part>{" "}
               <Part word="to">{who(op.to, "")}</Part>
             </>
           ) : (
             <span>{verb("sent", "send")} a payment</span>
           );
       }
+      break;
+    }
+    case "trade":
+      action =
+        spent && sum ? (
+          <>
+            <Part word={verb("traded", "trade")}>{spent}</Part>{" "}
+            <Part word="for">{sum}</Part>
+          </>
+        ) : (
+          inFewWords()
+        );
+      break;
+    case "liquidity_pool_deposit":
+    case "liquidity_pool_withdraw": {
+      const isDeposit = op.type === "liquidity_pool_deposit";
+      action =
+        spent && sum ? (
+          <>
+            <Part
+              word={isDeposit ? verb("added", "add") : verb("took", "take")}
+            >
+              {spent}
+            </Part>{" "}
+            <Part word="and">{sum}</Part>{" "}
+            <span>{isDeposit ? "to" : "out of"} a liquidity pool</span>
+          </>
+        ) : (
+          inFewWords()
+        );
       break;
     }
     // a trustline is the account agreeing to hold an asset, up to a
@@ -278,6 +345,15 @@ export function ActionSummary({
         </>
       );
       break;
+    case "create_contract":
+      action = op.to ? (
+        <Part word={verb("created the contract", "create the contract")}>
+          {who(op.to, "")}
+        </Part>
+      ) : (
+        inFewWords()
+      );
+      break;
     case "create_account":
       action =
         op.to && amount ? (
@@ -308,10 +384,52 @@ export function ActionSummary({
       action = sum ? (
         <>
           <Part word={verb("set aside", "set aside")}>{sum}</Part>{" "}
-          <span>for somebody to claim</span>
+          {op.to ? (
+            <>
+              <Part word="for">{who(op.to, "")}</Part> <span>to claim</span>
+            </>
+          ) : (
+            <span>for somebody to claim</span>
+          )}
         </>
       ) : (
         <span>{verb("set aside", "set aside")} a payment to claim</span>
+      );
+      break;
+    case "claim_claimable_balance":
+    case "clawback_claimable_balance": {
+      const isClaim = op.type === "claim_claimable_balance";
+      action = sum ? (
+        <>
+          <Part
+            word={
+              isClaim
+                ? verb("claimed", "claim")
+                : verb("took back", "take back")
+            }
+          >
+            {sum}
+          </Part>{" "}
+          <span>that was waiting</span>
+        </>
+      ) : (
+        inFewWords()
+      );
+      break;
+    }
+    // until 2019 new XLM went out once a week, when somebody asked for that
+    case "inflation":
+      action = sum ? (
+        <Part
+          word={verb(
+            "started the weekly payout of",
+            "start the weekly payout of",
+          )}
+        >
+          {sum}
+        </Part>
+      ) : (
+        inFewWords()
       );
       break;
     // told from the side of the holder, whose name begins the sentence
@@ -351,13 +469,8 @@ export function ActionSummary({
         </>
       );
       break;
-    default: {
-      const [past, base] = PLAIN[op.type] ?? [
-        `performed ${op.label.toLowerCase()}`,
-        `perform ${op.label.toLowerCase()}`,
-      ];
-      action = <span>{verb(past, base)}</span>;
-    }
+    default:
+      action = inFewWords();
   }
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1">

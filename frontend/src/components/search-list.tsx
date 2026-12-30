@@ -13,6 +13,7 @@ import { UntrustedText } from "@/components/untrusted-text";
 import { WebsiteNotice } from "@/components/website";
 import { truncateMiddle } from "@/lib/format";
 import { kindOf, markOf, useLabels } from "@/lib/labels";
+import { readPlace } from "@/lib/ledger-place";
 import { NETWORKS } from "@/lib/network";
 import { loadRecents } from "@/lib/recent-searches";
 import { isExact, type Destination } from "@/lib/search";
@@ -98,7 +99,11 @@ function Name({ type, value }: Destination) {
         </span>
       );
     case "tx":
-      return <span className="font-mono">{truncateMiddle(value)}</span>;
+      return (
+        <span className="font-mono">
+          {readPlace(value) ? value : truncateMiddle(value)}
+        </span>
+      );
   }
 }
 

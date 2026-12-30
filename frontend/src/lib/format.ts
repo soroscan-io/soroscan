@@ -33,7 +33,12 @@ function shorten(amount: string, maxFraction: number): string {
 
 /** Display-only trim to 5 fraction digits; full precision stays on detail pages. */
 export function formatXlmDisplay(stroops: string): string {
-  return shorten(formatAmount(stroops), 5);
+  return formatTokenDisplay(stroops, 7);
+}
+
+/** The same for a token that has more or fewer decimals than XLM. */
+export function formatTokenDisplay(amount: string, decimals: number): string {
+  return shorten(formatAmount(amount, decimals), 5);
 }
 
 /**
@@ -70,6 +75,15 @@ const HOUR = new Intl.DateTimeFormat("en-US", {
 
 export const formatDate = (at: number) => DATE.format(at);
 export const formatHour = (at: number) => HOUR.format(at);
+
+const DAY = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
+
+/** A day of any year, in the reader's own time. */
+export const formatDay = (at: number) => DAY.format(at);
 
 const MONTH = new Intl.DateTimeFormat("en-US", {
   year: "numeric",

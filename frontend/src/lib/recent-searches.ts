@@ -1,4 +1,5 @@
 import { isProjectId } from "@/lib/labels";
+import { readPlace } from "@/lib/ledger-place";
 import {
   classifySearch,
   type Destination,
@@ -15,7 +16,10 @@ function readEntry(entry: unknown): Destination | SearchTarget {
   if (type === "project" && isProjectId(value)) {
     return { type, value };
   }
-  return classifySearch(typeof value === "string" ? value : "");
+  const text = typeof value === "string" ? value : "";
+  return readPlace(text) === undefined
+    ? classifySearch(text)
+    : { type: "tx", value: text };
 }
 
 /** A project among them can have left the list in the meantime. */

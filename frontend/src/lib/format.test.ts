@@ -6,6 +6,7 @@ import {
   formatDecimalDisplay,
   formatMoment,
   formatTimestamp,
+  formatTokenDisplay,
   stroopsToDecimal,
   subtractDecimalStrings,
   formatXlmDisplay,
@@ -47,6 +48,13 @@ test("formatXlmDisplay trims display precision without rounding up", () => {
   expect(formatXlmDisplay("18973")).toBe("0.00189");
   expect(formatXlmDisplay("100")).toBe("0.00001");
   expect(formatXlmDisplay("10000000")).toBe("1");
+});
+
+test("formatTokenDisplay counts in the decimals of the token", () => {
+  expect(formatTokenDisplay("1234567890", 6)).toBe("1,234.56789");
+  expect(formatTokenDisplay("1234567890", 0)).toBe("1,234,567,890");
+  expect(formatTokenDisplay("1500000000000000000", 18)).toBe("1.5");
+  expect(formatTokenDisplay("1", 18)).toBe("0.000000000000000001");
 });
 
 test("an amount that is not nothing never looks like nothing", () => {

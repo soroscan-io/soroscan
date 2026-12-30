@@ -175,6 +175,46 @@ export function NoValue() {
 
 const CELL_WIDTHS = ["w-28", "w-20", "w-36", "w-24", "w-32"];
 
+/** Rows that are still to come, about as high as they will be. */
+export function SkeletonRows({
+  columns,
+  rows,
+  stacks,
+}: {
+  columns: Column[];
+  rows: number;
+  stacks?: boolean;
+}) {
+  return Array.from({ length: rows }, (_, row) => (
+    <DataRow key={row}>
+      {columns.map((column, index) => (
+        <DataCell
+          key={column.label}
+          numeric={column.numeric}
+          tight={column.tight}
+          below={column.below}
+          className={cn(
+            // or the bars would keep the table wider than a phone
+            !column.tight && "max-w-0",
+            stacks && "stacked:max-w-none",
+            column.className,
+          )}
+        >
+          <Skeleton
+            className={cn(
+              "h-5 max-w-full",
+              column.tight
+                ? "w-14"
+                : CELL_WIDTHS[(row + index) % CELL_WIDTHS.length],
+              column.numeric && "ms-auto",
+            )}
+          />
+        </DataCell>
+      ))}
+    </DataRow>
+  ));
+}
+
 /**
  * The same table while its rows load: real headers, so the reader already
  * knows what is coming, over placeholder cells of the right height.
@@ -190,34 +230,7 @@ export function TableSkeleton({
 }) {
   return (
     <DataTable columns={columns} stacks={stacks}>
-      {Array.from({ length: rows }, (_, row) => (
-        <DataRow key={row}>
-          {columns.map((column, index) => (
-            <DataCell
-              key={column.label}
-              numeric={column.numeric}
-              tight={column.tight}
-              below={column.below}
-              className={cn(
-                // or the bars would keep the table wider than a phone
-                !column.tight && "max-w-0",
-                stacks && "stacked:max-w-none",
-                column.className,
-              )}
-            >
-              <Skeleton
-                className={cn(
-                  "h-5 max-w-full",
-                  column.tight
-                    ? "w-14"
-                    : CELL_WIDTHS[(row + index) % CELL_WIDTHS.length],
-                  column.numeric && "ms-auto",
-                )}
-              />
-            </DataCell>
-          ))}
-        </DataRow>
-      ))}
+      <SkeletonRows columns={columns} rows={rows} stacks={stacks} />
     </DataTable>
   );
 }

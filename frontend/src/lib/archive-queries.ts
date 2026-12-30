@@ -1,8 +1,10 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { ArchivedTransaction } from "@/lib/archive/ledger";
+import { groupByTransaction, type HistoryEntry } from "@/lib/history";
 import { isAbsence, NotFoundError } from "@/lib/horizon/client";
 import { fetchTransactionLedgers } from "@/lib/indexer/client";
 import { fetchArchivedLedger } from "@/lib/ledger-lake";
+import { placeText, type LedgerPlace } from "@/lib/ledger-place";
 import type { NetworkId } from "@/lib/network";
 
 const KEPT_MS = 60_000; // an open ledger takes up to 20 MB
@@ -14,6 +16,26 @@ export function archivedLedgerQuery(network: NetworkId, sequence: number) {
     queryFn: ({ signal }) => fetchArchivedLedger(network, sequence, signal),
     staleTime: Infinity, // a closed ledger is immutable
     gcTime: KEPT_MS,
+  });
+}
+
+/** The transaction at a place, for whoever does not know its hash. */
+export function placedTransactionQuery(network: NetworkId, where: LedgerPlace) {
+  const { ledger, place } = where;
+  return queryOptions({
+    queryKey: [network, "archive", "ledger", ledger, "place", place],
+    queryFn: async ({ client }): Promise<HistoryEntry> => {
+      const opened = await client.fetchQuery(
+        archivedLedgerQuery(network, ledger),
+      );
+      const found = opened.find(opened.hashAt(place) ?? "");
+      if (found === undefined) {
+        throw new NotFoundError(`${placeText(where)} in the archive`);
+      }
+      const [entry] = groupByTransaction(found.operations());
+      return { ...entry, archivedIn: ledger };
+    },
+    staleTime: Infinity,
   });
 }
 
