@@ -549,7 +549,8 @@ for (const width of [320, 390]) {
   });
 }
 
-for (const width of [360, 402, 416]) {
+// the narrowest screens for each of the three distances between the words
+for (const width of [360, 389, 432]) {
   test(`all tabs stand in one row of a ${width}px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/contract/${WASM_CONTRACT}`);
