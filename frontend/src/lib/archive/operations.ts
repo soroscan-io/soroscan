@@ -5,6 +5,7 @@ import {
   type ContractIdPreimage,
   type HostFunction,
   type Price,
+  type ScAddress,
 } from "@stellar/stellar-sdk/xdr";
 import {
   operationsOf,
@@ -52,11 +53,15 @@ function trustDetails({ line, limit }: ChangeTrustOp, source: string): Details {
   return { ...own, ...asset, trustee: asset.asset_issuer };
 }
 
-function deployerIn(preimage: ContractIdPreimage): string | undefined {
+/** Of whatever kind it is: an account or a contract, for example. */
+export function addressText(address: ScAddress): string | undefined {
+  return decodeScAddress(ScVal.scvAddress(address).toXdr("base64"));
+}
+
+/** Whose address that of a new contract is made from; that of a token has none. */
+export function deployerIn(preimage: ContractIdPreimage): string | undefined {
   return preimage.type === "contractIdPreimageFromAddress"
-    ? decodeScAddress(
-        ScVal.scvAddress(preimage.fromAddress.address).toXdr("base64"),
-      )
+    ? addressText(preimage.fromAddress.address)
     : undefined;
 }
 

@@ -5,6 +5,7 @@ import {
   fetchBusiestContracts,
   fetchContractActivity,
   fetchContractCounts,
+  fetchContractLife,
   fetchContractTransactions,
   fetchIndexStatus,
   fetchTransactionLedgers,
@@ -160,6 +161,133 @@ test("an index is whole from the first ledger that was used until another histor
   expect(reaches(index, 100)).toBe(true);
   expect(reaches(index, 101)).toBe(true);
   expect(reaches(index, 102)).toBe(false);
+});
+
+const MAKER = "GC6W52VIANBUNTGVW4AHRSIOZRUYBSHKVLSUJULMA6TUGU6TBMUOKICV";
+
+const WIRE_CREATED = {
+  ledger: 61226332,
+  place: 167,
+  closed_at: "2026-02-14T08:12:34Z",
+  hash: "16".repeat(32),
+  what: "created",
+  subject: CONTRACT,
+  code: "92".repeat(32),
+  until: 63299931,
+  source: MAKER,
+  deployer: MAKER,
+};
+
+const WIRE_CHANGED = {
+  ledger: 65008090,
+  place: 162,
+  closed_at: "2026-10-18T12:23:52Z",
+  hash: "b5".repeat(32),
+  what: "changed",
+  subject: CONTRACT,
+  code: "be".repeat(32),
+  before: "92".repeat(32),
+  source: MAKER,
+  called: CONTRACT,
+  function: "upgrade",
+};
+
+const WIRE_LIFE = {
+  first_ledger: 2,
+  last_ledger: 66239999,
+  last_closed_at: "2026-12-28T20:58:05Z",
+  made: WIRE_CREATED,
+  counts: { uploaded: 0, created: 1, changed: 21, restored: 2, extended: 40 },
+  events: [WIRE_CHANGED],
+  next: "65008090-162",
+};
+
+const CREATED = {
+  what: "created",
+  ledger: 61226332,
+  closedAt: "2026-02-14T08:12:34Z",
+  txHash: "16".repeat(32),
+  source: MAKER,
+  deployer: MAKER,
+  code: "92".repeat(32),
+  until: 63299931,
+};
+
+const CHANGED = {
+  what: "changed",
+  ledger: 65008090,
+  closedAt: "2026-10-18T12:23:52Z",
+  txHash: "b5".repeat(32),
+  source: MAKER,
+  called: CONTRACT,
+  functionName: "upgrade",
+  code: "be".repeat(32),
+};
+
+test("tells what happened to a contract", async () => {
+  const fetchMock = stubIndexer(200, WIRE_LIFE);
+
+  await expect(
+    fetchContractLife("mainnet", CONTRACT, {
+      what: "changed",
+      cursor: "65398713-197",
+    }),
+  ).resolves.toEqual({
+    events: [CHANGED],
+    nextCursor: "65008090-162",
+    made: CREATED,
+    counts: { created: 1, changed: 21, restored: 2, extended: 40 },
+    lastLedger: 66239999,
+    lastClosedAt: "2026-12-28T20:58:05Z",
+  });
+  const { pathname, searchParams } = new URL(
+    String(fetchMock.mock.calls[0][0]),
+  );
+  expect(pathname).toBe(`/contracts/${CONTRACT}/life`);
+  expect(Object.fromEntries(searchParams)).toEqual({
+    limit: String(INDEXER_PAGE),
+    what: "changed",
+    before: "65398713-197",
+  });
+});
+
+test("asks for all of it when nobody says for what", async () => {
+  const fetchMock = stubIndexer(200, WIRE_LIFE);
+  await fetchContractLife("mainnet", CONTRACT);
+
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/life\?limit=20$/);
+});
+
+test.each([undefined, null])(
+  "a contract can be younger than the index, which then says %s",
+  async (none) => {
+    stubIndexer(200, { ...WIRE_LIFE, made: none, next: none, events: [] });
+
+    await expect(fetchContractLife("mainnet", CONTRACT)).resolves.toMatchObject(
+      { events: [], made: undefined, nextCursor: undefined },
+    );
+  },
+);
+
+test.each([
+  { events: null },
+  { events: [{ ...WIRE_CHANGED, what: "renamed" }] },
+  { events: [{ ...WIRE_CHANGED, ledger: "65008090" }] },
+  { events: [{ ...WIRE_CHANGED, closed_at: "lately" }] },
+  { events: [{ ...WIRE_CHANGED, source: undefined }] },
+  { events: [{ ...WIRE_CHANGED, called: 7 }] },
+  { events: [{ ...WIRE_CHANGED, until: -1 }] },
+  { made: { ...WIRE_CREATED, hash: 16 } },
+  { counts: null },
+  { counts: { changed: 1 } },
+  { last_ledger: "66239999" },
+  { last_closed_at: "lately" },
+])("does not guess what happened to a contract from %j", async (part) => {
+  stubIndexer(200, { ...WIRE_LIFE, ...part });
+
+  await expect(fetchContractLife("mainnet", CONTRACT)).rejects.toThrow(
+    "malformed",
+  );
 });
 
 test("says how far the index has read", async () => {

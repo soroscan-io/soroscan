@@ -61,9 +61,9 @@ export class UnreadableLedgerError extends UpstreamError {
   }
 }
 
+export const NETWORK_ID = hash(NETWORKS.mainnet.passphrase);
 // the signature of a transaction, and so its hash, begins with the network it
 // is meant for and with what is signed
-const NETWORK = hash(NETWORKS.mainnet.passphrase);
 const TRANSACTION = [0, 0, 0, 2];
 const FEE_BUMP = [0, 0, 0, 5];
 // the oldest kind of transaction has only the key of its account, and is
@@ -72,7 +72,7 @@ const ED25519 = [0, 0, 0, 0];
 
 function hashOf(...parts: Array<Uint8Array | number[]>): string {
   return hexOf(
-    hash(Uint8Array.from([NETWORK, ...parts].flatMap((part) => [...part]))),
+    hash(Uint8Array.from([NETWORK_ID, ...parts].flatMap((part) => [...part]))),
   );
 }
 

@@ -1,9 +1,7 @@
 import { useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ListFilter } from "lucide-react";
-import { Link } from "react-router";
 import { PartNotLoaded } from "@/components/explanation";
-import { InfoHint } from "@/components/info-hint";
 import { Message } from "@/components/panel";
 import { DayRange, FilterMenu } from "@/features/filter-menu";
 import {
@@ -18,17 +16,13 @@ import {
   MissingCalls,
   NoCalls,
 } from "@/features/contract/call-index";
+import { Reach } from "@/features/contract/reach";
 import { ALL_DAYS, dayBoundIso, isLimited, type Days } from "@/lib/days";
-import { formatAgo, sanitizeChainText } from "@/lib/format";
-import {
-  INDEXER_PAGE,
-  indexerAvailable,
-  type IndexStatus,
-} from "@/lib/indexer/client";
-import { ACTIVE_NETWORK, appPath } from "@/lib/network";
+import { sanitizeChainText } from "@/lib/format";
+import { INDEXER_PAGE, indexerAvailable } from "@/lib/indexer/client";
+import { ACTIVE_NETWORK } from "@/lib/network";
 import { contractInvocationsQuery } from "@/lib/queries";
 import { useCursorPages } from "@/lib/use-cursor-pages";
-import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 const FILTER_FIELD =
@@ -76,41 +70,6 @@ function CallFilters({
       </label>
       <DayRange days={days} onPick={onDays} />
     </FilterMenu>
-  );
-}
-
-/** How far the list reaches, and what is not in it. */
-function Reach({ status }: { status?: IndexStatus }) {
-  const now = useNow();
-  return (
-    <div className="flex flex-col gap-4 pb-2 text-muted-foreground">
-      <LateNotice status={status} />
-      <p className="flex flex-wrap items-center gap-x-1.5">
-        {status === undefined ? (
-          "All direct calls"
-        ) : (
-          <span>
-            All direct calls up to ledger{" "}
-            <Link
-              to={appPath(`/ledger/${status.ledger}`)}
-              className="font-mono text-link transition-colors hover:text-link-hover"
-            >
-              {status.ledger.toLocaleString("en-US")}
-            </Link>
-            ,
-          </span>
-        )}{" "}
-        {/* the hint never begins a line on its own */}
-        <span className="flex items-center gap-x-1.5">
-          {status === undefined ? null : formatAgo(status.closedAt, now)}
-          <InfoHint>
-            Every transaction that called this contract directly, in its entire
-            history. Calls that came from other contracts are not listed: those
-            transactions are on the page of the contract they called.
-          </InfoHint>
-        </span>
-      </p>
-    </div>
   );
 }
 
@@ -164,7 +123,18 @@ export function Calls({
     data.nextCursor !== undefined && data.indexed.length < INDEXER_PAGE;
   return (
     <PagedPanel ref={top}>
-      <Reach status={data.indexStatus} />
+      <div className="flex flex-col gap-4 pb-2">
+        <LateNotice status={data.indexStatus} />
+        <Reach
+          what="All direct calls"
+          ledger={data.indexStatus?.ledger}
+          closedAt={data.indexStatus?.closedAt}
+        >
+          Every transaction that called this contract directly, in its entire
+          history. Calls that came from other contracts are not listed: those
+          transactions are on the page of the contract they called.
+        </Reach>
+      </div>
       <Pager
         pages={pages}
         records={data.indexed.length}

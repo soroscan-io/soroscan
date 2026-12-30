@@ -57,6 +57,21 @@ test("where room is scarce, an exact time leaves the rest to the tooltip", async
   fireEvent.click(screen.getByRole("button", { name: "Time" }));
 });
 
+test("a short exact time names its year once that is no longer clear", () => {
+  renderInApp(
+    <>
+      <WhenSwitch />
+      <When at="2025-12-27T11:58:00Z" isShort />
+      <When at="2024-02-21T19:51:10Z" isShort />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Age" }));
+  expect(
+    screen.getAllByRole("time").map(({ textContent }) => textContent),
+  ).toEqual(["Dec 27, 11:58", "Feb 21, 2024"]);
+  fireEvent.click(screen.getByRole("button", { name: "Time" }));
+});
+
 test("ages grow by themselves, but not on a page that is paused", () => {
   const { unmount } = renderInApp(<When at={AT} />);
   act(() => vi.advanceTimersByTime(61_000));

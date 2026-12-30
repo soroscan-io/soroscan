@@ -67,6 +67,7 @@ export async function keepInLedger(
     providers?: string[];
     latestLedger?: number;
     liveUntilLedgerSeq?: number;
+    lastModifiedLedgerSeq?: number;
   } = {},
 ) {
   const answerTo = answerFrom(entries, life);
@@ -327,6 +328,74 @@ export async function countCalls(
     asked.push([period, contracts]);
     await route.fulfill({ json: await answerTo(contracts, period) });
   });
+  return asked;
+}
+
+/** Something that happened to a contract itself, as the index tells it. */
+export interface PastEvent {
+  what: "created" | "changed" | "restored" | "extended";
+  ledger: number;
+  closed_at: string;
+  source: string;
+  called?: string;
+  function?: string;
+  deployer?: string;
+  code?: string;
+  until?: number;
+}
+
+/** The hash of the transaction that did something in this ledger. */
+export const hashIn = (ledger: number) => String(ledger).padStart(64, "0");
+
+export const LIFE_PAGE = 20;
+
+/**
+ * Lets the index know what happened to a contract, newest first, and keeps
+ * what it was asked for.
+ */
+export async function tellLife(
+  page: Page,
+  contract: string,
+  events: PastEvent[],
+  { lastLedger = 990 } = {},
+): Promise<string[]> {
+  const asked: string[] = [];
+  const countOf = (what: string) =>
+    events.filter((event) => event.what === what).length;
+  await page.route(
+    `https://api.soroscan.io/contracts/${contract}/life?*`,
+    (route) => {
+      const { search, searchParams } = new URL(route.request().url());
+      asked.push(search);
+      const what = searchParams.get("what");
+      const before = Number(searchParams.get("before") ?? Infinity);
+      const rows = events
+        .filter((event) => what === null || event.what === what)
+        .filter(({ ledger }) => ledger < before);
+      const isMore = rows.length > LIFE_PAGE;
+      return route.fulfill({
+        json: {
+          first_ledger: 2,
+          last_ledger: lastLedger,
+          events: rows
+            .slice(0, LIFE_PAGE)
+            .map((event) => ({ ...event, hash: hashIn(event.ledger) })),
+          made: events
+            .filter((event) => event.what === "created")
+            .map((event) => ({ ...event, hash: hashIn(event.ledger) }))[0],
+          next: isMore ? String(rows[LIFE_PAGE - 1].ledger) : undefined,
+          last_closed_at: "2026-12-26T12:00:00Z",
+          counts: {
+            uploaded: 0,
+            created: countOf("created"),
+            changed: countOf("changed"),
+            restored: countOf("restored"),
+            extended: countOf("extended"),
+          },
+        },
+      });
+    },
+  );
   return asked;
 }
 

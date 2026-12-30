@@ -16,12 +16,14 @@ import { PartNotLoaded } from "@/components/explanation";
 import { Panel } from "@/components/panel";
 import { SignatureTag } from "@/components/signature-tag";
 import { UntrustedText } from "@/components/untrusted-text";
+import { KeptBy } from "@/features/contract/life-rows";
 import { Row, ValueBar } from "@/features/entity-shell";
 import type { ContractExecutable, ContractInstance } from "@/lib/contract";
 import { contractLife } from "@/lib/contract-life";
 import { formatSpan } from "@/lib/flow/text";
 import { formatAmount, truncateMiddle } from "@/lib/format";
-import { appPath } from "@/lib/network";
+import { indexerAvailable } from "@/lib/indexer/client";
+import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 import type {
   ContractCodeDetails,
   ContractInstanceDetails,
@@ -86,17 +88,24 @@ const LIFE_HINT =
   "A contract pays to be kept ready. When that runs out it is archived, not gone: it can be brought back, and anybody can pay to keep it for longer.";
 
 function LifeRow({
-  data: { liveUntilLedgerSeq: liveUntil, latestLedger },
+  contractId,
+  data,
 }: {
+  contractId: string;
   data: ContractInstanceDetails;
 }) {
+  const { liveUntilLedgerSeq: liveUntil, latestLedger } = data;
   if (liveUntil === undefined) {
     return null;
   }
   const left = contractLife(liveUntil, latestLedger);
+  const keptBy = (
+    <KeptBy contractId={contractId} data={data} liveUntil={liveUntil} />
+  );
   return left === null ? (
     <Row icon={Clock} label="State" hint={LIFE_HINT}>
       Archived
+      {keptBy}
     </Row>
   ) : (
     <Row icon={Clock} label="Stays active for" hint={LIFE_HINT}>
@@ -104,23 +113,29 @@ function LifeRow({
       <span className="text-muted-foreground">
         until ledger <LedgerLink sequence={liveUntil} />
       </span>
+      {keptBy}
     </Row>
   );
 }
 
 /** How a contract runs, and how long the ledger keeps it ready. */
 export function AboutContract({
+  contractId,
   instance: { executable, storage },
   data,
   code,
 }: {
+  contractId: string;
   instance: ContractInstance;
   data: ContractInstanceDetails;
   code: UseQueryResult<ContractCodeDetails>;
 }) {
   const { version, sdk } = code.data?.notes ?? {};
   const checks = code.data?.checks ?? [];
-  const { lastModifiedLedgerSeq: lastModified } = data;
+  // where its history is known, that says more than the ledger alone
+  const lastModified = indexerAvailable(ACTIVE_NETWORK)
+    ? undefined
+    : data.lastModifiedLedgerSeq;
   return (
     <Panel title="About this contract">
       <dl>
@@ -156,7 +171,7 @@ export function AboutContract({
         >
           {storage.length === 1 ? "1 entry" : `${storage.length} entries`}
         </Row>
-        <LifeRow data={data} />
+        <LifeRow contractId={contractId} data={data} />
         {lastModified === undefined ? null : (
           <Row
             icon={History}

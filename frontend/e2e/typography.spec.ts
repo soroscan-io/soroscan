@@ -32,6 +32,8 @@ import {
   POST_QUANTUM,
   postQuantumOf,
   RPC_PROVIDERS,
+  tellLife,
+  type PastEvent,
 } from "./hermetic";
 
 const G1 = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
@@ -155,6 +157,19 @@ const CONTRACT = [
 ];
 
 const USED = [{ contract: C1, name: "transfer", calls: 600, before: 300 }];
+
+const LIFE = (["extended", "changed", "restored", "created"] as const).map(
+  (what, index): PastEvent => ({
+    what,
+    ledger: 900 - index,
+    closed_at: "2026-08-24T10:00:00Z",
+    source: G1,
+    called: C1,
+    function: "deploy",
+    code: hash,
+    until: 2000,
+  }),
+);
 
 const KNOWN = {
   source: "https://github.com/soroscan-io/directory",
@@ -282,6 +297,7 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await countCalls(page, (contracts) => countsOf(contracts, USED));
+  await tellLife(page, C2, LIFE);
   await labelWith(page, LIST);
 });
 
@@ -291,6 +307,7 @@ const ROUTES: Array<[string, string, string]> = [
   ["transaction", `/tx/${HASH}`, "0.00002 XLM"],
   ["account", `/account/${G1}`, "example.com"],
   ["contract", `/contract/${C2}`, "Instance storage"],
+  ["its history", `/contract/${C2}?tab=history`, "Life extended"],
   ["no contract", `/contract/${C1}`, "There is no contract at this address"],
   ["contracts", "/contracts", "each at least once"],
   ["post-quantum", "/contracts/post-quantum", "1 smart account"],

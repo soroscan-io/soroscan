@@ -41,7 +41,9 @@ import {
   labelWith,
   RPC_PROVIDERS,
   sideways,
+  tellLife,
   wait,
+  type PastEvent,
 } from "./hermetic";
 
 const [CONTRACT, LENDER, KEEPER, SHARE] = [7, 8, 9, 10].map(contractOf);
@@ -192,6 +194,37 @@ async function answerHorizon(page: Page, admin: () => object | number) {
   }
 }
 
+const BY_ADMIN = { source: ADMIN, called: CONTRACT };
+
+const LIFE: PastEvent[] = [
+  {
+    ...BY_ADMIN,
+    what: "extended",
+    ledger: 900,
+    closed_at: hoursAgo(2),
+    function: "lend",
+    until: 2000,
+  },
+  {
+    ...BY_ADMIN,
+    what: "changed",
+    ledger: 800,
+    closed_at: hoursAgo(900),
+    function: "upgrade",
+    code: hash,
+  },
+  {
+    what: "created",
+    ledger: 700,
+    closed_at: "2024-07-01T12:00:00Z",
+    source: ADMIN,
+    called: KEEPER,
+    function: "deploy",
+    code: "01".repeat(32),
+    until: 1700,
+  },
+];
+
 /** Lets the index have one call of the contract, or as many as given. */
 async function answerIndex(page: Page, { calls = 1 } = {}) {
   await page.route(INDEXER, (route) =>
@@ -210,6 +243,7 @@ async function answerIndex(page: Page, { calls = 1 } = {}) {
         })
       : route.abort(),
   );
+  await tellLife(page, CONTRACT, LIFE);
   await countCalls(page, (contracts) =>
     countsOf(contracts, [
       {
@@ -291,6 +325,13 @@ test("a contract shows if it can change, who is behind it, and what it holds", a
     `https://github.com/${repository}/tree/${commit}`,
   );
   await expect(behind(page, "Its author says")).toContainText("Farm vault");
+  await expect(panel(page, "Who is behind it").getByRole("term")).toHaveText([
+    "Made by",
+    "Admin",
+    "Code changed",
+    "Source code",
+    "Its author says",
+  ]);
 
   await expect(holdings(page)).toHaveCount(2);
   await expect(holdings(page).first()).toContainText(
@@ -445,9 +486,7 @@ test("a contract warns about the reported website that its author names", async 
   await expect(page.locator('a[href*="farm.example"]')).toHaveCount(0);
 });
 
-test("a contract that names nobody has no list of who is behind it", async ({
-  page,
-}) => {
+test("a contract that names nobody still has a maker", async ({ page }) => {
   let questions = 0;
   await page.route(GITHUB, (route) => {
     questions++;
@@ -463,7 +502,10 @@ test("a contract that names nobody has no list of who is behind it", async ({
     "Not namedthe code does not say where",
   );
   await expect(panel(page, "About this contract")).toBeVisible();
-  await expect(panel(page, "Who is behind it")).toHaveCount(0);
+  await expect(panel(page, "Who is behind it").getByRole("term")).toHaveText([
+    "Made by",
+    "Code changed",
+  ]);
   expect(questions).toBe(0);
 });
 
@@ -856,10 +898,18 @@ async function watchLabels(page: Page): Promise<() => Promise<string[]>> {
     );
 }
 
-const ANSWERS = ["code", "account", "balances", "calls", "counts", "proof"];
+const ANSWERS = [
+  "code",
+  "life",
+  "account",
+  "balances",
+  "calls",
+  "counts",
+  "proof",
+];
 const FAILING: Record<string, string[]> = {
   "when all goes well": [],
-  "when others fail": ["account", "calls", "counts", "proof"],
+  "when others fail": ["life", "account", "calls", "counts", "proof"],
   "when the ledger fails": ["code", "balances"],
 };
 
@@ -890,10 +940,10 @@ for (const width of [320, 390, 820, 1280]) {
           });
         }
         await page.route(INDEXER, async (route) => {
-          const isCount = route.request().url().includes("/counts");
-          return (await isGood(isCount ? "counts" : "calls"))
-            ? route.fallback()
-            : route.abort();
+          const { pathname } = new URL(route.request().url());
+          const asked = pathname.slice(pathname.lastIndexOf("/") + 1);
+          const answer = ["counts", "life"].includes(asked) ? asked : "calls";
+          return (await isGood(answer)) ? route.fallback() : route.abort();
         });
         const text = {
           ...NAMED,

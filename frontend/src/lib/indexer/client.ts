@@ -356,6 +356,139 @@ function readPastAmount(value: unknown): PastAmount | undefined {
   return { token, amount: amount ?? undefined };
 }
 
+// what can happen to a contract itself, in the words of the index
+const LIFE_KINDS = ["created", "changed", "restored", "extended"] as const;
+
+export type LifeKind = (typeof LIFE_KINDS)[number];
+
+/** Something that happened to a contract itself: it was made, for example. */
+export interface LifeEvent {
+  what: LifeKind;
+  ledger: number;
+  closedAt: string;
+  txHash: string;
+  /** the account that asked for it */
+  source: string;
+  /** the contract that it called for this, missing when it needed none */
+  called?: string;
+  functionName?: string;
+  /** whose address that of a new contract is made from, where they said so */
+  deployer?: string;
+  /** what it runs from then on: a hash, "token", or OWNER:TAG */
+  code?: string;
+  /** the last ledger for which it is kept from then on */
+  until?: number;
+}
+
+export interface LifeQuery {
+  /** keep only what is of this kind */
+  what?: LifeKind;
+  cursor?: string;
+}
+
+/** A part of all that happened to a contract, the newest first. */
+export interface LifePage {
+  events: LifeEvent[];
+  nextCursor?: string;
+  /** how it began; missing when it is younger than the index */
+  made?: LifeEvent;
+  /** how often each happened in all */
+  counts: Record<LifeKind, number>;
+  /** the newest ledger that the index has */
+  lastLedger: number;
+  lastClosedAt: string;
+}
+
+function readLifeEvent(entry: Entry): LifeEvent {
+  const { ledger, closed_at: closedAt, hash: txHash, source, called } = entry;
+  const { function: functionName, deployer, code, until } = entry;
+  const what = LIFE_KINDS.find((kind) => kind === entry.what);
+  if (
+    what === undefined ||
+    !isCount(ledger) ||
+    !isMoment(closedAt) ||
+    typeof txHash !== "string" ||
+    typeof source !== "string" ||
+    !isTextOrNone(called) ||
+    !isTextOrNone(functionName) ||
+    !isTextOrNone(deployer) ||
+    !isTextOrNone(code) ||
+    !(until === undefined || isCount(until))
+  ) {
+    throw new UpstreamError("indexer: malformed event");
+  }
+  return {
+    what,
+    ledger,
+    closedAt,
+    txHash,
+    source,
+    called: called ?? undefined,
+    functionName: functionName ?? undefined,
+    deployer: deployer ?? undefined,
+    code: code ?? undefined,
+    until,
+  };
+}
+
+function readLifeCounts(counts: Entry): Record<LifeKind, number> {
+  const { created, changed, restored, extended } = counts;
+  if (
+    !isCount(created) ||
+    !isCount(changed) ||
+    !isCount(restored) ||
+    !isCount(extended)
+  ) {
+    throw new UpstreamError("indexer: malformed counts");
+  }
+  return { created, changed, restored, extended };
+}
+
+/**
+ * What happened to a contract itself, newest first: when it was made, when it
+ * got other code, and who paid to keep it. What it did when somebody called it
+ * is no part of this.
+ */
+export async function fetchContractLife(
+  network: NetworkId,
+  contractId: string,
+  query: LifeQuery = {},
+  signal?: AbortSignal,
+): Promise<LifePage> {
+  const params = new URLSearchParams({ limit: String(INDEXER_PAGE) });
+  if (query.what !== undefined) {
+    params.set("what", query.what);
+  }
+  if (query.cursor !== undefined) {
+    params.set("before", query.cursor);
+  }
+  const { events, made, counts, next, ...covered } = await indexerGet<{
+    events: Entry[];
+    made: Entry;
+    counts: Entry;
+    next: string;
+    last_ledger: number;
+    last_closed_at: string;
+  }>(network, `/contracts/${contractId}/life?${params.toString()}`, signal);
+  const { last_ledger: lastLedger, last_closed_at: lastClosedAt } = covered;
+  if (
+    !Array.isArray(events) ||
+    !counts ||
+    !isCount(lastLedger) ||
+    !isMoment(lastClosedAt)
+  ) {
+    throw new UpstreamError("indexer: malformed response body");
+  }
+  return {
+    events: events.map(readLifeEvent),
+    nextCursor: typeof next === "string" ? next : undefined,
+    made: made ? readLifeEvent(made) : undefined,
+    counts: readLifeCounts(counts),
+    lastLedger,
+    lastClosedAt,
+  };
+}
+
 export interface MadeSignature {
   /** missing for a key that the transaction does not name */
   signer?: string;

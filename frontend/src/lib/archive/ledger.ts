@@ -7,6 +7,7 @@ import {
   type AppliedTransaction,
   type LedgerClose,
 } from "@/lib/archive/applied";
+import { lifeIn, type LedgerLife } from "@/lib/archive/contract-life";
 import { effectRecords } from "@/lib/archive/effects";
 import { operationRecords } from "@/lib/archive/operations";
 import {
@@ -40,6 +41,8 @@ export interface ArchivedLedger {
   find: (hash: string) => ArchivedTransaction | undefined;
   /** which transaction stands at a place, counted from 0 */
   hashAt: (place: number) => string | undefined;
+  /** what it did to this contract itself, and not only inside it */
+  lifeOf: (contractId: string) => LedgerLife;
 }
 
 function countOperations(transactions: AppliedTransaction[]): number {
@@ -113,5 +116,6 @@ export function openLedger(
       );
     },
     hashAt: (place) => transactions[place]?.hash,
+    lifeOf: (contractId) => lifeIn(transactions, contractId),
   };
 }

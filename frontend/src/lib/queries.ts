@@ -42,6 +42,7 @@ import {
   fetchBusiestContracts,
   fetchContractActivity,
   fetchContractCounts,
+  fetchContractLife,
   fetchContractTransactions,
   fetchIndexStatus,
   fetchLedgerSoroban,
@@ -50,6 +51,7 @@ import {
   type ActivityPeriod,
   type IndexedTransaction,
   type IndexStatus,
+  type LifeQuery,
   type TransactionsQuery,
 } from "@/lib/indexer/client";
 import {
@@ -71,6 +73,7 @@ import { fetchAccountOpening, openingLedger } from "@/lib/account-opening";
 import { decodeReturnValue } from "@/lib/tx-meta";
 import { builtInError } from "@/lib/failure-text";
 import { UpstreamError } from "@/lib/failover";
+import { fetchRecentLife, type LifeGap } from "@/lib/recent-life";
 import { fetchBuildProof } from "@/lib/github/client";
 import { signatureChecks } from "@/lib/signature-checks";
 import type { SignatureKind } from "@/lib/signature-kinds";
@@ -970,6 +973,41 @@ export function ledgerSorobanQuery(network: NetworkId, sequence: number) {
       query.state.dataUpdateCount < INDEX_WAIT_TRIES
         ? LEDGER_CLOSE_MS
         : retryDelay(query),
+  });
+}
+
+/** What happened to a contract itself, a page at a time, newest first. */
+export function contractLifeQuery(
+  network: NetworkId,
+  contractId: string,
+  { what, cursor }: LifeQuery = {},
+) {
+  return queryOptions({
+    queryKey: [
+      network,
+      "indexer",
+      "contract",
+      contractId,
+      "life",
+      what ?? "",
+      cursor,
+    ],
+    queryFn: ({ signal }) =>
+      fetchContractLife(network, contractId, { what, cursor }, signal),
+    staleTime: cursor === undefined ? 60_000 : Infinity,
+  });
+}
+
+/** What happened to it since, where the index ends before its last change. */
+export function recentLifeQuery(
+  network: NetworkId,
+  contractId: string,
+  gap: LifeGap,
+) {
+  return queryOptions({
+    queryKey: [network, "archive", "contract", contractId, "life", gap],
+    queryFn: ({ signal }) => fetchRecentLife(network, contractId, gap, signal),
+    staleTime: Infinity, // closed ledgers are immutable
   });
 }
 
