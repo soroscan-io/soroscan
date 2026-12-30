@@ -8,15 +8,19 @@ import { GithubIcon, TokenIcon } from "@/components/icons";
 import { OutsideLink } from "@/components/outside-link";
 import { Panel } from "@/components/panel";
 import { UntrustedText } from "@/components/untrusted-text";
+import { HistoryLink } from "@/features/contract/history-link";
+import { CodeChangedRow, MadeByRow } from "@/features/contract/life-rows";
 import { Row, ValueBar } from "@/features/entity-shell";
 import { whoSigns } from "@/lib/account";
+import type { ContractExecutable } from "@/lib/contract";
 import type { InCharge } from "@/lib/contract-admin";
 import type { ContractNotes } from "@/lib/contract-notes";
 import { UpstreamError } from "@/lib/failover";
 import type { BuildProof } from "@/lib/github/build-proof";
 import { NotFoundError, type AssetRef } from "@/lib/horizon/client";
+import { indexerAvailable } from "@/lib/indexer/client";
 import { ACTIVE_NETWORK } from "@/lib/network";
-import { accountQuery } from "@/lib/queries";
+import { accountQuery, type ContractInstanceDetails } from "@/lib/queries";
 
 /** What to know about the answer above it. */
 function Below({
@@ -153,11 +157,17 @@ function SourceRow({
 
 /** Whose a contract is, as far as it says that itself or somebody proves it. */
 export function Behind({
+  contractId,
+  data,
+  executable,
   token,
   inCharge,
   notes: { repository, title, description },
   proof,
 }: {
+  contractId: string;
+  data: ContractInstanceDetails;
+  executable: ContractExecutable;
   /** what it stands for, when it is the contract of a token */
   token?: AssetRef;
   inCharge?: InCharge;
@@ -165,13 +175,21 @@ export function Behind({
   proof: UseQueryResult<BuildProof>;
 }) {
   const words = [title, description].filter((part) => part !== undefined);
+  const hasHistory = indexerAvailable(ACTIVE_NETWORK);
+  const life = { contractId, data };
   return (
-    <Panel title="Who is behind it">
+    <Panel
+      title="Who is behind it"
+      action={hasHistory ? <HistoryLink>Full history</HistoryLink> : null}
+    >
       <dl>
+        {hasHistory ? (
+          <MadeByRow isOfToken={executable.kind === "stellarAsset"} {...life} />
+        ) : null}
         {token === undefined ? null : (
           <Row icon={TokenIcon} label="Token">
             <AssetLink {...token} />
-            <Below className="">
+            <Below className="text-pretty">
               other contracts hold and move it through this one
             </Below>
           </Row>
@@ -179,6 +197,9 @@ export function Behind({
         {inCharge === undefined ? null : (
           <InChargeRow inCharge={inCharge} isOfToken={token !== undefined} />
         )}
+        {hasHistory ? (
+          <CodeChangedRow executable={executable} {...life} />
+        ) : null}
         {repository === undefined ? null : (
           <SourceRow repository={repository} proof={proof} />
         )}

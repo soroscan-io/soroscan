@@ -42,7 +42,7 @@ export function ContractDetails({
   const holdings = useQuery(holdingsQuery(ACTIVE_NETWORK, id, instance));
   const calls = useLatestCalls(id).query;
   const proof = useBuildProof(executable, notes);
-  const hasCalls = indexerAvailable(ACTIVE_NETWORK);
+  const hasIndex = indexerAvailable(ACTIVE_NETWORK);
 
   const token = tokenOf(instance);
   const inCharge = inChargeOf(instance);
@@ -60,7 +60,7 @@ export function ContractDetails({
   // a part waits until those above it are as tall as they will be, so that
   // nothing moves away from whoever reads it already
   const isCodeKnown = executable.kind === "stellarAsset" || !code.isPending;
-  const isUseKnown = !holdings.isPending && !(hasCalls && calls.isPending);
+  const isUseKnown = !holdings.isPending && !(hasIndex && calls.isPending);
   const UNLESS_BELOW = "max-lg:hidden";
 
   return (
@@ -74,8 +74,11 @@ export function ContractDetails({
       ) : null}
       <Columns
         lead={
-          isAnythingKnown ? (
+          hasIndex || isAnythingKnown ? (
             <Behind
+              contractId={id}
+              data={data}
+              executable={executable}
               token={token}
               inCharge={inCharge}
               notes={notes}
@@ -86,7 +89,12 @@ export function ContractDetails({
         aside={
           isCodeKnown ? (
             <div className={isUseKnown ? undefined : UNLESS_BELOW}>
-              <AboutContract instance={instance} data={data} code={code} />
+              <AboutContract
+                contractId={id}
+                instance={instance}
+                data={data}
+                code={code}
+              />
             </div>
           ) : null
         }
@@ -98,7 +106,7 @@ export function ContractDetails({
           )}
         >
           <Holdings contractId={id} query={holdings} />
-          {holdings.isPending ? null : hasCalls ? (
+          {holdings.isPending ? null : hasIndex ? (
             <LatestCalls contractId={id} />
           ) : (
             functions

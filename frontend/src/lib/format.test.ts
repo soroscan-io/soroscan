@@ -3,6 +3,7 @@ import {
   decimalToStroops,
   formatAgo,
   formatAmount,
+  formatDay,
   formatDecimalDisplay,
   formatMoment,
   formatTimestamp,
@@ -122,6 +123,10 @@ test("amount fallthroughs sanitize hostile bytes instead of echoing them", () =>
 test("formatMoment leaves out what goes without saying", () => {
   const at = Date.parse("2026-08-24T00:05:45Z");
   expect(formatMoment(at)).toBe("Aug 24, 00:05");
+});
+
+test("formatDay says which day of which year", () => {
+  expect(formatDay(Date.parse("2024-02-21T19:51:10Z"))).toBe("Feb 21, 2024");
 });
 
 test("formatTimestamp renders an absolute time with its zone", () => {

@@ -1,6 +1,7 @@
 import type { OpFamily } from "@/lib/activity";
 
-export type OpTone = OpFamily | "failed" | "quantum";
+/** A change is what to know first: a contract that got other code. */
+export type OpTone = OpFamily | "failed" | "quantum" | "change";
 
 /** The color of each kind of transaction, for a shape filled with it. */
 export const OP_FILL: Record<OpTone, string> = {
@@ -11,6 +12,7 @@ export const OP_FILL: Record<OpTone, string> = {
   other: "bg-muted-foreground/60",
   failed: "bg-destructive",
   quantum: "bg-fuchsia-600 dark:bg-fuchsia-500",
+  change: "bg-amber-500",
 };
 
 /** The same colors for words on a tint of them. */
@@ -22,4 +24,5 @@ export const OP_TINT: Record<OpTone, string> = {
   other: "bg-muted text-muted-foreground",
   failed: "bg-destructive/10 text-destructive",
   quantum: "bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-400",
+  change: "bg-amber-500/10 text-amber-800 dark:text-amber-400",
 };

@@ -125,7 +125,11 @@ export function keyOf(dataXdr: string): string {
 /** What a provider answers to some keys when it has nothing but these entries. */
 export function answerFrom(
   entries: string[],
-  { latestLedger = 1000, liveUntilLedgerSeq = 2000 } = {},
+  {
+    latestLedger = 1000,
+    liveUntilLedgerSeq = 2000,
+    lastModifiedLedgerSeq = 900,
+  } = {},
 ) {
   const byKey = new Map(entries.map((dataXdr) => [keyOf(dataXdr), dataXdr]));
   return (keys: string[]) => ({
@@ -134,7 +138,7 @@ export function answerFrom(
       .map((key) => ({
         key,
         xdr: byKey.get(key)!,
-        lastModifiedLedgerSeq: 900,
+        lastModifiedLedgerSeq,
         liveUntilLedgerSeq,
       }))
       .toReversed(), // nobody promises to keep their order

@@ -4,6 +4,7 @@ import {
   Atom,
   CircleX,
   FileCodeCorner,
+  FilePenLine,
   Settings2,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ const ICONS: Record<OpTone, LucideIcon> = {
   contract: FileCodeCorner,
   other: ArrowRightLeft,
   quantum: Atom,
+  change: FilePenLine,
 };
 
 // a badge is a token of its own, not a mark inside a sentence, so it gets

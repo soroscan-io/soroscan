@@ -306,7 +306,6 @@ test("a wasm contract shows its executable, storage, and interface", async ({
   await expect(page.getByText("70fe4469...04ca8560")).toBeVisible();
   await expect(page.getByText("1 entry")).toBeVisible();
   await expect(page.getByText("67,212,555")).toBeVisible();
-  await expect(page.getByText("56,360,642")).toBeVisible();
   // the code entry loads lazily behind the instance, not blocking it
   await expect(page.getByText(/^\d[\d,]* B$/)).toBeVisible();
 
@@ -538,7 +537,7 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/contract/${WASM_CONTRACT}`);
 
-    await expect(page.getByRole("tab")).toHaveCount(4);
+    await expect(page.getByRole("tab")).toHaveCount(5);
     for (const tab of await page.getByRole("tab").all()) {
       await expect(tab).toBeInViewport({ ratio: 1 });
     }
@@ -547,6 +546,22 @@ for (const width of [320, 390]) {
       await expect(page.getByRole("tabpanel")).not.toBeEmpty();
       expect(await sideways(page)).toEqual([]);
     }
+  });
+}
+
+// the narrowest screens for each of the three distances between the words
+for (const width of [360, 389, 432]) {
+  test(`all tabs stand in one row of a ${width}px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/contract/${WASM_CONTRACT}`);
+
+    const tabs = page.getByRole("tab");
+    await expect(tabs).toHaveCount(5);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const tops = await tabs.evaluateAll((all) =>
+      all.map((tab) => tab.getBoundingClientRect().top),
+    );
+    expect(new Set(tops).size).toBe(1);
   });
 }
 

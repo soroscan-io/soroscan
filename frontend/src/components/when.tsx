@@ -10,6 +10,14 @@ import {
 } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 
+const YEAR_MS = 365 * 24 * 60 * 60_000;
+
+/** Without its year, a time of long ago would pass for a newer one. */
+function shortTime(at: string, now: number): string {
+  const moment = Date.parse(at);
+  return now - moment < YEAR_MS ? formatMoment(moment) : formatDay(moment);
+}
+
 /**
  * When something happened: how long ago, or to the second for a reader who
  * asked for that. The other one of the two is in the tooltip.
@@ -21,13 +29,13 @@ export function When({
 }: {
   at: string;
   to?: string;
-  /** leaves the year and the seconds to the tooltip, where room is scarce */
+  /** leaves a part of the exact time to the tooltip, where room is scarce */
   isShort?: boolean;
 }) {
   const now = useNow();
   const [isExact] = useExactTimes();
   const [exact, ago] = [formatTimestamp(at), formatAgo(at, now)];
-  const shownExact = isShort ? formatMoment(Date.parse(at)) : exact;
+  const shownExact = isShort ? shortTime(at, now) : exact;
   const time = <time dateTime={at}>{isExact ? shownExact : ago}</time>;
   return (
     <Tooltip>
