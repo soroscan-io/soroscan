@@ -14,15 +14,16 @@ use serde::Serialize;
 use stellar_strkey::{Contract, Strkey, ed25519};
 use tokio::time::timeout;
 
-use crate::api::{given, parse_hash, parse_limit, parse_position, refuse, reply};
+use crate::api::{given, parse_hash, parse_limit, parse_position, parse_to, refuse, reply};
 use crate::args::hex;
 use crate::error::Result;
 use crate::extract::moment;
 use crate::history::current::{Current, Unanswered};
 use crate::history::index::{CallCounts, Index, Listed, Subject};
+use crate::history::life_index::LifeCounts;
 use crate::history::life_lines::{Columns, program_name};
 use crate::history::lives::StoredLives;
-use crate::history::model::{self, Address, Amount, LifeEvent, Side};
+use crate::history::model::{self, Address, Amount, LifeEvent, LifeKind, Side};
 use crate::history::reader::SingleLedgers;
 use crate::history::rows::Position;
 use crate::history::unkept::{Ledgers, Unkept};
@@ -99,6 +100,7 @@ pub(super) fn unanswered(what: &str, reason: &Unanswered) -> Response {
 struct Covered<T> {
   first_ledger: u32,
   last_ledger: u32,
+  last_closed_at: Timestamp,
   #[serde(flatten)]
   answer: T,
 }
@@ -112,6 +114,7 @@ async fn answer<T: Serialize + Send + 'static>(
     Ok(Covered {
       first_ledger: index.first_ledger(),
       last_ledger: index.last_ledger(),
+      last_closed_at: moment(index.last_close_time())?,
       answer: read(index)?,
     })
   };
@@ -154,6 +157,15 @@ fn parse_part(params: &HashMap<String, String>) -> std::result::Result<Part, &'s
     before: before.transpose()?.unwrap_or(Position::END),
     limit: parse_limit(params)?,
   })
+}
+
+/// The first ledger that closed after this time.
+pub(super) fn first_after(index: &Index, time: Timestamp) -> Result<u32> {
+  index.first_since(seconds(time).saturating_add(1)) // they close at whole seconds
+}
+
+pub(super) fn seconds(time: Timestamp) -> u64 {
+  u64::try_from(time.as_second()).unwrap_or(0) // no ledger is older than 1970
 }
 
 #[derive(Serialize)]
@@ -223,19 +235,31 @@ struct RowsOut {
   transactions: Vec<RowOut>,
   #[serde(skip_serializing_if = "Option::is_none")]
   next: Option<String>,
+  /// The oldest row of all, on every page.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  first: Option<RowOut>,
   left_out: u64,
 }
 
 impl RowsOut {
-  fn read(index: &Index, address: &Address, part: &Part) -> Result<Self> {
+  fn read(index: &Index, address: &Address, part: &Part, to: Option<Timestamp>) -> Result<Self> {
     let subject = Subject::Account(*address);
+    let end = match to {
+      Some(to) => Position {
+        ledger: first_after(index, to)?,
+        place: 0,
+      },
+      None => Position::END,
+    };
     let one_more = part.limit.saturating_add(1);
-    let mut rows = index.page(&subject, part.before, one_more)?;
+    let mut rows = index.page(&subject, part.before.min(end), one_more)?;
     let has_more = rows.len() > part.limit;
     rows.truncate(part.limit);
     let last = rows.last().filter(|_| has_more);
+    let first = index.first(&subject)?;
     Ok(Self {
       next: last.map(|last| last.position.to_string()),
+      first: first.map(|first| RowOut::new(index, first)).transpose()?,
       left_out: index.left_out(address)?,
       transactions: rows
         .into_iter()
@@ -267,11 +291,12 @@ async fn account_transactions(
   let Some(address) = parse_address(&raw) else {
     return refuse(StatusCode::BAD_REQUEST, "invalid address");
   };
-  let part = match parse_part(&params) {
-    Ok(part) => part,
+  let asked = parse_part(&params).and_then(|part| Ok((part, parse_to(&params)?)));
+  let (part, to) = match asked {
+    Ok(asked) => asked,
     Err(message) => return refuse(StatusCode::BAD_REQUEST, message),
   };
-  let read = move |index: &Index| RowsOut::read(index, &address, &part);
+  let read = move |index: &Index| RowsOut::read(index, &address, &part, to);
   answer(&history, &format!("transactions of {raw}"), read).await
 }
 
@@ -325,18 +350,24 @@ impl EventOut {
 struct LifeOut {
   #[serde(skip_serializing_if = "Option::is_none")]
   made: Option<EventOut>,
+  counts: LifeCounts,
   events: Vec<EventOut>,
   #[serde(skip_serializing_if = "Option::is_none")]
   next: Option<String>,
 }
 
 impl LifeOut {
-  fn read(index: &Index, subject: &model::Subject, part: &Part) -> Result<Self> {
+  fn read(
+    index: &Index,
+    subject: &model::Subject,
+    part: &Part,
+    what: Option<LifeKind>,
+  ) -> Result<Self> {
     let made = match index.lives().origin(subject)? {
       Some(lives) => events_of(index, &lives)?.pop(),
       None => None,
     };
-    let page = index.lives().page(subject, part.before, part.limit)?;
+    let page = index.lives().page(subject, what, part.before, part.limit)?;
     let last = page.lives.last().filter(|_| page.has_more);
     let mut events = Vec::new();
     for lives in &page.lives {
@@ -344,6 +375,7 @@ impl LifeOut {
     }
     Ok(Self {
       made,
+      counts: index.lives().counts(subject),
       next: last.map(|last| last.position.to_string()),
       events,
     })
@@ -355,6 +387,16 @@ fn events_of(index: &Index, lives: &StoredLives) -> Result<Vec<EventOut>> {
   let events = lives.events.iter().rev();
   let events = events.map(|event| EventOut::new(index, lives, event));
   events.collect()
+}
+
+fn parse_what(
+  params: &HashMap<String, String>,
+) -> std::result::Result<Option<LifeKind>, &'static str> {
+  let Some(name) = given(params, "what") else {
+    return Ok(None);
+  };
+  let kind = LifeKind::named(name).map(Some);
+  kind.ok_or("what must be uploaded, created, changed, restored or extended")
 }
 
 async fn life_of_contract(
@@ -385,11 +427,12 @@ async fn life(
   name: &str,
   params: &HashMap<String, String>,
 ) -> Response {
-  let part = match parse_part(params) {
-    Ok(part) => part,
+  let asked = parse_part(params).and_then(|part| Ok((part, parse_what(params)?)));
+  let (part, what) = match asked {
+    Ok(asked) => asked,
     Err(message) => return refuse(StatusCode::BAD_REQUEST, message),
   };
-  let read = move |index: &Index| LifeOut::read(index, &subject, &part);
+  let read = move |index: &Index| LifeOut::read(index, &subject, &part, what);
   answer(history, &format!("life of {name}"), read).await
 }
 
@@ -398,14 +441,18 @@ async fn life(
 mod tests {
   use super::*;
   use crate::history::file::tests::Folder;
+  use crate::history::groups::merge_all;
+  use crate::history::index::tests::with_a_row;
   use crate::history::ledger::LedgerFacts;
   use crate::history::model::{Listing, Token};
   use crate::history::reader::Lake;
-  use crate::history::sample::{some_ledgers, store, with_failures};
+  use crate::history::sample::{ledgers, parts, reopened, some_ledgers, store, with_failures};
   use crate::lake::fixture;
   use axum::body::{Body, to_bytes};
+  use proptest::prelude::*;
   use serde_json::{Value, json};
   use std::ops::RangeInclusive;
+  use tokio::runtime::Runtime;
   use tower::ServiceExt;
 
   fn in_folder(folder: PathBuf) -> History<SingleLedgers> {
@@ -413,8 +460,7 @@ mod tests {
     History::new(folder, SingleLedgers::new(no_lake).unwrap())
   }
 
-  async fn opened(folder: &Folder, ledgers: &[LedgerFacts]) -> History<SingleLedgers> {
-    store(folder.path(), &[ledgers], false);
+  async fn opened(folder: &Folder) -> History<SingleLedgers> {
     let history = in_folder(folder.path().to_owned());
     history.current.renew().await.unwrap();
     history
@@ -433,8 +479,16 @@ mod tests {
     }
 
     async fn with(ledgers: &[LedgerFacts]) -> Self {
+      Self::of_parts(&[ledgers], false).await
+    }
+
+    async fn of_parts(parts: &[&[LedgerFacts]], merge: bool) -> Self {
       let folder = Folder::create();
-      let history = opened(&folder, ledgers).await;
+      store(folder.path(), parts, false);
+      if merge {
+        merge_all(reopened(folder.path()), 700).unwrap();
+      }
+      let history = opened(&folder).await;
       Self {
         routes: routes(Arc::new(history)),
         folder,
@@ -447,6 +501,34 @@ mod tests {
       let status = response.status();
       let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
       (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    /// Follows a list to its end as a client does. Gives its lines, and what
+    /// every page says beside them.
+    async fn walk(&self, path: &str, limit: usize, list: &str) -> (Vec<Value>, Value) {
+      let (mut lines, mut beside) = (Vec::new(), None);
+      let mut before: Option<Position> = None;
+      loop {
+        let mark = before.map(|before| before.to_string()).unwrap_or_default();
+        let path = format!("{path}&limit={limit}&before={mark}");
+        let (status, mut page) = self.ask(&path).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {page}");
+        let fields = page.as_object_mut().unwrap();
+        let next = fields.remove("next");
+        let Some(Value::Array(more)) = fields.remove(list) else {
+          panic!("{path}: {page}");
+        };
+        assert!(more.len() >= limit || next.is_none(), "{path}");
+        assert!(!more.is_empty() || lines.is_empty(), "{path}");
+        lines.extend(more);
+        assert_eq!(*beside.get_or_insert(page.clone()), page, "{path}");
+        let Some(next) = next else {
+          return (lines, page);
+        };
+        let next = parse_position(next.as_str().unwrap()).unwrap();
+        assert!(before.is_none_or(|before| next < before), "{path}");
+        before = Some(next);
+      }
     }
   }
 
@@ -480,6 +562,7 @@ mod tests {
       let wanted = json!({
         "first_ledger": 65_633_432,
         "last_ledger": 65_633_434,
+        "last_closed_at": "2026-11-23T17:00:16Z",
         "ledgers": ledgers,
       });
       assert_eq!(answer, (StatusCode::OK, wanted), "{hash}");
@@ -514,7 +597,8 @@ mod tests {
     let covered = |transactions: &[Value]| {
       json!({
         "first_ledger": 65_633_432, "last_ledger": 65_633_434,
-        "transactions": transactions, "left_out": 0,
+        "last_closed_at": "2026-11-23T17:00:16Z",
+        "transactions": transactions, "first": wanted[2], "left_out": 0,
       })
     };
     assert_eq!(site.ask(&path).await, (StatusCode::OK, covered(&wanted)));
@@ -527,6 +611,40 @@ mod tests {
       .ask(&format!("{path}?limit=2&before=65633433-64"))
       .await;
     assert_eq!(second, (StatusCode::OK, covered(&wanted[2..])));
+
+    for (asked, rows) in [
+      ("to=2026-11-23T17:00:17Z", &wanted[..]),
+      ("to=2026-11-23T17:00:16Z", &wanted),
+      ("to=2026-11-23T17:00:15.999999999Z", &wanted[1..]),
+      ("to=2026-11-23T17:00:11.999Z", &wanted[1..]),
+      ("to=2026-11-23T12:00:11-05:00", &wanted[1..]),
+      ("to=2026-11-23T17:00:10Z", &wanted[2..]),
+      ("to=2026-11-23T17:00:05.999Z", &[]),
+      ("to=1969-12-31T23:59:59Z", &[]),
+      ("to=9999-12-30T00:00:00Z", &wanted),
+      ("to=", &wanted),
+      // the earlier one of the two counts
+      ("to=2026-11-23T17:00:11Z&before=65633434-425", &wanted[1..]),
+      ("to=2026-11-23T17:00:11Z&before=65633433-64", &wanted[2..]),
+      ("to=2026-11-23T17:00:06Z&before=65633433-64", &wanted[2..]),
+      ("to=2026-11-23T17:00:16Z&before=65633432-498", &[]),
+    ] {
+      let answer = site.ask(&format!("{path}?{asked}")).await;
+      assert_eq!(answer, (StatusCode::OK, covered(rows)), "{asked}");
+    }
+  }
+
+  #[tokio::test]
+  async fn somebody_without_a_transaction_has_no_first_one() {
+    let site = Site::of(65_633_432..=65_633_434).await;
+    let nobody = Address::Account([9; 32]);
+    let wanted = json!({
+      "first_ledger": 65_633_432, "last_ledger": 65_633_434,
+      "last_closed_at": "2026-11-23T17:00:16Z",
+      "transactions": [], "left_out": 0,
+    });
+    let answer = site.ask(&format!("/accounts/{nobody}/transactions")).await;
+    assert_eq!(answer, (StatusCode::OK, wanted));
   }
 
   #[tokio::test]
@@ -547,7 +665,8 @@ mod tests {
   async fn calls_are_counted_up_to_the_last_ledger() {
     let ledgers = some_ledgers();
     let folder = Folder::create();
-    let history = opened(&folder, &ledgers).await;
+    store(folder.path(), &[&ledgers], false);
+    let history = opened(&folder).await;
     for ledger in &ledgers {
       let transactions = ledger.transactions.iter();
       let calls = transactions.filter(|transaction| transaction.called().is_some());
@@ -630,39 +749,63 @@ mod tests {
       "code": "bfab576fb405952fdeb0c502e3f662668601f3b63111bcf034c240cea4b6240d",
       "before": "76d2ba826c1b5a7b6cc0aaebe058cc3ffc373c2171f90d63ebb7481a28f577bd",
     }));
+    let counts = |happened: &[&str]| {
+      let mut counts = json!({
+        "uploaded": 0, "created": 0, "changed": 0, "restored": 0, "extended": 0,
+      });
+      for what in happened {
+        counts[what] = json!(1);
+      }
+      counts
+    };
     for (ledger, path, wanted) in [
       (
         58_762_775,
         format!("/contracts/{contract}/life"),
-        json!({"made": created, "events": [created]}),
+        json!({"made": created, "counts": counts(&["created"]), "events": [created]}),
       ),
-      // how it began is said on every page
+      // how it began and how often each thing happened is said on every page
       (
         58_762_775,
         format!("/contracts/{contract}/life?before=58762775-102"),
-        json!({"made": created, "events": []}),
+        json!({"made": created, "counts": counts(&["created"]), "events": []}),
+      ),
+      (
+        58_762_775,
+        format!("/contracts/{contract}/life?what=extended"),
+        json!({"made": created, "counts": counts(&["created"]), "events": []}),
       ),
       (
         53_761_201,
-        format!("/codes/{code}/life"),
-        json!({"made": uploaded, "events": [uploaded]}),
+        format!("/codes/{code}/life?what=uploaded"),
+        json!({"made": uploaded, "counts": counts(&["uploaded"]), "events": [uploaded]}),
       ),
       // these ledgers do not show how it began
       (
         63_493_989,
         format!("/contracts/{upgraded}/life?limit=1"),
-        json!({"events": [restored, changed]}),
+        json!({"counts": counts(&["changed", "restored"]), "events": [restored, changed]}),
       ),
       (
         63_493_989,
-        format!("/contracts/{contract}/life"),
-        json!({"events": []}),
+        format!("/contracts/{upgraded}/life?limit=1&what=changed"),
+        json!({"counts": counts(&["changed", "restored"]), "events": [changed]}),
+      ),
+      (
+        63_493_989,
+        format!("/contracts/{contract}/life?what="),
+        json!({"counts": counts(&[]), "events": []}),
       ),
     ] {
       let site = Site::of(ledger..=ledger).await;
       let mut wanted = wanted;
       wanted["first_ledger"] = json!(ledger);
       wanted["last_ledger"] = json!(ledger);
+      wanted["last_closed_at"] = match ledger {
+        53_761_201 => json!("2024-10-02T12:19:10Z"),
+        58_762_775 => json!("2025-09-03T17:24:28Z"),
+        _ => json!("2026-07-15T22:27:45Z"),
+      };
       assert_eq!(site.ask(&path).await, (StatusCode::OK, wanted), "{path}");
     }
   }
@@ -694,6 +837,141 @@ mod tests {
       let (status, body) = site.ask(&path).await;
       assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
       assert!(body["error"].is_string());
+    }
+
+    let rows = format!("/accounts/{ACCOUNT}/transactions");
+    let life = format!("/contracts/{contract}/life");
+    let time = "to must be an RFC 3339 timestamp";
+    let what = "what must be uploaded, created, changed, restored or extended";
+    for (path, message) in [
+      (format!("{rows}?to=yesterday"), time),
+      (format!("{rows}?to=2015-10-01"), time),
+      (format!("{rows}?to=2015-10-01T00:00:00"), time),
+      (format!("{rows}?to=2015-10-01T00:00:00Z[UTC]"), time),
+      (format!("{life}?what=deleted"), what),
+      (format!("{life}?what=Created"), what),
+      (format!("{life}?what=created,changed"), what),
+      (format!("/codes/{HASH}/life?what=upload"), what),
+    ] {
+      let answer = site.ask(&path).await;
+      let wanted = (StatusCode::BAD_REQUEST, json!({"error": message}));
+      assert_eq!(answer, wanted, "{path}");
+    }
+  }
+
+  // close to the moment in which a ledger closes, or far from it
+  fn date() -> impl Strategy<Value = Timestamp> {
+    let around = prop::sample::select(vec![-1_000, -1, 0, 1, 999, 1_000, 7_000_000]);
+    (-1i64..16, around).prop_map(|(ledger, around)| {
+      let closed_at = 1_600_000_000_000 + ledger * 20_000_000;
+      Timestamp::from_millisecond(closed_at + around).unwrap()
+    })
+  }
+
+  fn position_of(line: &Value) -> Position {
+    let number = |name| line[name].as_u64().unwrap().try_into().unwrap();
+    Position {
+      ledger: number("ledger"),
+      place: number("place"),
+    }
+  }
+
+  // what happened to a contract or code, the first thing first
+  fn events_about(
+    ledgers: &[LedgerFacts],
+    wanted: &model::Subject,
+  ) -> Vec<(Position, &'static str)> {
+    let mut found = Vec::new();
+    for ledger in ledgers {
+      for (place, transaction) in (0..).zip(&ledger.transactions) {
+        for event in &transaction.lives {
+          let (word, subject) = match event {
+            LifeEvent::Uploaded { code, .. } => ("uploaded", model::Subject::Code(*code)),
+            LifeEvent::Created { contract, .. } => ("created", model::Subject::Contract(*contract)),
+            LifeEvent::Changed { contract, .. } => ("changed", model::Subject::Contract(*contract)),
+            LifeEvent::Restored { subject, .. } => ("restored", *subject),
+            LifeEvent::Extended { subject, .. } => ("extended", *subject),
+          };
+          let ledger = ledger.sequence;
+          if subject == *wanted {
+            found.push((Position { ledger, place }, word));
+          }
+        }
+      }
+    }
+    found
+  }
+
+  proptest! {
+    #![proptest_config(ProptestConfig::with_cases(12))]
+    #[test]
+    fn a_client_gets_every_row_up_to_a_date_once(
+      ledgers in ledgers().prop_map(with_failures),
+      cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..5),
+      merge in any::<bool>(),
+      asked in prop::collection::vec((0u8..11, date(), 9usize..51), 20),
+    ) {
+      let parts = parts(&ledgers, &cuts);
+      let runtime = Runtime::new().unwrap();
+      let site = runtime.block_on(Site::of_parts(&parts, merge));
+      let rows = with_a_row(&parts);
+      let times: HashMap<u32, i64> = ledgers
+        .iter()
+        .map(|ledger| (ledger.sequence, ledger.close_time.try_into().unwrap()))
+        .collect();
+      for (number, to, limit) in asked {
+        let account = Address::Account([number; 32]);
+        let own = rows.iter().filter(|(_, row)| row.accounts.contains(&account));
+        let own: Vec<Position> = own.map(|(position, _)| *position).collect();
+        let mut wanted = own.clone();
+        wanted.retain(|position| Timestamp::from_second(times[&position.ledger]).unwrap() <= to);
+
+        let path = format!("/accounts/{account}/transactions?to={to}");
+        let (found, beside) = runtime.block_on(site.walk(&path, limit, "transactions"));
+        let found: Vec<Position> = found.iter().map(position_of).collect();
+        prop_assert_eq!(found, wanted);
+        prop_assert_eq!(beside.get("first").map(position_of), own.last().copied());
+      }
+    }
+
+    #[test]
+    fn a_client_gets_every_event_of_a_kind_once(
+      ledgers in ledgers(),
+      cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..5),
+      merge in any::<bool>(),
+      asked in prop::collection::vec((0u8..11, any::<bool>(), 0usize..6, 1usize..9), 40),
+    ) {
+      let runtime = Runtime::new().unwrap();
+      let site = runtime.block_on(Site::of_parts(&parts(&ledgers, &cuts), merge));
+      let words = ["uploaded", "created", "changed", "restored", "extended"];
+      for (number, is_code, what, limit) in asked {
+        let id = [number; 32];
+        let (subject, path) = if is_code {
+          (model::Subject::Code(id), format!("/codes/{}/life", hex(&id)))
+        } else {
+          (model::Subject::Contract(id), format!("/contracts/{}/life", Contract(id)))
+        };
+        let events = events_about(&ledgers, &subject);
+        let what = words.get(what).copied().unwrap_or_default();
+        let mut wanted = events.clone();
+        wanted.retain(|(_, word)| what.is_empty() || *word == what);
+        wanted.reverse();
+
+        let path = format!("{path}?what={what}");
+        let (found, beside) = runtime.block_on(site.walk(&path, limit, "events"));
+        let found: Vec<(Position, &str)> = found
+          .iter()
+          .map(|event| (position_of(event), event["what"].as_str().unwrap()))
+          .collect();
+        prop_assert_eq!(found, wanted);
+        let made = events.iter().find(|(_, word)| words[..2].contains(word));
+        let made = made.map(|(position, _)| *position);
+        prop_assert_eq!(beside.get("made").map(position_of), made);
+        for word in words {
+          let count = events.iter().filter(|(_, other)| *other == word).count();
+          prop_assert_eq!(&beside["counts"][word], &json!(count));
+        }
+      }
     }
   }
 

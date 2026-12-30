@@ -508,6 +508,31 @@ impl ListReader {
     Ok(group)
   }
 
+  /// The number of the first block and that of the first single row of an id.
+  pub fn first(&self, id: u32) -> Result<[Option<u32>; 2]> {
+    let own = |entry: Option<Entry>| entry.filter(|entry| entry.id() == id);
+    let first = own(self.next(Entry::block(id, 0))?);
+    let block = first.filter(|first| !first.is_single());
+    let single = match block {
+      Some(_) => own(self.next(Entry::single(id, 0))?),
+      None => first,
+    };
+    Ok([block, single].map(|entry| entry.map(Entry::number)))
+  }
+
+  // the first entry from `start` on, of any id
+  fn next(&self, start: Entry) -> Result<Option<Entry>> {
+    let block = self.blocks.blocks_below(start.0);
+    if let Some(before) = block.checked_sub(1) {
+      let groups = self.groups(before)?.into_iter();
+      let mut entries = groups.flat_map(|group| group.mentions(false));
+      if let Some(found) = entries.find(|mention| mention.entry >= start) {
+        return Ok(Some(found.entry));
+      }
+    }
+    Ok(self.blocks.key(block).map(Entry))
+  }
+
   /// How many transactions of an id have no row.
   pub fn left_out(&self, id: u32) -> Result<u32> {
     let start = self.blocks.blocks_below(Entry::block(id, 0).0);
@@ -661,6 +686,20 @@ mod tests {
           blocks.splice(0..0, group.blocks);
         }
         prop_assert_eq!(blocks, wanted.blocks);
+      }
+    }
+
+    #[test]
+    fn a_list_is_found_where_it_begins(
+      lists in prop::collection::btree_map(0u32..90, wanted(), 0..40),
+    ) {
+      let folder = Folder::create();
+      let reader = write_all(&lists, &folder);
+      for id in 0..91 {
+        let wanted = lists.get(&id).cloned().unwrap_or_default();
+        let single = wanted.singles.first().map(|(row, _)| *row);
+        let first = [wanted.blocks.first().copied(), single];
+        prop_assert_eq!(reader.first(id).unwrap(), first, "{}", id);
       }
     }
   }
