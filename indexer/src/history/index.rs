@@ -231,7 +231,8 @@ impl Index {
     Ok(None)
   }
 
-  /// How many transactions of an account have no row.
+  /// How many transactions have no row, counted for the source of their main
+  /// operation. Whoever only sent or paid for one has no row either, uncounted.
   pub fn left_out(&self, address: &Address) -> Result<u64> {
     let mut count = 0u64;
     for shelf in &self.shelves {
