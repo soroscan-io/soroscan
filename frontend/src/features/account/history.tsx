@@ -135,7 +135,7 @@ function NothingThen({
   );
 }
 
-const UNSEEN = "that this account only sent, paid for or signed";
+const UNSEEN = "that this account only signed";
 
 /** What a page lacks when the index did not answer. */
 function whatIsOlder({ next, before }: HistoryPage): string {

@@ -1,4 +1,5 @@
 import {
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -38,7 +39,7 @@ import {
   type Movement,
 } from "@/lib/balance-changes";
 import { Brief } from "@/lib/brief";
-import { formatGlance } from "@/lib/flow/text";
+import { formatGlance, formatMinute } from "@/lib/flow/text";
 import {
   isContractInvocation,
   presentOperation,
@@ -537,6 +538,38 @@ export function InOrOutCell({
   );
 }
 
+/** Stands for what moved, where a row has to be open to know it. */
+export function OpenToSee({
+  at,
+  onOpen,
+  summary,
+}: {
+  at: string;
+  onOpen: () => void;
+  /** closes the row again, and has the focus once this button is gone */
+  summary: RefObject<HTMLElement | null>;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`open to see what moved on ${formatMinute(at)}`}
+      onClick={() => {
+        onOpen();
+        summary.current?.focus({ preventScroll: true });
+      }}
+      className="touchable text-muted-foreground transition-colors hover:text-foreground"
+    >
+      open to see
+    </button>
+  );
+}
+
+function toldBy(entry: HistoryEntry, account: string): Movement[] | undefined {
+  return entry.isCut || entry.isUntold
+    ? undefined
+    : (entry.moved ?? movementsOf(entry.operations, account));
+}
+
 /** The same for one whose records are there, or else its effects. */
 export function InOrOut({
   entry,
@@ -547,7 +580,7 @@ export function InOrOut({
   account: string;
   className?: string;
 }) {
-  const told = entry.isCut ? undefined : movementsOf(entry.operations, account);
+  const told = toldBy(entry, account);
   const effects = useQuery({
     ...txEffectsQuery(ACTIVE_NETWORK, entry.hash, entry.archivedIn),
     enabled: told === undefined,
@@ -761,6 +794,8 @@ export function HistoryRow({
   family,
 }: RowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  const summary = useRef<HTMLElement>(null);
   const client = useQueryClient();
   const record = entry.operations[0];
   const { op, failed } = presentEntry(entry);
@@ -791,7 +826,15 @@ export function HistoryRow({
         />
       }
       inOrOut={
-        account === undefined ? null : (
+        account === undefined ? null : entry.isUntold && !wasOpen ? (
+          <InOrOutCell className={cn(BESIDE_TAG, "stacked:hidden")}>
+            <OpenToSee
+              at={record.created_at ?? ""}
+              onOpen={() => setIsOpen(true)}
+              summary={summary}
+            />
+          </InOrOutCell>
+        ) : (
           <InOrOut
             entry={entry}
             account={account}
@@ -804,8 +847,12 @@ export function HistoryRow({
       age={<Age entry={entry} />}
       detail={<EntryDetail entry={entry} />}
       isOpen={isOpen}
-      onToggle={setIsOpen}
+      onToggle={(isOpen) => {
+        setIsOpen(isOpen);
+        setWasOpen(true);
+      }}
       onPointerEnter={warm}
+      summary={summary}
     >
       {invokes ? (
         // arguments can run on for many lines, so a closed row shows

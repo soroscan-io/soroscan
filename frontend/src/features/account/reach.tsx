@@ -31,14 +31,14 @@ function MissingDays({ index: { data }, oldest }: Reach) {
 /** What is in the list, and what neither of the two histories has of it. */
 function whatIsIn({ index: { data }, oldest }: Reach): string {
   if (data === undefined) {
-    return "What is older, and what this account only sent, paid for or signed, could not be loaded just now.";
+    return "What is older, and what this account only signed, could not be loaded just now.";
   }
   const horizon = oldest ? dayOf(oldest.closed_at) : HORIZON_SPAN;
   const own =
     data.leftOut === 0
       ? ""
       : ` (up to ${data.leftOut.toLocaleString("en-US")} of its own)`;
-  return `Everything this account took part in, and what it only sent, paid for or signed for others. Some can be missing: transactions that failed or only placed an offer, if they are from before ${horizon}${own} or were for others. What it did for others since ${endOfIndex(data)} is added within a few days. Trades with an offer it had left open are not listed.`;
+  return `Everything this account took part in, sent, paid for or signed. Some can be missing: from before ${horizon}, transactions that failed or only placed an offer${own}; since ${endOfIndex(data)}, calls that it only signed and somebody else sent. Trades with an offer it had left open are not listed.`;
 }
 
 const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);

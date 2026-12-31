@@ -18,7 +18,21 @@ import { findLastSign } from "@/lib/last-sign";
 import { ledgerToken, placeText } from "@/lib/ledger-place";
 import { lastLedgerAt, type ClosedLedger } from "@/lib/ledger-search";
 import type { NetworkId } from "@/lib/network";
-import { ledgerQuery, oldestLedgerQuery } from "@/lib/queries";
+import { LEDGER_CLOSE_MS, ledgerQuery, oldestLedgerQuery } from "@/lib/queries";
+import { fetchRecent } from "@/lib/recent-history";
+
+/** A page of what Horizon has of an account, the newest one without a cursor. */
+export function recentTransactionsQuery(
+  network: NetworkId,
+  address: string,
+  cursor?: string,
+) {
+  return queryOptions({
+    queryKey: [network, "horizon", "account", address, "history", cursor],
+    queryFn: ({ signal }) => fetchRecent(network, address, cursor, signal),
+    staleTime: LEDGER_CLOSE_MS,
+  });
+}
 
 /** What the index has of an account, from the newest on unless it is told where. */
 export function pastTransactionsQuery(

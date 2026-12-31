@@ -22,18 +22,24 @@ import { NETWORKS } from "@/lib/network";
 export type LedgerClose =
   LedgerCloseMetaV0 | LedgerCloseMetaV1 | LedgerCloseMetaV2;
 
-/** A transaction, and all that the ledger that applied it says about it. */
-export interface AppliedTransaction {
-  ledger: number;
-  protocol: number;
+/** A transaction, by what it asked for and how it ended. */
+export interface EndedTransaction {
   closedAt: string;
   /** grows through the whole history, and is one of a kind in it */
   id: bigint;
   hash: string;
-  /** of the transaction inside, where another account pays the fee for it */
-  innerHash?: string;
   envelope: TransactionEnvelope;
   result: TransactionResult;
+  /** what it changed, which a list of transactions does not tell */
+  meta?: TransactionMeta;
+}
+
+/** The same, and all that the ledger that applied it says about it. */
+export interface AppliedTransaction extends EndedTransaction {
+  ledger: number;
+  protocol: number;
+  /** of the transaction inside, where another account pays the fee for it */
+  innerHash?: string;
   feeChanges: LedgerEntryChange[];
   meta: TransactionMeta;
 }
@@ -48,10 +54,15 @@ export interface AppliedOperation {
   outcome?: OperationOutcome;
 }
 
-export interface OperationOutcome {
-  result: OperationResultTr;
+interface OperationTrail {
   changes: LedgerEntryChange[];
   events: ContractEvent[];
+}
+
+export interface OperationOutcome {
+  result: OperationResultTr;
+  /** missing where the transaction has no meta */
+  trail?: OperationTrail;
 }
 
 export class UnreadableLedgerError extends UpstreamError {
@@ -181,8 +192,6 @@ export function hasSucceeded({ result }: AppliedTransaction): boolean {
   return successIn(result) !== undefined;
 }
 
-type OperationTrail = Omit<OperationOutcome, "result">;
-
 function trailsIn(meta: TransactionMeta): OperationTrail[] {
   switch (meta.type) {
     case "operations":
@@ -201,30 +210,36 @@ function trailsIn(meta: TransactionMeta): OperationTrail[] {
   }
 }
 
-function outcomeOf(own: OperationResult, trail: OperationTrail) {
+function outcomeOf(
+  own: OperationResult,
+  trail?: OperationTrail,
+): OperationOutcome {
   if (own.type !== "opInner") {
     throw new UnreadableLedgerError(`a step ended with ${own.type}`);
   }
-  return { result: own.tr, changes: trail.changes, events: trail.events };
+  return { result: own.tr, trail };
 }
 
 export function operationsOf(
-  transaction: AppliedTransaction,
+  transaction: EndedTransaction,
 ): AppliedOperation[] {
   const inner = innerTransaction(transaction.envelope);
   const sender = senderOf(inner);
   const results = successIn(transaction.result);
-  const trails = trailsIn(transaction.meta);
+  const trails = transaction.meta && trailsIn(transaction.meta);
   const { length } = inner.operations;
-  if (results && (results.length !== length || trails.length !== length)) {
+  if (
+    results &&
+    (results.length !== length || (trails && trails.length !== length))
+  ) {
     throw new UnreadableLedgerError(
-      `${transaction.hash} has ${length} steps, ${results.length} results and ${trails.length} trails`,
+      `${transaction.hash} has ${length} steps, ${results.length} results and ${trails?.length ?? "no"} trails`,
     );
   }
   return inner.operations.map(({ sourceAccount, body }, index) => ({
     id: transaction.id + BigInt(index + 1),
     source: sourceAccount === null ? sender : baseAccount(sourceAccount),
     body,
-    outcome: results && outcomeOf(results[index], trails[index]),
+    outcome: results && outcomeOf(results[index], trails?.[index]),
   }));
 }

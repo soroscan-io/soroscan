@@ -68,6 +68,8 @@ const OP_PRESENTATIONS: Record<string, { label: string; family: OpFamily }> = {
   end_sponsoring_future_reserves: { label: "Sponsorship", family: "config" },
   revoke_sponsorship: { label: "Sponsorship", family: "config" },
   inflation: { label: "Inflation", family: "config" },
+  // one that is written in a way that is not known here yet
+  transaction: { label: "Transaction", family: "other" },
 };
 
 /** What a list calls an operation of this type, and how it looks there. */

@@ -5,20 +5,18 @@ import {
   joinPage,
   NOTHING,
   readPast,
-  readRecent,
   type HistoryPage,
   type HistoryStart,
   type Told,
 } from "@/lib/account-history";
-import { HISTORY_PAGE } from "@/lib/history";
 import {
   historyStartQuery,
   pastTransactionsQuery,
+  recentTransactionsQuery,
 } from "@/lib/history-queries";
 import { BeforeHistoryError } from "@/lib/horizon/client";
 import { indexerAvailable } from "@/lib/indexer/client";
 import { ACTIVE_NETWORK } from "@/lib/network";
-import { accountOperationsQuery } from "@/lib/queries";
 
 /** Whether anybody knows more of an account than Horizon does. */
 export const IS_INDEXED = indexerAvailable(ACTIVE_NETWORK);
@@ -45,12 +43,7 @@ function useRecent(address: string, start?: HistoryStart): Answer {
   const beginning = isDated ? search.data : start;
   const isOver = beginning !== undefined && isPast(beginning);
   const page = useQuery({
-    ...accountOperationsQuery(
-      ACTIVE_NETWORK,
-      address,
-      HISTORY_PAGE,
-      beginning?.cursor,
-    ),
+    ...recentTransactionsQuery(ACTIVE_NETWORK, address, beginning?.cursor),
     enabled: beginning !== undefined && !isOver,
   });
   if (beginning === undefined) {
@@ -62,7 +55,7 @@ function useRecent(address: string, start?: HistoryStart): Answer {
     return { told: NOTHING };
   }
   return {
-    told: page.data && readRecent(page.data._embedded.records),
+    told: page.data,
     failed: page.isError ? page : undefined,
   };
 }

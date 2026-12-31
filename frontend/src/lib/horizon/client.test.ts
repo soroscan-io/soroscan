@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   fetchAccount,
   fetchAccountOperations,
+  fetchAccountTransactions,
   fetchAccountPayments,
   fetchBestSale,
   fetchCandles,
@@ -222,13 +223,23 @@ test("account history pages from a cursor and keeps failed operations", async ()
   );
   vi.stubGlobal("fetch", fetchMock);
 
-  await fetchAccountOperations("testnet", "GADQ", 20, "275000000000000000");
+  const page = { limit: 20, cursor: "275000000000000000" };
+  const [own, joined] = [false, true].map((hasTransactions) => ({
+    ...page,
+    hasTransactions,
+  }));
+  await fetchAccountTransactions("testnet", "GADQ", page);
+  await fetchAccountOperations("testnet", "GADQ", own);
+  await fetchAccountOperations("testnet", "GADQ", joined);
 
-  expect(fetchMock.mock.calls[0][0]).toBe(
-    "https://horizon-testnet.stellar.org/accounts/GADQ/operations" +
-      "?order=desc&limit=20&include_failed=true&join=transactions" +
-      "&cursor=275000000000000000",
-  );
+  const account = "https://horizon-testnet.stellar.org/accounts/GADQ";
+  const query =
+    "?order=desc&limit=20&include_failed=true&cursor=275000000000000000";
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    `${account}/transactions${query}`,
+    `${account}/operations${query}`,
+    `${account}/operations${query}&join=transactions`,
+  ]);
 });
 
 test("the first page of history asks for no cursor at all", async () => {
@@ -237,7 +248,7 @@ test("the first page of history asks for no cursor at all", async () => {
   );
   vi.stubGlobal("fetch", fetchMock);
 
-  await fetchAccountOperations("testnet", "GADQ", 20);
+  await fetchAccountTransactions("testnet", "GADQ", { limit: 20 });
 
   expect(fetchMock.mock.calls[0][0]).not.toContain("cursor");
 });
@@ -249,7 +260,9 @@ test("an account without recent activity has an empty history", async () => {
   );
 
   const empty = { _embedded: { records: [] } };
-  expect(await fetchAccountOperations("testnet", "GADQ", 20)).toEqual(empty);
+  expect(
+    await fetchAccountTransactions("testnet", "GADQ", { limit: 20 }),
+  ).toEqual(empty);
   expect(
     await fetchAccountPayments("testnet", "GADQ", "desc", undefined, false),
   ).toEqual(empty);

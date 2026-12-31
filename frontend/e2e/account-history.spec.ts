@@ -7,6 +7,12 @@ import {
   symbol,
 } from "../src/lib/ledger-entry.fixture";
 import {
+  calling,
+  encoded,
+  paying,
+  type Step,
+} from "../src/lib/transaction.fixture";
+import {
   accountOf,
   blockLiveHosts,
   contractOf,
@@ -25,7 +31,7 @@ const TRADES = 12_761_110;
 const TRADE =
   "37cab32fa2e7ea9c3e197f468b100b44de1efa4973be567a65d0e429f29a8cfb";
 const XRP = "XRP-GA7FCCMTTSUIC37PODEL6EOOSPDRILP6OQI5FWCWDDVDBLJV72W6RINZ";
-const FRIEND = accountOf(7);
+const [FRIEND, STRANGER] = [accountOf(7), accountOf(8)];
 const HISTORY = `/account/${ME}?tab=history`;
 
 const NOW = "2026-12-28T12:00:00Z";
@@ -45,16 +51,18 @@ interface Payment {
   place: number;
   /** how many operations its transaction has */
   steps: number;
+  /** what others do with it instead, if all that ME did was to send it */
+  forOthers?: Step;
   /** what Horizon tells otherwise about it */
   more?: object;
 }
 
-const CUT = 18; // the first page ends within this one
+const LONG = 18; // the one that has five operations
 const LAST = 22; // that Horizon has
 
 const PAYMENTS = Array.from({ length: 45 }, (_, index): Payment => {
   const size = index + 1;
-  const steps = size === CUT ? 5 : 1;
+  const steps = size === LONG ? 5 : 1;
   if (size <= LAST) {
     return { size, steps, ledger: 66_000_000 - size * 100_000, place: 40 };
   }
@@ -64,29 +72,44 @@ const PAYMENTS = Array.from({ length: 45 }, (_, index): Payment => {
     : { size, steps, ledger: 83_000_000 - size * 1_000_000, place: 3 };
 });
 
-/** The payment the way Horizon tells it, the last operation first. */
-function operationsOf({ size, ledger, place, steps, more }: Payment) {
-  return Array.from({ length: steps }, (_, index) => {
-    const id = (BigInt(ledger) << 32n) + BigInt((place + 1) * 4096 + index + 1);
-    return {
-      id: String(id),
-      paging_token: String(id),
-      transaction_hash: size.toString(16).padStart(64, "0"),
-      transaction: {
-        fee_charged: "100",
-        successful: true,
-        operation_count: steps,
-      },
-      type: "payment",
-      source_account: ME,
-      from: ME,
-      to: FRIEND,
-      amount: `${size}.0000000`,
-      asset_type: "native",
-      created_at: closeOf(ledger),
-      ...more,
-    };
-  }).reverse();
+/** The number that Horizon gives the payment, or one of its operations. */
+const idOf = ({ ledger, place }: Payment, operation = 0) =>
+  String((BigInt(ledger) << 32n) + BigInt((place + 1) * 4096 + operation));
+
+/** The payment the way Horizon lists it among transactions. */
+function transactionOf(payment: Payment) {
+  const { size, ledger, steps, forOthers } = payment;
+  const step = forOthers ?? paying(ME, FRIEND, String(size));
+  return {
+    hash: size.toString(16).padStart(64, "0"),
+    paging_token: idOf(payment),
+    successful: true,
+    source_account: ME,
+    operation_count: steps,
+    created_at: closeOf(ledger),
+    fee_charged: "100",
+    ...encoded(Array(steps).fill(step), { sender: ME }),
+  };
+}
+
+/** What ME took part in, the last operation first. */
+function operationsOf(payment: Payment) {
+  const { size, ledger, steps, forOthers, more } = payment;
+  const transaction = transactionOf(payment);
+  return Array.from({ length: forOthers ? 0 : steps }, (_, index) => ({
+    id: idOf(payment, steps - index),
+    paging_token: idOf(payment, steps - index),
+    transaction_hash: transaction.hash,
+    transaction,
+    type: "payment",
+    source_account: ME,
+    from: ME,
+    to: FRIEND,
+    amount: `${size}.0000000`,
+    asset_type: "native",
+    created_at: closeOf(ledger),
+    ...more,
+  }));
 }
 
 interface Row {
@@ -128,7 +151,7 @@ const SIGNED = 100;
 const SIGNED_ROW: Row = {
   ...rowOf({ size: SIGNED, ledger: 64_350_000, place: 7, steps: 1 }),
   source: FRIEND,
-  other: accountOf(8),
+  other: STRANGER,
 };
 
 // both know the newest ones, and only the index what is older
@@ -155,7 +178,12 @@ const ACCOUNT = {
 
 /** Horizon with these payments, and with every ledger since its oldest. */
 function horizonOf(payments: Payment[], isOpen = true) {
-  const records = payments.flatMap(operationsOf);
+  const operations = payments.flatMap(operationsOf);
+  const lists: Record<string, Array<{ paging_token: string }>> = {
+    transactions: payments.map(transactionOf),
+    operations,
+    payments: operations,
+  };
   return (route: Route) => {
     const { pathname, searchParams } = new URL(route.request().url());
     const [, list, id, part] = pathname.split("/");
@@ -185,16 +213,23 @@ function horizonOf(payments: Payment[], isOpen = true) {
     if (part === undefined) {
       return isOpen ? route.fulfill({ json: ACCOUNT }) : refuse(404);
     }
-    if (records.length === 0 || !["operations", "payments"].includes(part)) {
+    const records = lists[part] ?? [];
+    if (records.length === 0) {
       return refuse(404);
     }
     const cursor = searchParams.get("cursor");
     const wanted = (isRising ? records.toReversed() : records).filter(
-      (record) => cursor === null || BigInt(record.id) < BigInt(cursor),
+      ({ paging_token: id }) => cursor === null || BigInt(id) < BigInt(cursor),
     );
-    const limit = Number(searchParams.get("limit"));
+    const found = wanted.slice(0, Number(searchParams.get("limit")));
     return route.fulfill({
-      json: { _embedded: { records: wanted.slice(0, limit) } },
+      json: {
+        _embedded: {
+          records: searchParams.has("join")
+            ? found
+            : found.map((record) => ({ ...record, transaction: undefined })),
+        },
+      },
     });
   };
 }
@@ -254,6 +289,8 @@ test.beforeEach(async ({ page }) => {
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 // a calendar has some too, but it is no part of the page
 const rows = (page: Page) => page.getByRole("main").locator("tbody tr");
+const inOrOut = (page: Page, index: number) =>
+  rows(page).nth(index).getByRole("cell").nth(2);
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
@@ -274,7 +311,8 @@ async function expectPayments(page: Page, sizes: number[]) {
   );
 }
 
-const FIRST_PAGE = [...range(1, 16), SIGNED, 17, CUT];
+const FIRST_PAGE = [...range(1, 16), SIGNED, ...range(17, 19)];
+const SECOND_PAGE = range(20, 39);
 
 test("the history joins what both sources have, with each transaction once", async ({
   page,
@@ -282,32 +320,111 @@ test("the history joins what both sources have, with each transaction once", asy
   const { asked } = await openIndex(page, ROWS);
   await page.goto(HISTORY);
 
-  // the page ends within a transaction, whose rest gets no second row
   await expectPayments(page, FIRST_PAGE);
-  await expect(rows(page).last()).toContainText("and 4 more operations");
+  await expect(rows(page).nth(LONG)).toContainText("and 4 more operations");
 
   await button(page, "Next page").click();
-  await expectPayments(page, range(CUT + 1, 38));
+  await expectPayments(page, SECOND_PAGE);
 
   await button(page, "Next page").click();
-  await expect(rows(page)).toHaveCount(8);
-  await expect(rows(page).first()).toContainText("sent 39 XLM");
-  await expect(rows(page).nth(6)).toContainText("sent 45 XLM");
+  await expect(rows(page)).toHaveCount(7);
+  await expect(rows(page).first()).toContainText("sent 40 XLM");
+  await expect(rows(page).nth(5)).toContainText("sent 45 XLM");
   await expect(rows(page).last()).toContainText(
     /traded 11,684\.33311 XLM .*for 1,354\.97267 XRP/,
   );
   await expect(button(page, "Next page")).toBeDisabled();
 
   await button(page, "Previous page").click();
-  await expectPayments(page, range(CUT + 1, 38));
+  await expectPayments(page, SECOND_PAGE);
   await button(page, "Previous page").click();
   await expectPayments(page, FIRST_PAGE);
   // one request for each page
   expect(asked).toEqual([
     "?limit=20",
-    "?limit=20&before=64200000-40",
-    "?limit=20&before=45000000-3",
+    "?limit=20&before=64100000-40",
+    "?limit=20&before=44000000-3",
   ]);
+});
+
+test("what an account only sent says what the others did with it", async ({
+  page,
+}) => {
+  const readers: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/assets/listed-")) {
+      readers.push(request.url());
+    }
+  });
+  const [first, second, third] = PAYMENTS;
+  await openIndex(page, []);
+  await openHorizon(page, [first, third]);
+  await page.goto(HISTORY);
+  await expectPayments(page, [1, 3]);
+  // most visitors never need what reads the others
+  expect(readers).toEqual([]);
+
+  const sent = { ...second, forOthers: paying(FRIEND, STRANGER, "2") };
+  await openHorizon(page, [first, sent, third]);
+  await page.reload();
+  await expectPayments(page, [1, 2, 3]);
+  const row = rows(page).nth(1);
+  await expect(row.locator("[data-address]")).toHaveText([/^GADQ/, /^GAEA/]);
+  await expect(inOrOut(page, 1)).toHaveText("-");
+  await expect(row.getByRole("cell").nth(3)).toHaveText("0.00001 XLM");
+  expect(readers).toHaveLength(1);
+});
+
+test("a page has 20 transactions, however many operations each has", async ({
+  page,
+}) => {
+  await openIndex(page, []);
+  await openHorizon(
+    page,
+    PAYMENTS.slice(0, LAST).map((payment) => ({ ...payment, steps: 100 })),
+  );
+  await page.goto(HISTORY);
+  await expectPayments(page, range(1, 20));
+  await expect(rows(page).first()).toContainText("and 99 more operations");
+  await expect(inOrOut(page, 0)).toHaveText("-100 XLM");
+  await expect(inOrOut(page, 19)).toHaveText("-2,000 XLM");
+
+  await button(page, "Next page").click();
+  await expectPayments(page, [21, LAST]);
+  await expect(inOrOut(page, 1)).toHaveText("-2,200 XLM");
+});
+
+test("what a call moved for others is seen in its open row", async ({
+  page,
+}) => {
+  const [first, second] = PAYMENTS;
+  await openHorizon(page, [
+    { ...first, forOthers: calling(FRIEND, contractOf(9), "swap", [ME]) },
+    { ...second, forOthers: calling(FRIEND, contractOf(9), "swap", [FRIEND]) },
+  ]);
+  await openIndex(page, []);
+  const moved = { type: "account_credited", amount: "5", asset_type: "native" };
+  for (const pattern of HORIZON_PROVIDERS) {
+    await page.route(pattern, (route) =>
+      route.request().url().includes("/effects")
+        ? route.fulfill({
+            json: { _embedded: { records: [{ ...moved, account: ME }] } },
+          })
+        : route.fallback(),
+    );
+  }
+  await page.goto(HISTORY);
+  await expect(rows(page)).toHaveText([/called.*swap\(\)/, /called.*swap\(\)/]);
+  await expect(inOrOut(page, 0)).toHaveText("open to see");
+  // it says itself that it cannot change what ME has
+  await expect(inOrOut(page, 1)).toHaveText("-");
+
+  await button(page, "open to see what moved on Dec 8, 2026, 19:46").click();
+  await expect(inOrOut(page, 0)).toHaveText("+5 XLM");
+  await expect(rows(page).first().locator("summary")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(rows(page).first()).not.toContainText("Open transaction");
+  await expect(inOrOut(page, 0)).toHaveText("+5 XLM");
 });
 
 test("a page above the end of the index costs no request of its own", async ({
@@ -315,14 +432,14 @@ test("a page above the end of the index costs no request of its own", async ({
 }) => {
   const rowsBelow = PAYMENTS.slice(LAST).map(rowOf);
   const { asked } = await openIndex(page, rowsBelow, {
-    lastLedger: 64_100_000,
+    lastLedger: 63_900_000,
   });
   await page.goto(HISTORY);
-  await expectPayments(page, range(1, CUT));
+  await expectPayments(page, range(1, 20));
   await button(page, "Next page").click();
   // that one begins above it too, and is filled up from the same answer
-  await expectPayments(page, range(CUT + 1, 38));
-  expect(asked).toEqual(["?limit=20", "?limit=20&before=45000000-3"]);
+  await expectPayments(page, range(21, 40));
+  expect(asked).toEqual(["?limit=20", "?limit=20&before=43000000-3"]);
 });
 
 test("a page waits for Horizon, and shows what it has before the index answers", async ({
@@ -333,7 +450,7 @@ test("a page waits for Horizon, and shows what it has before the index answers",
   const [indexAnswers, letIndex] = wait();
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, async (route) => {
-      if (route.request().url().includes("/operations")) {
+      if (/\/(transactions|operations)\?/.test(route.request().url())) {
         await horizonAnswers;
       }
       return route.fallback();
@@ -350,13 +467,13 @@ test("a page waits for Horizon, and shows what it has before the index answers",
   letHorizon();
   await expectPayments(page, FIRST_PAGE);
   await button(page, "Next page").click();
-  await expect(rows(page).first()).toContainText("sent 19 XLM");
-  await expect(rows(page).nth(3)).toContainText("sent 22 XLM");
-  await expect(rows(page)).toHaveCount(4 + 6); // of which the last are empty
+  await expect(rows(page).first()).toContainText("sent 20 XLM");
+  await expect(rows(page).nth(2)).toContainText("sent 22 XLM");
+  await expect(rows(page)).toHaveCount(3 + 6); // of which the last are empty
   await expect(button(page, "Next page")).toBeDisabled();
 
   letIndex();
-  await expectPayments(page, range(CUT + 1, 38));
+  await expectPayments(page, SECOND_PAGE);
   await expect(button(page, "Next page")).toBeEnabled();
 });
 
@@ -369,12 +486,12 @@ test("a row reads the same whoever tells about it", async ({ page }) => {
     (await rows(page).nth(index).getByRole("cell").allTextContents()).map(
       (text) => text.replace(/\d+/g, "N"),
     );
-  await expectPayments(page, range(CUT + 1, 38));
-  const [type, sentence, inOrOut, fee, age] = await cells(3);
+  await expectPayments(page, SECOND_PAGE);
+  const [type, sentence, inOrOut, fee, age] = await cells(2);
   expect(type).toBe("Payment");
   expect(sentence).toMatch(/^GBN.*sent N XLM.*to GAD.*$/);
   expect(inOrOut).toMatch(/N XLM$/);
-  expect(await cells(4)).toEqual([type, sentence, inOrOut, "-", age]);
+  expect(await cells(3)).toEqual([type, sentence, inOrOut, "-", age]);
   expect(fee).toBe("N.N XLM");
 });
 
@@ -401,7 +518,7 @@ test("an account that was quiet for years shows what it did before", async ({
   ).toHaveAttribute("href", `/tx/${TRADES}-0`);
   await page.getByRole("tabpanel").getByLabel("What is this?").hover();
   await expect(page.getByRole("tooltip")).toHaveText(
-    "Everything this account took part in, and what it only sent, paid for or signed for others. Some can be missing: transactions that failed or only placed an offer, if they are from before Jan 1, 2026 (up to 2,279 of its own) or were for others. What it did for others since Dec 28, 2026 is added within a few days. Trades with an offer it had left open are not listed.",
+    "Everything this account took part in, sent, paid for or signed. Some can be missing: from before Jan 1, 2026, transactions that failed or only placed an offer (up to 2,279 of its own); since Dec 28, 2026, calls that it only signed and somebody else sent. Trades with an offer it had left open are not listed.",
   );
 });
 
@@ -436,7 +553,7 @@ test("a server that keeps less than another one ends its list earlier", async ({
   await page.goto(HISTORY);
   await expectPayments(page, FIRST_PAGE);
   await button(page, "Next page").click();
-  await expectPayments(page, range(CUT + 1, 38));
+  await expectPayments(page, SECOND_PAGE);
 });
 
 test("days that nobody can show are named", async ({ page }) => {
@@ -455,25 +572,29 @@ test("when the index is out of reach the rest works, and it can be asked again",
   const index = await openIndex(page, ROWS);
   index.isDown = true;
   await page.goto(HISTORY);
-  await expectPayments(page, range(1, CUT));
+  await expectPayments(page, range(1, 20));
   await expect(page.getByText("Back to Jan 1, 2026")).toBeVisible();
   await expect(
     page.getByText(
-      "Could not load the transactions that this account only sent, paid for or signed.",
+      "Could not load the transactions that this account only signed.",
     ),
   ).toBeVisible();
+  await page.getByRole("tabpanel").getByLabel("What is this?").hover();
+  await expect(page.getByRole("tooltip")).toHaveText(
+    "What is older, and what this account only signed, could not be loaded just now.",
+  );
 
   await button(page, "Next page").click();
-  await expectPayments(page, range(CUT + 1, LAST));
+  await expectPayments(page, [21, LAST]);
   await expect(
     page.getByText(
-      "Could not load older transactions, and those that this account only sent, paid for or signed.",
+      "Could not load older transactions, and those that this account only signed.",
     ),
   ).toBeVisible();
 
   index.isDown = false;
   await button(page, "Try again now").click();
-  await expectPayments(page, range(CUT + 1, 38));
+  await expectPayments(page, range(21, 40));
   await expect(page.getByText("Could not load")).toBeHidden();
 });
 
@@ -494,24 +615,38 @@ test("nothing in the last year is not said to be nothing at all", async ({
   await expectPayments(page, range(24, 43));
 });
 
-/** Horizon without the operations of any account, until it is let. */
-async function hideOperations(page: Page) {
+/** Horizon without these lists of any account, until it is let. */
+async function hideLists(page: Page, ...lists: string[]) {
   const horizon = { isDown: true };
   for (const pattern of HORIZON_PROVIDERS) {
-    await page.route(pattern, (route) =>
-      horizon.isDown && route.request().url().includes("/operations")
+    await page.route(pattern, (route) => {
+      const { pathname } = new URL(route.request().url());
+      return horizon.isDown && lists.some((list) => pathname.endsWith(list))
         ? route.fulfill({ status: 503, json: {} })
-        : route.fallback(),
-    );
+        : route.fallback();
+    });
   }
   return horizon;
 }
+
+test("a list of operations that fails takes no row and no amount away", async ({
+  page,
+}) => {
+  await openIndex(page, ROWS);
+  await hideLists(page, "/operations");
+  await page.goto(HISTORY);
+  await expectPayments(page, FIRST_PAGE);
+  await expect(inOrOut(page, 0)).toHaveText("-1 XLM");
+  await expect(rows(page).nth(LONG)).toContainText("and 4 more operations");
+  await expect(inOrOut(page, LONG)).toHaveText("-90 XLM");
+  await expect(page.getByText("Could not load")).toBeHidden();
+});
 
 test("when only Horizon is out of reach the index shows what it has", async ({
   page,
 }) => {
   await openIndex(page, ROWS);
-  const horizon = await hideOperations(page);
+  const horizon = await hideLists(page, "/transactions", "/operations");
   await page.goto(HISTORY);
   await expectPayments(page, [15, 16, SIGNED, ...range(17, 33)]);
   const above = page.getByText(
@@ -536,7 +671,7 @@ test("nothing is said about days that only one of the two could look up", async 
   page,
 }) => {
   await openIndex(page, ROWS);
-  const horizon = await hideOperations(page);
+  const horizon = await hideLists(page, "/transactions", "/operations");
   // Horizon has some in October, and the index none
   await page.goto(`${HISTORY}&from=2026-10-01&to=2026-10-31`);
   await expect(
@@ -575,16 +710,7 @@ test("without the search for some days the index still shows its own", async ({
   ).toBeVisible();
   isDown = false;
   await button(page, "Try again now").click();
-  await expectPayments(page, [
-    13,
-    14,
-    15,
-    16,
-    SIGNED,
-    17,
-    CUT,
-    ...range(19, 26),
-  ]);
+  await expectPayments(page, [...range(13, 16), SIGNED, ...range(17, 26)]);
 });
 
 test("a row without a hash leads to its transaction, and back", async ({
@@ -1028,17 +1154,20 @@ test("a token of a contract is counted in its own decimals", async ({
 });
 
 test("the other networks have no more than Horizon", async ({ page }) => {
+  const sent = { ...PAYMENTS[4], forOthers: paying(FRIEND, STRANGER, "5") };
   await page.route(
     "https://horizon-testnet.stellar.org/**",
-    horizonOf(PAYMENTS.slice(0, LAST)),
+    horizonOf(PAYMENTS.slice(0, LAST).with(4, sent)),
   );
   const { asked } = await openIndex(page, ROWS);
   await page.goto(`${HISTORY}&network=testnet&from=2025-07-01`);
-  await expectPayments(page, range(1, CUT));
+  await expectPayments(page, range(1, 20));
+  await expect(inOrOut(page, 3)).toHaveText("-4 XLM");
+  await expect(inOrOut(page, 4)).toHaveText("-");
   await expect(button(page, "Pick days")).toHaveCount(0);
   await expect(page.getByText("Back to")).toHaveCount(0);
   await button(page, "Next page").click();
-  await expectPayments(page, range(CUT + 1, LAST));
+  await expectPayments(page, [21, LAST]);
   await expect(button(page, "Next page")).toBeDisabled();
   expect(asked).toEqual([]);
 

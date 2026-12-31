@@ -10,12 +10,12 @@ import {
   fetchAccount,
   fetchAccountOffers,
   fetchAccountOperations,
+  fetchAccountTransactions,
   fetchAssetStat,
   fetchTransactionMeta,
   fetchLatestOperations,
   fetchLedger,
   fetchLedgerOperations,
-  fetchNewestTransaction,
   fetchOldestLedger,
   fetchTransaction,
   fetchTransactionEffects,
@@ -514,20 +514,16 @@ export function accountOperationsQuery(
   network: NetworkId,
   address: string,
   limit: number,
-  cursor?: string,
 ) {
   return queryOptions({
-    queryKey: [
-      network,
-      "horizon",
-      "account",
-      address,
-      "operations",
-      limit,
-      cursor,
-    ],
+    queryKey: [network, "horizon", "account", address, "operations", limit],
     queryFn: ({ signal }) =>
-      fetchAccountOperations(network, address, limit, cursor, signal),
+      fetchAccountOperations(
+        network,
+        address,
+        { limit, hasTransactions: true },
+        signal,
+      ),
     staleTime: LEDGER_CLOSE_MS,
   });
 }
@@ -537,7 +533,12 @@ export function newestTransactionQuery(network: NetworkId, address: string) {
   return queryOptions({
     queryKey: [network, "horizon", "account", address, "newest-transaction"],
     queryFn: async ({ signal }) => {
-      const page = await fetchNewestTransaction(network, address, signal);
+      const page = await fetchAccountTransactions(
+        network,
+        address,
+        { limit: 1 },
+        signal,
+      );
       return page._embedded.records.at(0)?.created_at ?? null;
     },
     staleTime: LEDGER_CLOSE_MS,

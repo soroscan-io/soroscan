@@ -51,6 +51,7 @@ const PLAIN: Record<string, [past: string, base: string]> = {
     "changed who pays for a deposit",
     "change who pays for a deposit",
   ],
+  transaction: ["sent a transaction", "send a transaction"],
 };
 
 /**
