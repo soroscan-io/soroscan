@@ -43,6 +43,12 @@ pub enum Error {
   /// Data that decodes, but says something that cannot be.
   #[error("{0}")]
   Unexpected(String),
+  /// An answer would lack the calls that were deleted.
+  #[error("calls up to ledger {0} are not stored any more")]
+  Forgotten(u32),
+  /// Deleted calls that are stored once more would be counted twice.
+  #[error("ledger {ledger} cannot be stored again, calls up to ledger {upto} were deleted")]
+  StoredBefore { ledger: u32, upto: u32 },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

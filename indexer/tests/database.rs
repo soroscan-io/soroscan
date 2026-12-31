@@ -256,7 +256,7 @@ async fn check_accepts_what_was_saved_and_reports_what_was_changed() {
 }
 
 #[tokio::test]
-async fn check_reports_counts_that_are_not_the_number_of_stored_calls() {
+async fn check_reports_counts_that_are_not_what_the_stored_calls_add_up_to() {
   with_store(|store| async move {
     let ledger = Imitation.fetch(FIXTURES.start).await.unwrap();
     let rows = rows_of(&ledger).unwrap();
@@ -268,8 +268,12 @@ async fn check_reports_counts_that_are_not_the_number_of_stored_calls() {
     let one = "WHERE ctid = (SELECT max(ctid) FROM contract_hours)";
     for damage in [
       format!("UPDATE contract_hours SET calls = calls + 1 {one}"),
+      format!("UPDATE contract_hours SET fees = fees - 1 {one}"),
+      format!("UPDATE contract_hours SET first_called_at = first_called_at - interval '1 s' {one}"),
+      format!("UPDATE contract_hours SET last_called_at = last_called_at + interval '1 ms' {one}"),
       format!("DELETE FROM contract_hours {one}"),
-      "INSERT INTO contract_hours SELECT hour, -1, -1, 0 FROM copy LIMIT 1".to_owned(),
+      "INSERT INTO contract_hours SELECT hour, -1, -1, 0, 0, hour, hour FROM copy LIMIT 1"
+        .to_owned(),
     ] {
       let run = || check(&store, &Imitation, FIXTURES.start, 1, 1);
       run().await.unwrap();

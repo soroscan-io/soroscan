@@ -16,7 +16,7 @@ use crate::error::{Error, Result, ledger_error};
 use crate::remote::CheckedLedger;
 
 // the names stay as they were first recorded, so existing databases skip them
-const MIGRATIONS: [(&str, &str); 3] = [
+const MIGRATIONS: [(&str, &str); 4] = [
   ("0001_init.sql", include_str!("../migrations/0001_init.sql")),
   (
     "0002_contract_hours.sql",
@@ -26,12 +26,19 @@ const MIGRATIONS: [(&str, &str); 3] = [
     "0003_post_quantum.sql",
     include_str!("../migrations/0003_post_quantum.sql"),
   ),
+  (
+    "0004_fees_and_times.sql",
+    include_str!("../migrations/0004_fees_and_times.sql"),
+  ),
 ];
 
 const MIGRATION_LOCK: i64 = 7_640_891; // any number no other program locks
 
 /// The checkpoint that says up to which ledger the index is complete.
 pub const WORKER: &str = "worker";
+
+/// The checkpoint that says up to which ledger calls were deleted.
+pub const FORGOTTEN: &str = "forgotten";
 
 const PLACEHOLDER: &str = "$a";
 
@@ -186,31 +193,33 @@ impl Store {
   }
 
   /// Stores the calls and the progress they complete in one transaction.
-  /// Saving the same ledgers again changes nothing.
+  /// Saving the same ledgers again changes nothing, unless their calls were
+  /// deleted since, which is an error.
   pub async fn save(&self, rows: &[Row], progress: Progress) -> Result<()> {
     let mut client = self.pool.get().await?;
     let transaction = client.transaction().await?;
     insert_rows(&transaction, rows).await?;
-    match progress {
+    let last = match progress {
       Progress::Follow(ledger) => {
-        transaction
-          .execute(
-            "INSERT INTO checkpoints (name, last_ledger) VALUES ($1, $2)
-             ON CONFLICT (name) DO UPDATE SET last_ledger = GREATEST(checkpoints.last_ledger, EXCLUDED.last_ledger), updated_at = now()",
-            &[&WORKER, &i64::from(ledger)],
-          )
-          .await?;
+        advance(&transaction, WORKER, ledger).await?;
+        ledger
       }
       Progress::Backfill { range, upto } => {
-        transaction
-          .execute(
-            "INSERT INTO checkpoints (name, last_ledger) VALUES ($1, $2)
-             ON CONFLICT (name) DO UPDATE SET last_ledger = GREATEST(checkpoints.last_ledger, EXCLUDED.last_ledger), updated_at = now()",
-            &[&range.checkpoint(), &i64::from(upto)],
-          )
-          .await?;
+        advance(&transaction, &range.checkpoint(), upto).await?;
         join_backfills(&transaction).await?;
+        upto
       }
+    };
+    let first = rows.iter().map(|row| row.ledger).fold(last, u32::min);
+    // a deletion waits for this transaction once it has written a checkpoint,
+    // so what is read after that stays true until the commit
+    if let Some(upto) = checkpoint(&transaction, FORGOTTEN).await?
+      && first <= upto
+    {
+      return Err(Error::StoredBefore {
+        ledger: first,
+        upto,
+      });
     }
     transaction.commit().await?;
     Ok(())
@@ -218,20 +227,27 @@ impl Store {
 
   /// The last ledger recorded under `name`, None before the first one.
   pub async fn checkpoint(&self, name: &str) -> Result<Option<u32>> {
-    let client = self.pool.get().await?;
-    let row = client
-      .query_opt(
-        "SELECT last_ledger FROM checkpoints WHERE name = $1",
-        &[&name],
-      )
-      .await?;
-    row
-      .map(|row| {
-        let ledger: i64 = row.try_get(0)?;
-        u32::try_from(ledger).map_err(|_| Error::Usage(format!("checkpoint {name} holds {ledger}")))
-      })
-      .transpose()
+    checkpoint(&self.pool.get().await?, name).await
   }
+}
+
+pub(crate) async fn checkpoint(client: &impl GenericClient, name: &str) -> Result<Option<u32>> {
+  let sql = "SELECT last_ledger FROM checkpoints WHERE name = $1";
+  let row = client.query_opt(sql, &[&name]).await?;
+  row
+    .map(|row| {
+      let ledger: i64 = row.try_get(0)?;
+      u32::try_from(ledger).map_err(|_| Error::Usage(format!("checkpoint {name} holds {ledger}")))
+    })
+    .transpose()
+}
+
+/// Moves a checkpoint forward, never back.
+pub(crate) async fn advance(client: &impl GenericClient, name: &str, ledger: u32) -> Result<()> {
+  let sql = "INSERT INTO checkpoints (name, last_ledger) VALUES ($1, $2)
+    ON CONFLICT (name) DO UPDATE SET last_ledger = GREATEST(checkpoints.last_ledger, EXCLUDED.last_ledger), updated_at = now()";
+  client.execute(sql, &[&name, &i64::from(ledger)]).await?;
+  Ok(())
 }
 
 // moves the worker over every backfill that touches it without a gap. Each
@@ -306,14 +322,20 @@ async fn insert_rows(transaction: &Transaction<'_>, rows: &[Row]) -> Result<()> 
          FROM unnest($1::int[], $2::bytea[], $3::int[], $4::timestamptz[], $5::int[], $6::text[], $7::bigint[]) AS r(c, h, l, t, f, a, fee)
          ORDER BY t, h
          ON CONFLICT (tx_hash, ledger_closed_at) DO NOTHING
-         RETURNING ledger_closed_at, contract_id, function
+         RETURNING ledger_closed_at, contract_id, function, fee_charged
        )
-       INSERT INTO contract_hours AS counted (hour, contract_id, function, calls)
-       SELECT date_bin('1 hour', ledger_closed_at, 'epoch'), contract_id, function, count(*)
+       INSERT INTO contract_hours AS counted
+         (hour, contract_id, function, calls, fees, first_called_at, last_called_at)
+       SELECT date_bin('1 hour', ledger_closed_at, 'epoch'), contract_id, function,
+         count(*), sum(fee_charged), min(ledger_closed_at), max(ledger_closed_at)
        FROM stored
        GROUP BY 1, 2, 3
        ORDER BY 1, 2, 3
-       ON CONFLICT (hour, contract_id, function) DO UPDATE SET calls = counted.calls + EXCLUDED.calls",
+       ON CONFLICT (hour, contract_id, function) DO UPDATE SET
+         calls = counted.calls + EXCLUDED.calls,
+         fees = counted.fees + EXCLUDED.fees,
+         first_called_at = least(counted.first_called_at, EXCLUDED.first_called_at),
+         last_called_at = greatest(counted.last_called_at, EXCLUDED.last_called_at)",
       &[&contract_ids, &hashes, &ledgers, &closed, &function_ids, &args, &fees],
     )
     .await?;

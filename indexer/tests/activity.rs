@@ -37,43 +37,69 @@ use tower::ServiceExt;
 
 const FIRST_MIGRATION: &str = include_str!("../migrations/0001_init.sql");
 const COUNTS_MIGRATION: &str = include_str!("../migrations/0002_contract_hours.sql");
+const DETAILS_MIGRATION: &str = include_str!("../migrations/0004_fees_and_times.sql");
 
 // ledgers that close at the start of an hour and at the start of a chunk
 const FULL_HOUR: u32 = 240;
 const NEXT_CHUNK: u32 = 93_120;
 
+#[derive(Debug, PartialEq, Eq)]
+struct Counted {
+  calls: i64,
+  fees: i64,
+  first: Timestamp,
+  last: Timestamp,
+}
+
 // by hour, contract and function
-type Counts = BTreeMap<(i64, Vec<u8>, String), i64>;
+type Counts = BTreeMap<(i64, Vec<u8>, String), Counted>;
 
 async fn counts(pool: &Pool) -> Counts {
   let client = pool.get().await.unwrap();
-  let sql = "SELECT extract(epoch FROM h.hour)::bigint, c.contract_id, f.name, h.calls
+  let sql = "SELECT extract(epoch FROM h.hour)::bigint, c.contract_id, f.name,
+      h.calls, h.fees, h.first_called_at, h.last_called_at
     FROM contract_hours h
     LEFT JOIN contracts c ON c.id = h.contract_id
     LEFT JOIN functions f ON f.id = h.function";
   let rows = client.query(sql, &[]).await.unwrap();
+  let counted = |row: &tokio_postgres::Row| Counted {
+    calls: row.get(3),
+    fees: row.get(4),
+    first: row.get(5),
+    last: row.get(6),
+  };
   rows
     .iter()
-    .map(|row| ((row.get(0), row.get(1), row.get(2)), row.get(3)))
+    .map(|row| ((row.get(0), row.get(1), row.get(2)), counted(row)))
     .collect()
 }
 
 fn counts_by_hand(calls: &[Row]) -> Counts {
   let mut seen = BTreeSet::new();
-  let mut out = Counts::new();
+  let mut own: BTreeMap<_, Vec<&Row>> = BTreeMap::new();
   for call in calls {
     if seen.insert(call.tx_hash) {
       let hour = call.closed_at.as_second() / 3600 * 3600;
       let key = (hour, call.contract.to_vec(), call.function.clone());
-      *out.entry(key).or_default() += 1;
+      own.entry(key).or_default().push(call);
     }
   }
-  out
+  let counted = |calls: Vec<&Row>| Counted {
+    calls: calls.len().try_into().unwrap(),
+    fees: calls.iter().map(|call| call.fee_charged).sum(),
+    first: calls.iter().map(|call| call.closed_at).min().unwrap(),
+    last: calls.iter().map(|call| call.closed_at).max().unwrap(),
+  };
+  own
+    .into_iter()
+    .map(|(key, calls)| (key, counted(calls)))
+    .collect()
 }
 
 fn call(ledger: u32, hash: u8, contract: u8, function: u8) -> Row {
   Row {
     contract: [contract; 32],
+    fee_charged: i64::from(ledger) * 1000 + i64::from(hash),
     ..row(ledger, hash, &format!("f{function}"), json!([]))
   }
 }
@@ -265,7 +291,7 @@ async fn writers_at_the_same_time_leave_exact_counts() {
   .await;
 }
 
-// an index as it was before the counts existed
+// an index as it was when only the first migration existed
 async fn with_uncounted_index<F: Future<Output = ()>>(test: impl FnOnce(Store) -> F) {
   with_database(|pool| async {
     let client = pool.get().await.unwrap();
@@ -284,13 +310,20 @@ async fn store_uncounted(client: &impl deadpool_postgres::GenericClient, calls: 
     let sql = "WITH c AS (INSERT INTO contracts (contract_id) VALUES ($1) ON CONFLICT (contract_id) DO UPDATE SET contract_id = EXCLUDED.contract_id RETURNING id),
         f AS (INSERT INTO functions (name) VALUES ($2) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id)
       INSERT INTO contract_transactions (contract_id, tx_hash, ledger, ledger_closed_at, function, args, fee_charged)
-      SELECT c.id, $3, $4, $5, f.id, '[]', 1 FROM c, f";
+      SELECT c.id, $3, $4, $5, f.id, '[]', $6 FROM c, f";
     let (contract, hash) = (call.contract.as_slice(), call.tx_hash.as_slice());
     let ledger = i32::try_from(call.ledger).unwrap();
     client
       .execute(
         sql,
-        &[&contract, &call.function, &hash, &ledger, &call.closed_at],
+        &[
+          &contract,
+          &call.function,
+          &hash,
+          &ledger,
+          &call.closed_at,
+          &call.fee_charged,
+        ],
       )
       .await
       .unwrap();
@@ -350,7 +383,9 @@ async fn writers_wait_while_the_index_is_counted_and_readers_go_on() {
     let readable: i64 = other.query_one(read, &[]).await.unwrap().get(0);
     assert_eq!(readable, 1);
     counting.commit().await.unwrap();
-    assert_eq!(counts(store.pool()).await, counts_by_hand(&calls[..1]));
+    let counted = "SELECT sum(calls)::bigint FROM contract_hours";
+    let counted: i64 = other.query_one(counted, &[]).await.unwrap().get(0);
+    assert_eq!(counted, 1);
   })
   .await;
 }
@@ -392,6 +427,100 @@ async fn a_count_ends_with_the_program_that_asked_for_it() {
       assert!(waited < Duration::from_secs(10), "it goes on for nobody");
       sleep(Duration::from_millis(100)).await;
     }
+  })
+  .await;
+}
+
+// an index that has counted `calls`, as it was before it knew their fees and times
+async fn with_plain_counts<F: Future<Output = ()>>(calls: &[Row], test: impl FnOnce(Store) -> F) {
+  with_uncounted_index(|store| async move {
+    let client = store.pool().get().await.unwrap();
+    let (compressed, open) = calls.split_at(calls.len() / 2);
+    store_uncounted(&client, compressed).await;
+    compress(store.pool()).await;
+    store_uncounted(&client, open).await;
+    let later = include_str!("../migrations/0003_post_quantum.sql");
+    let recorded = "INSERT INTO schema_migrations (name) VALUES ('0002_contract_hours.sql'), ('0003_post_quantum.sql')";
+    let sql = format!("BEGIN; {COUNTS_MIGRATION}; {later}; {recorded}; COMMIT");
+    client.batch_execute(&sql).await.unwrap();
+    drop(client);
+    test(store).await;
+  })
+  .await;
+}
+
+fn calls_of_some_weeks() -> Vec<Row> {
+  let kind = |place: u32| place.wrapping_mul(2_654_435_761).to_be_bytes()[0];
+  (0..400_u32)
+    .map(|place| call(place * 997, 1, kind(place) % 7, kind(place) % 3))
+    .collect()
+}
+
+#[tokio::test]
+async fn counts_from_before_the_fees_and_times_get_them() {
+  let calls = calls_of_some_weeks();
+  with_plain_counts(&calls.clone(), |store| async move {
+    let (first, second) = tokio::join!(store.migrate(), store.migrate());
+    first.and(second).unwrap();
+    assert_eq!(counts(store.pool()).await, counts_by_hand(&calls));
+
+    let later = [call(1, 2, 1, 1), call(400_000, 1, 1, 1)];
+    store.save(&later, Progress::Follow(1)).await.unwrap();
+    let all = [&calls[..], &later].concat();
+    assert_eq!(counts(store.pool()).await, counts_by_hand(&all));
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_count_without_its_calls_gets_no_fees_and_times() {
+  with_plain_counts(&calls_of_some_weeks(), |store| async move {
+    let client = store.pool().get().await.unwrap();
+    let damage =
+      "INSERT INTO contract_hours SELECT hour, contract_id, 99, 1 FROM contract_hours LIMIT 1";
+    client.batch_execute(damage).await.unwrap();
+    let error = store.migrate().await.unwrap_err().to_string();
+    assert!(error.contains("contains null values"), "{error}");
+    let left =
+      "SELECT count(*) FROM information_schema.columns WHERE table_name = 'contract_hours'";
+    let columns: i64 = client.query_one(left, &[]).await.unwrap().get(0);
+    assert_eq!(columns, 4);
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn counts_can_be_read_while_their_fees_and_times_are_added_up() {
+  with_plain_counts(&calls_of_some_weeks(), |store| async move {
+    let (reading, writing) = DETAILS_MIGRATION.split_once("ALTER TABLE").unwrap();
+    let mut client = store.pool().get().await.unwrap();
+    let adding = client.transaction().await.unwrap();
+    adding.batch_execute(reading).await.unwrap();
+
+    let other = store.pool().get().await.unwrap();
+    let limit = "SET lock_timeout = '300ms'";
+    other.batch_execute(limit).await.unwrap();
+    let read = "SELECT sum(calls)::bigint FROM contract_hours";
+    let counted: i64 = other.query_one(read, &[]).await.unwrap().get(0);
+    assert_eq!(counted, 400);
+    let write = "INSERT INTO contract_transactions (contract_id, tx_hash, ledger, ledger_closed_at, function, fee_charged)
+      VALUES (1, '\\x01', 3, '2026-12-11T15:00:00Z', 1, 1)";
+    let error = other.execute(write, &[]).await.unwrap_err();
+    assert_eq!(error.code(), Some(&SqlState::LOCK_NOT_AVAILABLE));
+
+    let writing = format!("ALTER TABLE{writing}");
+    adding.batch_execute(&writing).await.unwrap();
+    adding.commit().await.unwrap();
+    assert_eq!(
+      counts(store.pool()).await,
+      counts_by_hand(&calls_of_some_weeks())
+    );
+    let plans: String = client
+      .query_one("SHOW plan_cache_mode", &[])
+      .await
+      .unwrap()
+      .get(0);
+    assert_eq!(plans, "auto", "the connection serves others afterwards");
   })
   .await;
 }

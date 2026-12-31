@@ -102,6 +102,9 @@ fn refuse(status: StatusCode, message: &str) -> Response {
 
 fn failed(what: &str, error: &Error) -> Response {
   eprintln!("api: {what}: {error}");
+  if let Error::Forgotten(_) = error {
+    return refuse(StatusCode::SERVICE_UNAVAILABLE, "the history is not open");
+  }
   refuse(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
 }
 

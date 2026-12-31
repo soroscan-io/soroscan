@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use soroscan_indexer::source::{FALLBACK_URLS, Source};
 use soroscan_indexer::store::{Range, Store, connect};
 use soroscan_indexer::transaction::find::{Older, Transactions};
 use soroscan_indexer::transaction::testnet::{BUCKET_URL, Testnet};
-use soroscan_indexer::{api, history, post_quantum, run, watch};
+use soroscan_indexer::{api, forget, history, post_quantum, run, watch};
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
@@ -26,12 +27,14 @@ const USAGE: &str = "usage:
   indexer follow [--start N]
   indexer backfill --start N --end N [--concurrency N]
   indexer check [--start N] [--sample N] [--seed N]
+  indexer forget [--delete]
   indexer post-quantum [--start N] [--end N] [--concurrency N]
   indexer api
   indexer pages
   indexer watch
   indexer history build|merge|follow|dump|sizes|calls|lives|totals
-DATABASE_URL names the database; watch also needs ALERT_URL, pages WEB_DIR";
+DATABASE_URL names the database; watch also needs ALERT_URL, pages WEB_DIR,
+forget HISTORY_DIR";
 
 const DEFAULT_CONCURRENCY: u32 = 32;
 const MAX_CONCURRENCY: u32 = 64;
@@ -137,6 +140,15 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
         seed.unwrap_or(1).into(),
       )
       .await
+    }
+    "forget" => {
+      let delete = match flags {
+        [] => false,
+        ["--delete"] => true,
+        [..] => return Err(Error::Usage(USAGE.to_owned())),
+      };
+      let folder = PathBuf::from(variable("HISTORY_DIR")?);
+      forget::forget(&connect(&variable("DATABASE_URL")?)?, &folder, delete).await
     }
     "api" if flags.is_empty() => {
       let pool = connect(&variable("DATABASE_URL")?)?;

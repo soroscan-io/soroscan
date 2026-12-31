@@ -493,19 +493,11 @@ impl<'a> Count<'a> {
     Ok(out)
   }
 
-  // with fixed bounds the database opens a single chunk, where the calls of a
-  // contract lie in the order of their ledgers
   async fn first_call(&self, contract: i32, hour: Timestamp) -> Result<Timestamp> {
-    let sql = "SELECT ledger_closed_at FROM contract_transactions
-      WHERE contract_id = $1 AND ledger_closed_at >= $2 AND ledger_closed_at < $3
-      ORDER BY ledger LIMIT 1";
-    let end = moment(hour.as_second().saturating_add(HOUR))?;
-    let rows = self.rows(sql, &[&contract, &hour, &end]).await?;
-    let first = rows.first().ok_or_else(|| {
-      Error::Usage(format!(
-        "contract {contract} is counted at {hour} without a stored call"
-      ))
-    })?;
-    Ok(first.try_get(0)?)
+    let sql = "SELECT first_called_at FROM contract_hours
+      WHERE contract_id = $1 AND hour = $2 ORDER BY first_called_at LIMIT 1";
+    let rows = self.rows(sql, &[&contract, &hour]).await?;
+    let missing = || Error::Usage(format!("contract {contract} is not counted at {hour}"));
+    Ok(rows.first().ok_or_else(missing)?.try_get(0)?)
   }
 }

@@ -51,17 +51,22 @@ impl<T: Record> Dictionary<T> {
   /// Opens the first `pages` of a file. More can follow them when a build
   /// stopped before its chunk was complete; they are written over.
   pub fn open(path: PathBuf, pages: u32) -> Result<Self> {
+    let mut dictionary = Self::without_ids(path, pages)?;
+    dictionary.fill_table(dictionary.bound())?;
+    Ok(dictionary)
+  }
+
+  // finds no id until its table is filled
+  fn without_ids(path: PathBuf, pages: u32) -> Result<Self> {
     let file = (pages > 0).then(|| File::open(&path));
     let file = file.transpose().map_err(at(&path))?;
-    let mut dictionary = Self {
+    Ok(Self {
       path,
       file,
       pages,
       added: Vec::new(),
       table: Table::for_names(0),
-    };
-    dictionary.fill_table(dictionary.bound())?;
-    Ok(dictionary)
+    })
   }
 
   // what is left at the end of a page stays empty
@@ -260,6 +265,31 @@ impl Dictionaries {
       gained(&folder.join("tokens"), tokens..tokens_after)?,
       gained(&folder.join("functions"), functions..functions_after)?,
     ])
+  }
+}
+
+/// Tells the names of ids and nothing else. To find the id of a name takes a
+/// table of all of them, which costs half a gigabyte for 60 million.
+pub struct Names {
+  addresses: Dictionary<Address>,
+  functions: Dictionary<Function>,
+}
+
+impl Names {
+  /// Takes the lengths that `Dictionaries::open` takes.
+  pub fn open(folder: &Path, [addresses, _, functions]: [u32; 3]) -> Result<Self> {
+    Ok(Self {
+      addresses: Dictionary::without_ids(folder.join("addresses"), addresses)?,
+      functions: Dictionary::without_ids(folder.join("functions"), functions)?,
+    })
+  }
+
+  pub fn address(&self, id: u32) -> Result<Address> {
+    self.addresses.get(id)
+  }
+
+  pub fn function(&self, id: u32) -> Result<Function> {
+    self.functions.get(id)
   }
 }
 
