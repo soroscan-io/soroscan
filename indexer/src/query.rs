@@ -8,7 +8,8 @@ use tokio_postgres::error::SqlState;
 use tokio_postgres::types::ToSql;
 
 use crate::error::{Error, Result};
-use crate::store::{Lease, WORKER, bytes32, parse_json, unpack};
+use crate::run::FIRST_CONTRACT_LEDGER;
+use crate::store::{FORGOTTEN, Lease, WORKER, bytes32, checkpoint, parse_json, unpack};
 
 // a function-filtered page first tries the streaming plan, which is fast
 // whenever the function occurs recently but must read the whole history when
@@ -216,7 +217,44 @@ impl Scan<'_> {
         return Ok(rows);
       }
     }
-    self.by_ledgers(&filter, before, limit).await
+    let rows = self.by_ledgers(&filter, before, limit).await?;
+    if rows.len() < limit {
+      self.check_nothing_is_missing().await?;
+    }
+    Ok(rows)
+  }
+
+  // Every deleted call is older than the stored ones, so a full page lacks none.
+  // Has to come after the page was read, or a deletion in between goes unseen.
+  async fn check_nothing_is_missing(&self) -> Result<()> {
+    let Some(upto) = checkpoint(&self.transaction, FORGOTTEN).await? else {
+      return Ok(());
+    };
+    if self.filter.after.is_some_and(|(ledger, _)| ledger >= upto) {
+      return Ok(());
+    }
+    // the counts stay when their calls go
+    let mut query = Query::new(
+      "SELECT 1 FROM contract_hours WHERE hour < (
+         SELECT min(range_start) FROM timescaledb_information.chunks
+         WHERE hypertable_schema = current_schema() AND hypertable_name = 'contract_transactions'
+       )",
+    );
+    query.bind(" AND contract_id = ", &self.contract, "::int");
+    if let Some(function) = &self.function {
+      query.bind(" AND function = ", function, "::int");
+    }
+    if let Some(from) = &self.filter.from {
+      query.bind(" AND last_called_at >= ", from, "");
+    }
+    if let Some(to) = &self.filter.to {
+      query.bind(" AND first_called_at <= ", to, "");
+    }
+    query.sql.push_str(" LIMIT 1");
+    if self.rows(&query).await?.is_empty() {
+      return Ok(());
+    }
+    Err(Error::Forgotten(upto))
   }
 
   // a page made of pieces that each prune by ledger: the rest of the cursor's
@@ -452,6 +490,9 @@ async fn read_page(
     ledgers,
   };
   let (rows, continue_below) = scan.by_windows(cursor, limit).await?;
+  if rows.len() < limit && continue_below.is_none() {
+    scan.check_nothing_is_missing().await?;
+  }
   page(&scan.transaction, end, &rows, continue_below).await
 }
 
@@ -554,7 +595,7 @@ async fn page(
   })
 }
 
-fn ledger_of(row: &DbRow) -> Result<u32> {
+pub(crate) fn ledger_of(row: &DbRow) -> Result<u32> {
   let ledger: i32 = row.try_get(0)?;
   u32::try_from(ledger).map_err(|_| Error::Usage(format!("stored ledger is {ledger}")))
 }
@@ -569,15 +610,20 @@ pub async fn ledger_stats(pool: &Pool, sequence: u32) -> Result<LedgerStats> {
 async fn read_ledger_stats(client: &mut Object, sequence: u32) -> Result<LedgerStats> {
   let transaction = client.transaction().await?;
   limit_time(&transaction, deadline(Instant::now(), REQUEST_LIMIT)).await?;
-  let sequence = i64::from(sequence);
   let row = transaction
     .query_one(
       "SELECT count(*), count(DISTINCT contract_id), count(DISTINCT function),
               EXISTS (SELECT 1 FROM checkpoints WHERE name = $2 AND last_ledger >= $1::bigint)
        FROM contract_transactions WHERE ledger = $1::bigint",
-      &[&sequence, &WORKER],
+      &[&i64::from(sequence), &WORKER],
     )
     .await?;
+  // read last, or a deletion in between goes unseen
+  if let Some(upto) = checkpoint(&transaction, FORGOTTEN).await?
+    && (FIRST_CONTRACT_LEDGER..=upto).contains(&sequence)
+  {
+    return Err(Error::Forgotten(upto));
+  }
   Ok(LedgerStats {
     invocations: row.try_get(0)?,
     contracts: row.try_get(1)?,

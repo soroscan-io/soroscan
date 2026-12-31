@@ -1,6 +1,7 @@
+use std::ops::Range;
 use std::path::Path;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::history::blocks::{BlockReader, BlockWriter, Part};
 use crate::history::coder::{Coder, Decoder, Encoder, NUMBER_MODELS, Odds, Survey};
 use crate::history::file::Seal;
@@ -158,11 +159,13 @@ impl FiguresReader {
     let place = usize::try_from(ledgers).unwrap_or(usize::MAX);
     let block = self.block(place / LEDGERS_PER_BLOCK)?;
     let found = block.get(place % LEDGERS_PER_BLOCK).copied();
-    found.ok_or_else(|| {
-      self
-        .blocks
-        .damaged("has fewer ledgers than the manifest says")
-    })
+    found.ok_or_else(|| self.too_short())
+  }
+
+  fn too_short(&self) -> Error {
+    self
+      .blocks
+      .damaged("has fewer ledgers than the manifest says")
   }
 
   /// Whether the first ledger closed before this time.
@@ -179,6 +182,24 @@ impl FiguresReader {
     let inside = ledgers.partition_point(|ledger| ledger.close_time < time);
     let before = block.saturating_mul(LEDGERS_PER_BLOCK);
     Ok(u32::try_from(before.saturating_add(inside)).unwrap_or(u32::MAX))
+  }
+
+  /// When these ledgers closed. They are counted from the first of the segment.
+  pub fn close_times(&self, ledgers: Range<u32>) -> Result<Vec<u64>> {
+    let place = |ledger| usize::try_from(ledger).unwrap_or(usize::MAX);
+    let (start, end) = (place(ledgers.start), place(ledgers.end));
+    let block = start / LEDGERS_PER_BLOCK;
+    let blocks = end.div_ceil(LEDGERS_PER_BLOCK).saturating_sub(block);
+    let read = block.saturating_mul(LEDGERS_PER_BLOCK);
+    let times = Items::new(blocks, |next| self.block(block.saturating_add(next)))
+      .skip(start.saturating_sub(read))
+      .take(ledgers.len())
+      .map(|figures| Ok(figures?.close_time));
+    let times = times.collect::<Result<Vec<u64>>>()?;
+    if times.len() < ledgers.len() {
+      return Err(self.too_short());
+    }
+    Ok(times)
   }
 
   /// The figures of all ledgers in order.
@@ -232,6 +253,14 @@ mod tests {
       prop_assert!(reader.after(u32::try_from(ledgers.len()).unwrap()).is_err());
       let last = ledgers.last().map_or(0, |ledger| ledger.close_time);
       let times = ledgers.iter().step_by(23).map(|ledger| ledger.close_time);
+      for start in (0..ledgers.len()).step_by(191) {
+        let end = start.saturating_mul(3).min(ledgers.len());
+        let wanted = ledgers.get(start..end).unwrap().iter().map(|ledger| ledger.close_time);
+        let range = u32::try_from(start).unwrap()..u32::try_from(end).unwrap();
+        prop_assert_eq!(reader.close_times(range).unwrap(), Vec::from_iter(wanted));
+      }
+      let count = u32::try_from(ledgers.len()).unwrap();
+      prop_assert!(reader.close_times(0..count.saturating_add(1)).is_err());
       for time in times.chain([0, last]).flat_map(|time| [time, time.saturating_add(1)]) {
         let before = ledgers.iter().filter(|ledger| ledger.close_time < time).count();
         prop_assert_eq!(reader.closed_before(time).unwrap(), u32::try_from(before).unwrap());

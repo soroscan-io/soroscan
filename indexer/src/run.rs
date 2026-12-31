@@ -1,13 +1,16 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use deadpool_postgres::GenericClient;
 use futures_util::{StreamExt, TryStreamExt};
 use jiff::Timestamp;
 
 use crate::error::{Error, Result};
 use crate::remote::{CheckedLedger, Fetch};
 use crate::source::Source;
-use crate::store::{Progress, Range, Row, Store, WORKER, as_stored, rows_of, stored_rows};
+use crate::store::{
+  FORGOTTEN, Progress, Range, Row, Store, WORKER, as_stored, checkpoint, rows_of, stored_rows,
+};
 
 // the network closes a ledger about every 5s and the archive publishes it a
 // few seconds later, so a short poll keeps the index near the tip
@@ -43,6 +46,7 @@ pub async fn follow<A: Fetch, F: Fetch>(
         next = next.saturating_add(1);
       }
       Err(Error::NotAvailable(_)) => tokio::time::sleep(TIP_POLL).await,
+      Err(error @ Error::StoredBefore { .. }) => return Err(error),
       Err(error) => {
         eprintln!("follow: at ledger {next}: {error}");
         tokio::time::sleep(ERROR_BACKOFF).await;
@@ -77,13 +81,27 @@ pub async fn backfill<A: Fetch>(
   let mut next = done
     .filter(|done| *done >= range.start)
     .map_or(range.start, |done| done.saturating_add(1));
+  // a range that was complete may have been deleted since
+  let first = if next > range.end { range.start } else { next };
+  if let Some(upto) = store.checkpoint(FORGOTTEN).await?
+    && first <= upto
+  {
+    return Err(Error::StoredBefore {
+      ledger: first,
+      upto,
+    });
+  }
   let mut previous = None;
   eprintln!("backfill: {name}, starting at ledger {next}");
   while next <= range.end {
     let outcome = backfill_from(store, archive, range, concurrency, &mut next, &mut previous);
-    if let Err(error) = outcome.await {
-      eprintln!("backfill: from ledger {next}: {error}");
-      tokio::time::sleep(ERROR_BACKOFF).await;
+    match outcome.await {
+      Ok(()) => {}
+      Err(error @ Error::StoredBefore { .. }) => return Err(error),
+      Err(error) => {
+        eprintln!("backfill: from ledger {next}: {error}");
+        tokio::time::sleep(ERROR_BACKOFF).await;
+      }
     }
   }
   eprintln!("backfill: {name} complete");
@@ -144,7 +162,8 @@ async fn backfill_from<A: Fetch>(
 
 /// Compares stored rows with the archive, every column of every call, on
 /// `sample` ledgers spread from `start` to the end of the index, and the counts
-/// of the hours these ledgers closed in with the rows stored for them.
+/// of the hours these ledgers closed in with the rows stored for them. Ledgers
+/// whose calls were deleted are left out.
 pub async fn check<A: Fetch>(
   store: &Store,
   archive: &A,
@@ -159,20 +178,28 @@ pub async fn check<A: Fetch>(
   if start > last {
     return Err(Error::Usage(format!("the index ends at {last}")));
   }
+  let start = match store.checkpoint(FORGOTTEN).await? {
+    Some(upto) if start <= upto => {
+      println!("calls up to ledger {upto} are not stored any more, only later ones are compared");
+      upto.saturating_add(1)
+    }
+    Some(_) | None => start,
+  };
   let ledgers = spread(start, last, sample, seed);
   eprintln!("check: {} ledgers up to {last}", ledgers.len());
   let mut results = futures_util::stream::iter(ledgers)
     .map(|sequence| async move { (sequence, check_one(store, archive, sequence).await) })
     .buffer_unordered(CHECK_CONCURRENCY);
   let (mut ledgers, mut rows, mut different) = (0_u64, 0_u64, 0_u64);
-  let mut hours = BTreeSet::new();
+  let mut hours = BTreeMap::new();
   while let Some((sequence, result)) = results.next().await {
     let (hour, outcome) = result?;
-    hours.insert(hour);
+    hours.insert(hour, sequence);
     ledgers = ledgers.saturating_add(1);
     match outcome {
-      Ok(count) => rows = rows.saturating_add(count),
-      Err(reason) => {
+      Outcome::Equal(count) => rows = rows.saturating_add(count),
+      Outcome::Forgotten => println!("the calls of ledger {sequence} are not stored any more"),
+      Outcome::Different(reason) => {
         different = different.saturating_add(1);
         println!("DIFFERENT ledger {sequence}: {reason}");
       }
@@ -193,11 +220,20 @@ pub async fn check<A: Fetch>(
   Ok(())
 }
 
-async fn check_one<A: Fetch>(
-  store: &Store,
-  archive: &A,
-  sequence: u32,
-) -> Result<(i64, std::result::Result<u64, String>)> {
+enum Outcome {
+  Equal(u64),
+  Different(String),
+  /// Its calls were deleted since the check began.
+  Forgotten,
+}
+
+// asked after a difference was found, because a deletion can come at any moment
+async fn is_forgotten(client: &impl GenericClient, sequence: u32) -> Result<bool> {
+  let forgotten = checkpoint(client, FORGOTTEN).await?;
+  Ok(forgotten.is_some_and(|upto| sequence <= upto))
+}
+
+async fn check_one<A: Fetch>(store: &Store, archive: &A, sequence: u32) -> Result<(i64, Outcome)> {
   let ledger: CheckedLedger = archive.fetch(sequence).await?;
   let mut wanted = rows_of(&ledger)?;
   wanted.iter_mut().for_each(|row| as_stored(&mut row.args));
@@ -205,50 +241,93 @@ async fn check_one<A: Fetch>(
   let closed_at = ledger.found.closed_at()?;
   let client = store.pool().get().await?;
   let stored = stored_rows(&client, sequence, closed_at).await?;
-  let hour = closed_at.as_second().div_euclid(3600);
-  Ok((hour, difference(&wanted, &stored)))
+  let outcome = match difference(&wanted, &stored) {
+    Ok(count) => Outcome::Equal(count),
+    Err(_) if is_forgotten(&client, sequence).await? => Outcome::Forgotten,
+    Err(reason) => Outcome::Different(reason),
+  };
+  Ok((closed_at.as_second().div_euclid(3600), outcome))
 }
 
-// the number of hours, given since 1970, with a wrong, missing or needless count
-async fn check_hours(store: &Store, hours: BTreeSet<i64>) -> Result<u64> {
+// The number of hours with a wrong, missing or needless count. They are given
+// since 1970, each with a ledger that closed in it.
+async fn check_hours(store: &Store, hours: BTreeMap<i64, u32>) -> Result<u64> {
   let mut results = futures_util::stream::iter(hours)
-    .map(|hour| check_hour(store, hour))
+    .map(|(hour, sequence)| check_hour(store, hour, sequence))
     .buffer_unordered(CHECK_CONCURRENCY);
   let (mut hours, mut counts, mut different) = (0_u64, 0_i64, 0_u64);
-  while let Some(result) = results.next().await {
-    let (hour, equal, wrong) = result?;
+  while let Some(agreement) = results.next().await {
+    let Some(agreement) = agreement? else {
+      continue;
+    };
     hours = hours.saturating_add(1);
-    counts = counts.saturating_add(equal);
-    if wrong > 0 {
+    counts = counts.saturating_add(agreement.equal);
+    if let Some(hour) = agreement.first_different {
       different = different.saturating_add(1);
-      println!("DIFFERENT hour {hour}: {wrong} counts are not the number of stored calls");
+      let wrong = agreement.different;
+      println!(
+        "DIFFERENT hour {hour}: the stored calls add up to something else than {wrong} of its counts"
+      );
     }
   }
   println!("{hours} hours, {counts} counts equal to the stored calls, {different} hours different");
   Ok(different)
 }
 
-// one statement sees one state of both tables, also while calls are stored
-async fn check_hour(store: &Store, hour: i64) -> Result<(Timestamp, i64, i64)> {
-  let sql = "SELECT count(*) FILTER (WHERE same), count(*) FILTER (WHERE NOT same)
-    FROM (
-      SELECT stored.calls IS NOT DISTINCT FROM counted.calls AS same
-      FROM (
-        SELECT contract_id, function, count(*) AS calls FROM contract_transactions
-        WHERE ledger_closed_at >= $1 AND ledger_closed_at < $2 GROUP BY contract_id, function
-      ) AS stored
-      FULL JOIN (
-        SELECT contract_id, function, calls FROM contract_hours WHERE hour = $1
-      ) AS counted USING (contract_id, function)
-    ) AS compared";
+// None when the calls of the ledger, and so of its hour, were deleted
+async fn check_hour(store: &Store, hour: i64, sequence: u32) -> Result<Option<Agreement>> {
   let start = |hour: i64| {
     Timestamp::from_second(hour.saturating_mul(3600))
       .map_err(|error| Error::Usage(format!("hour {hour}: {error}")))
   };
-  let (start, end) = (start(hour)?, start(hour.saturating_add(1))?);
   let client = store.pool().get().await?;
-  let row = client.query_one(sql, &[&start, &end]).await?;
-  Ok((start, row.try_get(0)?, row.try_get(1)?))
+  let agreement = compare_counts(&client, start(hour)?, start(hour.saturating_add(1))?).await?;
+  let is_gone = agreement.different > 0 && is_forgotten(&client, sequence).await?;
+  Ok((!is_gone).then_some(agreement))
+}
+
+/// How many counts are what the stored calls add up to.
+#[derive(Debug)]
+pub(crate) struct Agreement {
+  pub equal: i64,
+  /// Wrong, missing or needless ones.
+  pub different: i64,
+  pub first_different: Option<Timestamp>,
+}
+
+/// Compares everything that is counted in the hours between two moments with
+/// the calls stored for them.
+// one statement sees one state of both tables, also while calls are stored
+pub(crate) async fn compare_counts(
+  client: &impl GenericClient,
+  from: Timestamp,
+  until: Timestamp,
+) -> Result<Agreement> {
+  let sql = "SELECT count(*) FILTER (WHERE same), count(*) FILTER (WHERE NOT same),
+      min(hour) FILTER (WHERE NOT same)
+    FROM (
+      SELECT hour, stored.calls IS NOT DISTINCT FROM counted.calls
+        AND stored.fees IS NOT DISTINCT FROM counted.fees
+        AND stored.first_called_at IS NOT DISTINCT FROM counted.first_called_at
+        AND stored.last_called_at IS NOT DISTINCT FROM counted.last_called_at AS same
+      FROM (
+        SELECT date_bin('1 hour', ledger_closed_at, 'epoch') AS hour, contract_id, function,
+          count(*) AS calls, sum(fee_charged) AS fees,
+          min(ledger_closed_at) AS first_called_at, max(ledger_closed_at) AS last_called_at
+        FROM contract_transactions
+        WHERE ledger_closed_at >= $1 AND ledger_closed_at < $2
+        GROUP BY 1, 2, 3
+      ) AS stored
+      FULL JOIN (
+        SELECT * FROM contract_hours WHERE hour >= $1 AND hour < $2
+      ) AS counted USING (hour, contract_id, function)
+    ) AS compared";
+  let row = client.query_one(sql, &[&from, &until]).await?;
+  Ok(Agreement {
+    equal: row.try_get(0)?,
+    different: row.try_get(1)?,
+    first_different: row.try_get(2)?,
+  })
 }
 
 fn difference(wanted: &[Row], stored: &[Row]) -> std::result::Result<u64, String> {

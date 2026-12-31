@@ -147,7 +147,7 @@ fn write_found(
 }
 
 // with their numbers
-fn rows_of(
+pub(super) fn rows_of(
   reader: &RowReader,
   first: u32,
   last: u32,
@@ -163,7 +163,7 @@ fn rows_of(
   Ok(rows.map(|(number, row)| Ok((u32::try_from(number).unwrap_or(u32::MAX), row?))))
 }
 
-fn function_of(row: &StoredRow) -> Result<u32> {
+pub(super) fn function_of(row: &StoredRow) -> Result<u32> {
   let missing = || ledger_error(row.position.ledger, "a call names no function");
   row.shape.function.ok_or_else(missing)
 }
@@ -257,8 +257,12 @@ impl<W: Write> Lines<'_, W> {
 }
 
 fn contract_name(address: Address) -> Result<String> {
+  Ok(hex(&contract_of(address)?))
+}
+
+pub(super) fn contract_of(address: Address) -> Result<[u8; 32]> {
   match address {
-    Address::Contract(id) => Ok(hex(&id)),
+    Address::Contract(id) => Ok(id),
     Address::Account(_) | Address::Pool(_) => {
       let reason = format!("a row says that {address} was called as a contract");
       Err(Error::Unexpected(reason))
