@@ -14,6 +14,8 @@ import {
   numbered,
   RPC_PROVIDERS,
   sideways,
+  transactionsOf,
+  type ListedOperation,
 } from "./hermetic";
 
 const G = "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI";
@@ -102,10 +104,12 @@ function account() {
   };
 }
 
-// a full page of operations: a contract call first, then three that share
-// one classic transaction, so both row shapes and the grouping are covered
-function operations(cursor?: string) {
-  const base = cursor === undefined ? 0 : 100;
+const listOf = (records: object[]) => ({ _embedded: { records } });
+
+// a full page of transactions: contract calls first, then a classic one with
+// three operations, so both row shapes and the grouping are covered
+function operations(cursor: string | null) {
+  const base = cursor === null ? 0 : 100;
   const aged = {
     transaction_hash: AGED_HASH,
     type: "invoke_host_function",
@@ -134,7 +138,7 @@ function operations(cursor?: string) {
       { type: "U32", value: U32_SCVAL },
     ],
   };
-  const payments = Array.from({ length: 18 }, (_, index) => ({
+  const payments = Array.from({ length: 20 }, (_, index) => ({
     transaction_hash:
       index < 3
         ? "beef".repeat(16)
@@ -148,8 +152,7 @@ function operations(cursor?: string) {
     amount: `${base + index + 1}.0000000`,
     asset_type: "native",
   }));
-  const records = numbered([invocation, aged, ...payments], 64_000_000 - base);
-  return { _embedded: { records } };
+  return numbered([invocation, aged, ...payments], 64_000_000 - base);
 }
 
 // what one row opens into
@@ -373,9 +376,12 @@ function horizonHandler(route: Route) {
   if (url.includes("/operations") && url.includes("order=asc")) {
     return route.fulfill({ json: firstOperations() });
   }
+  const own = operations(new URL(url).searchParams.get("cursor"));
   if (url.includes("/operations")) {
-    const cursor = new URL(url).searchParams.get("cursor") ?? undefined;
-    return route.fulfill({ json: operations(cursor) });
+    return route.fulfill({ json: listOf(own) });
+  }
+  if (url.includes("/transactions")) {
+    return route.fulfill({ json: listOf(transactionsOf(own)) });
   }
   for (const id of [G, ISSUER]) {
     if (url.includes(`/accounts/${id}`)) {
@@ -1011,8 +1017,6 @@ test("a trace survives the meta ageing out of RPC retention", async ({
 // meta holds
 function leafOperation(hash: string) {
   return {
-    id: "leaf",
-    paging_token: "999",
     transaction_hash: hash,
     type: "invoke_host_function",
     source_account: G,
@@ -1029,14 +1033,19 @@ function leafOperation(hash: string) {
   };
 }
 
-async function routeSingleHistoryOperation(page: Page, record: unknown) {
+/** Horizon with these operations of the account, and no older ones. */
+async function routeOperations(page: Page, own: Omit<ListedOperation, "id">[]) {
+  const operations = numbered(own, 64_000_000);
+  const lists: Record<string, object[]> = {
+    [`/accounts/${G}/operations`]: operations,
+    [`/accounts/${G}/transactions`]: transactionsOf(operations),
+  };
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, (route) => {
-      const url = route.request().url();
-      if (url.includes("/operations") && !url.includes("/transactions/")) {
-        return route.fulfill({ json: { _embedded: { records: [record] } } });
-      }
-      return horizonHandler(route);
+      const { pathname } = new URL(route.request().url());
+      return pathname in lists
+        ? route.fulfill({ json: listOf(lists[pathname]) })
+        : route.fallback();
     });
   }
 }
@@ -1044,7 +1053,7 @@ async function routeSingleHistoryOperation(page: Page, record: unknown) {
 test("a call with nothing further to show says so instead of a blank gap", async ({
   page,
 }) => {
-  await routeSingleHistoryOperation(page, leafOperation(LEAF_HASH));
+  await routeOperations(page, [leafOperation(LEAF_HASH)]);
 
   await page.goto(`/account/${G}?tab=history`);
   const call = page.getByRole("row").nth(1);
@@ -1062,7 +1071,7 @@ test("a call with nothing further to show says so instead of a blank gap", async
 test("a leaf call that wrote to storage shows what it wrote, not an empty tree", async ({
   page,
 }) => {
-  await routeSingleHistoryOperation(page, leafOperation(LEAF_STORAGE_HASH));
+  await routeOperations(page, [leafOperation(LEAF_STORAGE_HASH)]);
 
   await page.goto(`/account/${G}?tab=history`);
   const call = page.getByRole("row").nth(1);
@@ -1090,22 +1099,16 @@ test("a leaf call that wrote to storage shows what it wrote, not an empty tree",
 test("storage steps sit under the tree as their own labeled, self-connected groups", async ({
   page,
 }) => {
-  await routeSingleHistoryOperation(page, {
-    id: "nested-storage",
-    paging_token: "999",
-    transaction_hash: NESTED_STORAGE_HASH,
-    type: "invoke_host_function",
-    source_account: G,
-    created_at: "2026-08-24T10:00:00Z",
-    transaction: { fee_charged: "189", successful: true },
-    address: "",
-    function: "HostFunctionTypeHostFunctionTypeInvokeContract",
-    parameters: [
-      { type: "Address", value: CONTRACT_SCVAL },
-      { type: "Sym", value: HARVEST_SCVAL },
-      { type: "U32", value: U32_SCVAL },
-    ],
-  });
+  await routeOperations(page, [
+    {
+      ...leafOperation(NESTED_STORAGE_HASH),
+      parameters: [
+        { type: "Address", value: CONTRACT_SCVAL },
+        { type: "Sym", value: HARVEST_SCVAL },
+        { type: "U32", value: U32_SCVAL },
+      ],
+    },
+  ]);
 
   await page.goto(`/account/${G}?tab=history`);
   const call = page.getByRole("row").nth(1);
@@ -1210,8 +1213,7 @@ test("a new page of history starts at its own top", async ({ page }) => {
 test("history says what each transaction cost", async ({ page }) => {
   await page.goto(`/account/${G}?tab=history`);
 
-  // the fee is the transaction's, joined into the same request that
-  // fetched the operations, so no row waits on a second one
+  // the list of transactions has it, so no row waits for one of its own
   await expect(page.getByRole("columnheader", { name: "Fee" })).toBeVisible();
   await expect(page.getByRole("row").nth(1)).toContainText("0.00001 XLM");
   await expect(page.getByRole("row").nth(3)).toContainText("0.00002 XLM");
@@ -1265,30 +1267,17 @@ test("an amount that a list leaves open is read from its transaction", async ({
     asset_issuer: ISSUER,
   };
   const xlm = { asset_type: "native" };
-  const [PASSED_ON, CLOSED, WAITING, LONG] = ["a1", "b2", "c3", "d4"].map(
-    (part) => part.repeat(32),
+  const [PASSED_ON, CLOSED, WAITING] = ["a1", "b2", "c3"].map((part) =>
+    part.repeat(32),
   );
-  const operations = [
-    {
-      of: 2,
-      hash: PASSED_ON,
-      type: "payment",
-      from: G,
-      amount: "100",
-      ...usdc,
-    },
-    { of: 2, hash: PASSED_ON, type: "claim_claimable_balance", claimant: G },
-    { of: 1, hash: CLOSED, type: "account_merge", account: ISSUER, into: G },
-    { of: 1, hash: WAITING, type: "manage_sell_offer", amount: "5" },
-    // the page ends within this one
-    { of: 3, hash: LONG, type: "payment", from: G, amount: "200", ...xlm },
-  ].map(({ of: size, hash, ...step }) => ({
+  const steps = [
+    { hash: PASSED_ON, type: "payment", from: G, amount: "100", ...usdc },
+    { hash: PASSED_ON, type: "claim_claimable_balance", claimant: G },
+    { hash: CLOSED, type: "account_merge", account: ISSUER, into: G },
+    { hash: WAITING, type: "manage_sell_offer", amount: "5" },
+  ].map(({ hash, ...step }) => ({
     transaction_hash: hash,
-    transaction: {
-      fee_charged: "100",
-      successful: true,
-      operation_count: size,
-    },
+    transaction: { fee_charged: "100", successful: true },
     source_account: G,
     to: ISSUER,
     created_at: "2026-08-24T10:00:00Z",
@@ -1301,21 +1290,15 @@ test("an amount that a list leaves open is read from its transaction", async ({
     ],
     [CLOSED]: [{ type: "account_credited", account: G, amount: "7", ...xlm }],
     [WAITING]: [],
-    [LONG]: [{ type: "account_debited", account: G, amount: "600", ...xlm }],
   };
+  await routeOperations(page, steps);
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, (route) => {
       const { pathname } = new URL(route.request().url());
-      const [, list, id, part] = pathname.split("/");
-      const records =
-        part === "effects"
-          ? effects[id]
-          : list === "accounts" && part === "operations"
-            ? numbered(operations, 64_000_000)
-            : undefined;
-      return records === undefined
-        ? route.fallback()
-        : route.fulfill({ json: { _embedded: { records } } });
+      const [, , id, part] = pathname.split("/");
+      return part === "effects"
+        ? route.fulfill({ json: listOf(effects[id]) })
+        : route.fallback();
     });
   }
   await page.goto(`/account/${G}?tab=history`);
@@ -1325,8 +1308,6 @@ test("an amount that a list leaves open is read from its transaction", async ({
   await expect(inOrOut(1)).toHaveText("-"); // it kept nothing of the 100 USDC
   await expect(inOrOut(2)).toHaveText("+7 XLM");
   await expect(inOrOut(3)).toHaveText("-");
-  await expect(inOrOut(4)).toHaveText("-600 XLM");
-  await expect(row(4)).toContainText("and 2 more operations");
 });
 
 test("history pages forward and back by cursor", async ({ page }) => {

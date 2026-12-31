@@ -1,9 +1,4 @@
-import {
-  groupByTransaction,
-  HISTORY_PAGE,
-  type HistoryEntry,
-} from "@/lib/history";
-import type { OperationRecord } from "@/lib/horizon/client";
+import { HISTORY_PAGE, type HistoryEntry } from "@/lib/history";
 import type {
   PastTransaction,
   PastTransactionsPage,
@@ -11,7 +6,6 @@ import type {
 } from "@/lib/indexer/client";
 import {
   isOlder,
-  isToken,
   placeOfToken,
   placeText,
   readPlace,
@@ -46,21 +40,6 @@ export interface Told {
 }
 
 export const NOTHING: Told = { rows: [] };
-
-export function readRecent(records: OperationRecord[]): Told {
-  const rows = groupByTransaction(records)
-    .filter(({ lastToken }) => isToken(lastToken))
-    .map((entry) => ({
-      place: placeOfToken(entry.lastToken),
-      at: entry.operations[0].created_at ?? "",
-      entry,
-    }));
-  return {
-    rows,
-    // the rest of a transaction that the page cut is not worth a second row
-    downTo: records.length < HISTORY_PAGE ? undefined : rows.at(-1)?.place,
-  };
-}
 
 export function readPast({ transactions, next }: PastTransactionsPage): Told {
   return {

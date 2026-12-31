@@ -1,4 +1,5 @@
 import { presentOperation, type PrimaryOp } from "@/lib/activity";
+import type { Movement } from "@/lib/balance-changes";
 import type { OperationRecord } from "@/lib/horizon/client";
 
 /** Rows on one page of an account's history. */
@@ -15,11 +16,20 @@ export interface HistoryEntry {
   operations: OperationRecord[];
   /** more of its operations may be on the page before or after this one */
   isCut?: boolean;
+  /** how many it has, where these are only the ones of an account */
+  size?: number;
+  /** what it moved for that account, where these do not tell all of it */
+  moved?: Movement[];
+  /** nothing at hand tells what it moved, so its row has to be opened */
+  isUntold?: boolean;
   /** its ledger, when nothing but the archive has it any longer */
   archivedIn?: number;
 }
 
-const HASH_SHAPE = /^[0-9a-f]{64}$/;
+/** Whether it can stand in a link or in the path of a request. */
+export function isHash(text: string): boolean {
+  return /^[0-9a-f]{64}$/.test(text);
+}
 
 /** Ids are whole numbers that grow with time, too large for a number. */
 function isBefore({ id: a }: OperationRecord, { id: b }: OperationRecord) {
@@ -42,9 +52,8 @@ function isWhole({ operations }: HistoryEntry): boolean {
 export function groupByTransaction(records: OperationRecord[]): HistoryEntry[] {
   const entries: HistoryEntry[] = [];
   for (const record of records) {
-    // a hash ends up in links and request paths, so anything else that a
-    // provider sends in its place is not worth a row
-    if (!HASH_SHAPE.test(record.transaction_hash)) {
+    // whatever else a provider sends in its place is not worth a row
+    if (!isHash(record.transaction_hash)) {
       continue;
     }
     const current = entries[entries.length - 1];
@@ -78,8 +87,8 @@ export interface PresentedEntry {
 }
 
 /** How many operations a row stands for, also when a page holds fewer. */
-export function sizeOf({ operations, isCut }: HistoryEntry): number {
-  const all = isCut ? operations[0].transaction?.operation_count : undefined;
+export function sizeOf({ operations, isCut, size }: HistoryEntry): number {
+  const all = isCut ? operations[0].transaction?.operation_count : size;
   return all ?? operations.length;
 }
 

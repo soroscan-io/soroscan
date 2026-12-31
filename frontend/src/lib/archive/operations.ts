@@ -10,7 +10,7 @@ import {
 import {
   operationsOf,
   type AppliedOperation,
-  type AppliedTransaction,
+  type EndedTransaction,
   type OperationOutcome,
 } from "@/lib/archive/applied";
 import { assetMoveOf } from "@/lib/archive/asset-events";
@@ -99,7 +99,7 @@ function callDetails(call: HostFunction): Details {
 }
 
 function assetChanges(outcome: OperationOutcome | undefined) {
-  return outcome?.events
+  return outcome?.trail?.events
     .map(assetMoveOf)
     .filter((move) => move !== undefined)
     .map(({ asset, ...move }) => ({ ...move, ...asset }));
@@ -226,13 +226,15 @@ function detailsOf(
     case "liquidityPoolDeposit": {
       const { liquidityPoolId: id } = body.liquidityPoolDepositOp;
       return {
-        reserves_deposited: outcome && reservesMoved(outcome.changes, id, 1n),
+        reserves_deposited:
+          outcome?.trail && reservesMoved(outcome.trail.changes, id, 1n),
       };
     }
     case "liquidityPoolWithdraw": {
       const { liquidityPoolId: id } = body.liquidityPoolWithdrawOp;
       return {
-        reserves_received: outcome && reservesMoved(outcome.changes, id, -1n),
+        reserves_received:
+          outcome?.trail && reservesMoved(outcome.trail.changes, id, -1n),
       };
     }
     case "invokeHostFunction":
@@ -253,9 +255,12 @@ function detailsOf(
   }
 }
 
-/** The operations of one transaction, as records. */
+/**
+ * The operations of one transaction, as records. Without its meta they lack
+ * what pools and contract calls moved.
+ */
 export function operationRecords(
-  transaction: AppliedTransaction,
+  transaction: EndedTransaction,
 ): OperationRecord[] {
   const operations = operationsOf(transaction);
   return operations.map((operation, index) => {

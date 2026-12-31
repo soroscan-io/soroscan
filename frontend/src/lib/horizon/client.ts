@@ -119,6 +119,7 @@ export interface TxRecord {
   operation_count: number;
   created_at: string;
   fee_charged: string;
+  envelope_xdr?: string;
   result_xdr?: string;
 }
 
@@ -261,10 +262,8 @@ export interface TxDetailRecord extends TxRecord {
   /** both are there when another account paid the fee, whoever is asked for */
   fee_bump_transaction?: { signatures?: string[] };
   inner_transaction?: { signatures?: string[] };
-  envelope_xdr?: string;
   /** absent from providers that run with transaction meta turned off */
   result_meta_xdr?: string;
-  result_xdr?: string;
   fee_meta_xdr?: string;
 }
 
@@ -508,41 +507,51 @@ async function accountHistoryPage<T = OperationRecord>(
   }
 }
 
-// history is walked newest first, a page at a time; the cursor is the
-// paging token of the last record the caller already holds
+interface HistorySpan {
+  limit: number;
+  /** all of it is older: the paging token of what the caller already holds */
+  cursor?: string;
+}
+
+const newestFirst = ({ limit, cursor }: HistorySpan) => ({
+  order: "desc",
+  limit,
+  include_failed: "true",
+  ...(cursor === undefined ? {} : { cursor }),
+});
+
+/**
+ * The newest operations that an account took part in. With transactions, each
+ * comes with the whole one it belongs to, and so with its fee.
+ */
 export function fetchAccountOperations(
   network: NetworkId,
   address: string,
-  limit: number,
-  cursor?: string,
+  { hasTransactions, ...span }: HistorySpan & { hasTransactions: boolean },
   signal?: AbortSignal,
 ) {
   return accountHistoryPage(
     network,
     `/accounts/${address}/operations`,
     {
-      order: "desc",
-      limit,
-      include_failed: "true",
-      // the fee belongs to the transaction, not to the operation, and
-      // joining it here is what keeps the history one request
-      join: "transactions",
-      ...(cursor === undefined ? {} : { cursor }),
+      ...newestFirst(span),
+      ...(hasTransactions ? { join: "transactions" } : {}),
     },
     signal,
   );
 }
 
-/** The newest transaction that an account took part in, sent or paid for. */
-export function fetchNewestTransaction(
+/** The newest transactions that an account took part in, sent or paid for. */
+export function fetchAccountTransactions(
   network: NetworkId,
   address: string,
+  span: HistorySpan,
   signal?: AbortSignal,
 ) {
   return accountHistoryPage<TxRecord>(
     network,
     `/accounts/${address}/transactions`,
-    { order: "desc", limit: 1, include_failed: "true" },
+    newestFirst(span),
     signal,
   );
 }

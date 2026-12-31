@@ -115,6 +115,29 @@ export function numbered<T extends { transaction_hash: string }>(
   });
 }
 
+export interface ListedOperation {
+  id: string;
+  transaction_hash: string;
+  source_account: string;
+  created_at: string;
+  transaction: object;
+}
+
+/** The transactions of these operations, the way Horizon lists them. */
+export function transactionsOf(operations: ListedOperation[]) {
+  const hashes = operations.map(({ transaction_hash: hash }) => hash);
+  return operations
+    .filter((_, index) => hashes.indexOf(hashes[index]) === index)
+    .map(({ id, transaction_hash: hash, transaction, ...operation }) => ({
+      hash,
+      paging_token: String((BigInt(id) >> 12n) << 12n),
+      source_account: operation.source_account,
+      created_at: operation.created_at,
+      operation_count: hashes.filter((other) => other === hash).length,
+      ...transaction,
+    }));
+}
+
 /** Something to wait for, and what ends the wait. */
 export function wait(): [Promise<void>, () => void] {
   let end = () => {};

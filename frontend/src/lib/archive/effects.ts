@@ -94,6 +94,15 @@ function claimableBefore(changes: LedgerEntryChange[], id: ClaimableBalanceId) {
   throw new UnreadableLedgerError("a claimed balance was not there");
 }
 
+function claimed(
+  account: string,
+  changes: LedgerEntryChange[],
+  id: ClaimableBalanceId,
+): Effect {
+  const { amount, asset } = claimableBefore(changes, id);
+  return shift("credited", account, amount, assetFields(asset));
+}
+
 function wasRemoved(changes: LedgerEntryChange[], account: string): boolean {
   return entryChanges(changes).some(
     ({ before, after }) =>
@@ -143,11 +152,14 @@ function accountsOpened(changes: LedgerEntryChange[]): Effect[] {
   );
 }
 
-/** What an operation moved, in the order in which records tell it. */
+/**
+ * What an operation moved, in the order in which records tell it. Undefined
+ * for the kinds of which only the trail tells how much it was.
+ */
 function effectsOf(
   { source, body }: AppliedOperation,
-  { result, changes, events }: OperationOutcome,
-): Effect[] {
+  { result, trail }: OperationOutcome,
+): Effect[] | undefined {
   switch (body.type) {
     case "createAccount": {
       const { destination, startingBalance } = body.createAccountOp;
@@ -203,9 +215,9 @@ function effectsOf(
       );
       // before protocol 8 an account could be merged again in the ledger that
       // had removed it, and what came to the other one then left nobody
-      return wasRemoved(changes, source)
-        ? [shift("debited", source, balance, NATIVE), credit]
-        : [credit];
+      return trail && !wasRemoved(trail.changes, source)
+        ? [credit]
+        : [shift("debited", source, balance, NATIVE), credit];
     }
     case "inflation":
       return payoutsOf(result).map(({ destination, amount }) =>
@@ -217,8 +229,7 @@ function effectsOf(
     }
     case "claimClaimableBalance": {
       const { balanceId } = body.claimClaimableBalanceOp;
-      const { amount, asset } = claimableBefore(changes, balanceId);
-      return [shift("credited", source, amount, assetFields(asset))];
+      return trail && [claimed(source, trail.changes, balanceId)];
     }
     case "clawback": {
       const { from, amount, asset } = body.clawbackOp;
@@ -230,39 +241,38 @@ function effectsOf(
     }
     case "clawbackClaimableBalance": {
       const { balanceId } = body.clawbackClaimableBalanceOp;
-      const { amount, asset } = claimableBefore(changes, balanceId);
-      return [shift("credited", source, amount, assetFields(asset))];
+      return trail && [claimed(source, trail.changes, balanceId)];
     }
-    case "liquidityPoolDeposit":
-      return [
-        {
-          type: "liquidity_pool_deposited",
-          account: source,
-          reserves_deposited: reservesMoved(
-            changes,
-            body.liquidityPoolDepositOp.liquidityPoolId,
-            1n,
-          ),
-        },
-      ];
-    case "liquidityPoolWithdraw":
-      return [
-        {
-          type: "liquidity_pool_withdrew",
-          account: source,
-          reserves_received: reservesMoved(
-            changes,
-            body.liquidityPoolWithdrawOp.liquidityPoolId,
-            -1n,
-          ),
-        },
-      ];
+    case "liquidityPoolDeposit": {
+      const { liquidityPoolId: id } = body.liquidityPoolDepositOp;
+      return (
+        trail && [
+          {
+            type: "liquidity_pool_deposited",
+            account: source,
+            reserves_deposited: reservesMoved(trail.changes, id, 1n),
+          },
+        ]
+      );
+    }
+    case "liquidityPoolWithdraw": {
+      const { liquidityPoolId: id } = body.liquidityPoolWithdrawOp;
+      return (
+        trail && [
+          {
+            type: "liquidity_pool_withdrew",
+            account: source,
+            reserves_received: reservesMoved(trail.changes, id, -1n),
+          },
+        ]
+      );
+    }
     case "invokeHostFunction":
-      return events
+      return trail?.events
         .map(assetMoveOf)
         .filter((move) => move !== undefined)
         .flatMap((move) => moveEffects(move, source))
-        .concat(accountsOpened(changes));
+        .concat(accountsOpened(trail.changes));
     case "setOptions":
     case "changeTrust":
     case "allowTrust":
@@ -278,16 +288,24 @@ function effectsOf(
   }
 }
 
+/** The same as records, and none for an operation that failed. */
+export function operationEffects(
+  operation: AppliedOperation,
+): EffectRecord[] | undefined {
+  const { id, outcome } = operation;
+  if (outcome === undefined) {
+    return [];
+  }
+  return effectsOf(operation, outcome)?.map((effect, index) => ({
+    id: `${id}-${index + 1}`,
+    ...effect,
+    _links: { operation: { href: `/operations/${id}` } },
+  }));
+}
+
 /** What a transaction moved. What it changed besides balances is left out. */
 export function effectRecords(transaction: AppliedTransaction): EffectRecord[] {
-  return operationsOf(transaction).flatMap((operation) => {
-    const { id, outcome } = operation;
-    return outcome === undefined
-      ? []
-      : effectsOf(operation, outcome).map((effect, index) => ({
-          id: `${id}-${index + 1}`,
-          ...effect,
-          _links: { operation: { href: `/operations/${id}` } },
-        }));
-  });
+  return operationsOf(transaction).flatMap(
+    (operation) => operationEffects(operation) ?? [], // it has all trails
+  );
 }

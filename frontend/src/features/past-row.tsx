@@ -16,11 +16,11 @@ import {
   InOrOut,
   InOrOutCell,
   OpeningRow,
+  OpenToSee,
   TypeTag,
 } from "@/features/history-table";
 import { isContractInvocation, presentOperation } from "@/lib/activity";
 import { placedTransactionQuery } from "@/lib/archive-queries";
-import { formatMinute } from "@/lib/flow/text";
 import { formatTokenDisplay, formatXlmDisplay } from "@/lib/format";
 import type { TokenDetails } from "@/lib/holdings";
 import type { PastAmount, PastTransaction } from "@/lib/indexer/client";
@@ -164,18 +164,11 @@ export function PastRow({
             )}
           >
             {!isOpen ? (
-              <button
-                type="button"
-                aria-label={`open to see what moved on ${formatMinute(past.closedAt)}`}
-                onClick={() => {
-                  setIsOpen(true);
-                  // this button is gone then, and that one closes the row
-                  summary.current?.focus({ preventScroll: true });
-                }}
-                className="touchable text-muted-foreground transition-colors hover:text-foreground"
-              >
-                open to see
-              </button>
+              <OpenToSee
+                at={past.closedAt}
+                onOpen={() => setIsOpen(true)}
+                summary={summary}
+              />
             ) : found.isError ? (
               <span className="text-muted-foreground">not known</span>
             ) : (

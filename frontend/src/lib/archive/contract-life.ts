@@ -167,7 +167,7 @@ export function lifeIn(
   for (const transaction of transactions) {
     const { ledger, closedAt, hash: txHash } = transaction;
     for (const { source, body, outcome } of operationsOf(transaction)) {
-      const changes = outcome?.changes ?? [];
+      const changes = outcome?.trail?.changes ?? [];
       const states = changes
         .filter((change) => change.type === "ledgerEntryState")
         .map(({ state }) => state);
