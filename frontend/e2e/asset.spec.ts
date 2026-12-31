@@ -266,12 +266,18 @@ test("a price that cannot be read is told apart from one that is not there", asy
   page,
 }) => {
   let isDown = true;
+  const [isBack, comeBack] = wait();
   for (const pattern of HORIZON_PROVIDERS) {
-    await page.route(pattern, (route) =>
-      isDown && route.request().url().includes("/trade_aggregations")
-        ? route.abort()
-        : route.fallback(),
-    );
+    await page.route(pattern, async (route) => {
+      if (!route.request().url().includes("/trade_aggregations")) {
+        return route.fallback();
+      }
+      if (isDown) {
+        return route.abort();
+      }
+      await isBack;
+      return route.fallback();
+    });
   }
   await page.goto(`/asset/USDC-${ISSUER}`);
   const price = panel(page, "Price");
@@ -279,7 +285,12 @@ test("a price that cannot be read is told apart from one that is not there", asy
   await expect(stat(page, "Price")).toContainText("could not be loaded");
 
   isDown = false;
-  await price.getByRole("button", { name: "Try again now" }).click();
+  // a part of the page that came late may be asking again already
+  await price.getByRole("button", { name: /^Try/ }).click();
+  await expect(
+    price.getByRole("button", { name: "Trying again" }),
+  ).toBeVisible();
+  comeBack();
   await expect(price.getByRole("slider")).toBeVisible();
 });
 

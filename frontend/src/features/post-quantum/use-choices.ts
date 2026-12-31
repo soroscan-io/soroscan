@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { readChoices, writeChoices, type Choices } from "@/lib/post-quantum";
 import type { PostQuantumKind } from "@/lib/signature-kinds";
@@ -15,16 +15,17 @@ export function useChoices() {
   const [removed, setRemoved] = useState<Problem>();
   const choices: Choices = { ...kept, text };
   const address = writeChoices(params, choices).toString();
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     if (address === params.toString()) {
       return;
     }
-    const timer = setTimeout(
+    pause.current = setTimeout(
       () => setParams(address, { replace: true }),
       PAUSE,
     );
-    return () => clearTimeout(timer);
+    return () => clearTimeout(pause.current);
   }, [address, params, setParams]);
 
   return {
@@ -36,7 +37,9 @@ export function useChoices() {
       setText(secret === undefined ? next : "");
       setRemoved(secret);
     },
-    pick: (kinds: PostQuantumKind[]) =>
-      setParams(writeChoices(params, { text, kinds }), { replace: true }),
+    pick: (kinds: PostQuantumKind[]) => {
+      clearTimeout(pause.current); // it would write the kinds of before
+      setParams(writeChoices(params, { text, kinds }), { replace: true });
+    },
   };
 }

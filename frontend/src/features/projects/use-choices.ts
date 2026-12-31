@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigationType, useSearchParams } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useLocation,
+  useNavigationType,
+  useSearchParams,
+  type NavigateOptions,
+} from "react-router";
 import {
   keptText,
   loadView,
@@ -41,6 +46,7 @@ export function useChoices(): Finder {
   const [seen, setSeen] = useState({ key, text: kept.text });
   const choices = useMemo(() => ({ ...kept, text }), [kept, text]);
   const isBehind = keptText(text).trim() !== kept.text.trim();
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   if (seen.key !== key) {
     setSeen({ key, text: kept.text });
@@ -56,12 +62,17 @@ export function useChoices(): Finder {
     if (!isBehind) {
       return;
     }
-    const timer = setTimeout(
+    pause.current = setTimeout(
       () => setParams(writeChoices(params, choices), { replace: true }),
       PAUSE,
     );
-    return () => clearTimeout(timer);
+    return () => clearTimeout(pause.current);
   }, [isBehind, params, choices, setParams]);
+
+  function write(next: Choices, options?: NavigateOptions) {
+    clearTimeout(pause.current); // it would write the choices of before
+    setParams(writeChoices(params, next), options);
+  }
 
   return {
     choices,
@@ -75,16 +86,16 @@ export function useChoices(): Finder {
     choose: (change) => {
       const next = { ...choices, ...change };
       setText(next.text);
-      setParams(writeChoices(params, next));
+      write(next);
     },
     show: (view) => {
       saveView(view);
       setUsualView(view);
-      setParams(writeChoices(params, { ...choices, view }), { replace: true });
+      write({ ...choices, view }, { replace: true });
     },
     keep: () => {
       if (isBehind) {
-        setParams(writeChoices(params, choices), { replace: true });
+        write(choices, { replace: true });
       }
     },
   };

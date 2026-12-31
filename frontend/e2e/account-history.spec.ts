@@ -796,11 +796,14 @@ test("the calendar keeps its place while the list below it changes", async ({
   // where these days begin is not known yet, and no other row stands for them
   await expect(rows(page).getByRole("link")).toHaveCount(0);
   expect(await calendar.boundingBox()).toEqual(place);
+  const year = page.getByRole("combobox", { name: "Choose the Year" });
+  await year.focus();
 
   tell();
   await expectPayments(page, [1]);
   await expect(rows(page).first()).toBeInViewport();
   expect(await calendar.boundingBox()).toEqual(place);
+  await expect(year).toBeFocused(); // or an open menu would have closed
 });
 
 test("days are looked up in both sources, whichever way round they stand", async ({
