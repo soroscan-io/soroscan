@@ -67,7 +67,7 @@ export function FilterMenu({
 
 const calendarQuery = codeQuery(
   "calendar",
-  () => import("@/components/ui/calendar"),
+  () => import("@/components/calendar"),
 );
 
 /** Where a calendar begins that goes back for years, and where it opens. */
