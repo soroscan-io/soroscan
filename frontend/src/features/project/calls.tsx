@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Panel } from "@/components/panel";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PartNotLoaded } from "@/components/explanation";
-import { Amount, CallsChart, Peak } from "@/features/contracts/calls-chart";
+import {
+  Amount,
+  CALLS_HEIGHT,
+  CallsChart,
+  Peak,
+} from "@/features/contracts/calls-chart";
 import { Growth } from "@/features/contracts/growth";
-import { ValueBar } from "@/features/entity-shell";
+import { TitleBar, ValueBar } from "@/features/entity-shell";
 import { PeriodPicker } from "@/features/period-picker";
 import { PERIODS } from "@/lib/contract-activity";
 import type { ActivityPeriod } from "@/lib/indexer/client";
@@ -54,13 +61,35 @@ function FactsSkeleton() {
   );
 }
 
+/**
+ * As high as a drawing of calls, without saying that it is one: what a project
+ * keeps can come first, and only the list can tell.
+ */
+export function FirstPartSkeleton() {
+  return (
+    <Panel
+      title={<TitleBar className="pe-32" />}
+      action={
+        <div className="invisible">
+          <PeriodPicker periods={CHOICES} picked="month" onPick={() => {}} />
+        </div>
+      }
+    >
+      <FactsSkeleton />
+      <div className="pb-6">
+        <Skeleton className={cn("w-full", CALLS_HEIGHT)} />
+      </div>
+    </Panel>
+  );
+}
+
 /** Why there is nothing to draw. */
 function NoCalls({ period, use }: { period: ActivityPeriod; use: TotalUse }) {
   const step = period === "day" ? "hour" : "day";
   return (
     <p className="text-muted-foreground">
       {use.firstCalledAt === undefined
-        ? `Nobody called it in the last ${PERIODS[period].length}.`
+        ? `Nobody called it directly in the last ${PERIODS[period].length}. Other contracts may still use it.`
         : `Its first ${step} is not over yet.`}
     </p>
   );

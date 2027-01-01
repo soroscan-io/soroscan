@@ -203,7 +203,7 @@ test("says who a project is, and shows everything that is its own", async ({
     "Calls in 7 days70,000+61%on the week before",
   );
   await expect(stat(page, "Contracts")).toHaveText(
-    "Contracts123 called this week",
+    "Contracts123 called directly this week",
   );
   await expect(stat(page, "Tokens")).toHaveText("Tokens2SWAP, vSWAP");
   await expect(stat(page, "In use since")).toHaveText("In use sinceJul 2024");
@@ -212,8 +212,8 @@ test("says who a project is, and shows everything that is its own", async ({
     "Swap router swap_chained +50% 63,000",
     "Swap pool K deposit New 6,300",
     "Swap pool E withdraw -50% 700",
-    "Swap pool A - - 0",
-    "Swap pool B - - 0",
+    "Swap pool A - - none directly",
+    "Swap pool B - - none directly",
   ].entries()) {
     await expect(rows(page, "Contracts").nth(index)).toHaveAccessibleName(name);
   }
@@ -418,7 +418,7 @@ test("a time without calls says so, and a new project has none before", async ({
   const pick = (period: string) => page.getByRole("button", { name: period });
   await pick("24h").press("Enter");
   await expect(panel(page, "Calls per hour")).toContainText(
-    "Nobody called it in the last 24 hours.",
+    "Nobody called it directly in the last 24 hours. Other contracts may still use it.",
   );
   await expect(bars(page)).toHaveCount(0);
   // a keyboard goes on from where it was

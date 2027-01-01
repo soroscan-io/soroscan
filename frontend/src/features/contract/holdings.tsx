@@ -6,7 +6,7 @@ import { Panel } from "@/components/panel";
 import { ShowMore } from "@/components/show-more";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
-import { ValueBar } from "@/features/entity-shell";
+import { TitleBar, ValueBar } from "@/features/entity-shell";
 import {
   AssetRow,
   From,
@@ -156,20 +156,32 @@ function HoldingsSkeleton() {
   ));
 }
 
+/** Holds the place of what comes first, as long as nobody knows what that is. */
+export function FirstPartSkeleton() {
+  return (
+    <Panel title={<TitleBar className="pe-32" />}>
+      <HoldingsSkeleton />
+    </Panel>
+  );
+}
+
 /** The tokens that a contract is known to hold, with what they are worth. */
 export function Holdings({
   contractId,
   query,
+  isWaiting = false,
 }: {
   contractId: string;
   query: UseQueryResult<ContractHoldings>;
+  /** whether it is not known yet what goes above it */
+  isWaiting?: boolean;
 }) {
   return (
     <Panel
       title="What it holds"
       hint={query.data && whatWasChecked(query.data.checked)}
     >
-      {query.isPending ? (
+      {query.isPending || isWaiting ? (
         <HoldingsSkeleton />
       ) : query.isError ? (
         <PartNotLoaded what="what it holds" query={query} />

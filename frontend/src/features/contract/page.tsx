@@ -135,7 +135,10 @@ function Contract({ id }: { id: string }) {
   let tabs: EntityTab[] | undefined;
   if (instance.isPending) {
     tabs = tabsWith(
-      <ContractStatsSkeleton />,
+      // the end of the page would jump as soon as anything comes
+      <div className="min-h-dvh">
+        <ContractStatsSkeleton />
+      </div>,
       <ListSkeleton title="Functions" />,
       <ListSkeleton title="Storage" />,
     );

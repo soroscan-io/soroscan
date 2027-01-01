@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
 import { AssetLink } from "@/components/asset-link";
 import {
   DataCell,
@@ -9,6 +8,7 @@ import {
   StackedWord,
   type Column,
 } from "@/components/data-table";
+import { OrderButton } from "@/components/order-button";
 import { Panel } from "@/components/panel";
 import {
   ProjectPicture,
@@ -25,6 +25,7 @@ import type { ProjectEntry, Sort } from "@/lib/project-order";
 import type { Findings } from "@/lib/project-search";
 import type { TotalUse } from "@/lib/projects";
 import { cn } from "@/lib/utils";
+import { dollarText } from "@/lib/value";
 
 const PICTURE_SIZE = 32;
 const FEW_TOKENS = 3;
@@ -33,12 +34,17 @@ const PROJECT = "w-full max-w-0 stacked:max-w-none stacked:basis-full";
 const TOKENS = "@max-5xl:hidden stacked:hidden";
 const LAST_LINE = "stacked:pt-1.5";
 
-type Fact = "contracts" | "since" | "change";
+type Fact = "contracts" | "since" | "change" | "worth";
+
+const SHOWN: Partial<Record<Sort, Fact>> = {
+  newest: "since",
+  rising: "change",
+  value: "worth",
+};
 
 /** Where a fact goes. A phone has room for the one that the order is about. */
 function placeOf(fact: Fact, sort: Sort): string {
-  const shown: Fact =
-    sort === "newest" ? "since" : sort === "rising" ? "change" : "contracts";
+  const shown = SHOWN[sort] ?? "contracts";
   if (fact === shown) {
     // in line with the words beside the picture, also with large text
     return cn(LAST_LINE, "stacked:ms-[calc(32px+--spacing(3))]");
@@ -54,6 +60,8 @@ export interface Parts {
   hasContracts: boolean;
   /** not where they could not be loaded either */
   hasCalls: boolean;
+  /** the same for what they keep */
+  hasWorth: boolean;
 }
 
 function Tokens({ tokens }: Pick<Project, "tokens">) {
@@ -80,12 +88,14 @@ function Tokens({ tokens }: Pick<Project, "tokens">) {
 function ProjectRow({
   entry,
   parts,
+  isValuing,
   findings,
   sort,
 }: {
   /** missing while it loads */
   entry?: ProjectEntry;
   parts: Parts;
+  isValuing: boolean;
   findings?: Findings;
   sort: Sort;
 }) {
@@ -162,6 +172,30 @@ function ProjectRow({
           )}
         </DataCell>
       ) : null}
+      {parts.hasWorth ? (
+        <DataCell
+          numeric
+          tight
+          className={cn(
+            placeOf("worth", sort),
+            entry !== undefined &&
+              !isValuing &&
+              entry.worth === undefined &&
+              "stacked:hidden",
+          )}
+        >
+          {entry === undefined || (isValuing && !isUncounted) ? (
+            <ValueBar className="ms-auto h-4 w-14" />
+          ) : entry.worth === undefined ? (
+            <NoValue />
+          ) : (
+            <>
+              <span className="font-mono">{dollarText(entry.worth)}</span>
+              <StackedWord> kept</StackedWord>
+            </>
+          )}
+        </DataCell>
+      ) : null}
       {parts.hasCalls ? (
         <>
           <DataCell numeric tight className={placeOf("since", sort)}>
@@ -211,50 +245,12 @@ function ProjectRow({
   );
 }
 
-/** The title of a column that can put the rows in order. */
-function OrderButton({
-  label,
-  isUp,
-  isPicked,
-  isBefore,
-  onPick,
-}: {
-  label: string;
-  isUp: boolean;
-  isPicked: boolean;
-  /** whether the arrow goes first, so that the label ends with its numbers */
-  isBefore: boolean;
-  onPick: () => void;
-}) {
-  const Arrow = isUp ? ArrowUp : ArrowDown;
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      className={cn(
-        "touchable group/order inline-flex items-center gap-1 align-top transition-colors hover:text-foreground",
-        isPicked && "text-foreground",
-      )}
-    >
-      {label}
-      <Arrow
-        aria-hidden="true"
-        className={cn(
-          "size-3.5",
-          isBefore && "order-first",
-          !isPicked &&
-            "opacity-0 group-hover/order:opacity-60 group-focus-visible/order:opacity-60",
-        )}
-      />
-    </button>
-  );
-}
-
 /** Projects below each other, to compare what they are and how much they are used. */
 export function ProjectList({
   entries,
   count,
   parts,
+  isValuing,
   findings,
   sort,
   onSort,
@@ -264,6 +260,8 @@ export function ProjectList({
   /** how many there will be */
   count: number;
   parts: Parts;
+  /** whether what they keep is still on its way */
+  isValuing: boolean;
   findings?: Findings;
   sort: Sort;
   onSort: (sort: Sort) => void;
@@ -291,6 +289,9 @@ export function ProjectList({
     ...(parts.hasContracts
       ? [{ label: "Contracts", numeric: true, tight: true }]
       : []),
+    ...(parts.hasWorth
+      ? [{ ...orderedBy("Value kept", "value"), tight: true }]
+      : []),
     ...(parts.hasCalls
       ? [
           {
@@ -309,13 +310,14 @@ export function ProjectList({
       <DataTable columns={columns} stacks>
         {entries === undefined
           ? Array.from({ length: count }, (_, index) => (
-              <ProjectRow key={index} parts={parts} sort={sort} />
+              <ProjectRow key={index} parts={parts} isValuing sort={sort} />
             ))
           : entries.map((entry) => (
               <ProjectRow
                 key={entry.project.id}
                 entry={entry}
                 parts={parts}
+                isValuing={isValuing}
                 findings={findings}
                 sort={sort}
               />

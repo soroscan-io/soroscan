@@ -22,6 +22,8 @@ interface AddressProps {
   full?: boolean | "wide";
   /** the icon of its kind instead of its face, where a large face is near */
   byKind?: boolean;
+  /** without its face, where that stands right before it already */
+  isBare?: boolean;
   /**
    * its name in place of the address, for a mere pointer to a known one. It
    * is cut short to fit on one line, unless it has to be whole
@@ -128,11 +130,13 @@ export function Address({
   className,
   full = false,
   byKind = false,
+  isBare = false,
   byName = false,
 }: AddressProps) {
   const isBrief = use(Brief);
   const clean = sanitizeChainText(value);
-  const showIdenticon = !byKind && /^[GCM]/.test(clean) && clean.length >= 56;
+  const showIdenticon =
+    !byKind && !isBare && /^[GCM]/.test(clean) && clean.length >= 56;
   const mark = useMark(clean);
   const warning = warningOf(mark);
   const name = byName ? mark.known?.name : undefined;

@@ -1,20 +1,24 @@
 import { Stat, StatSkeleton } from "@/components/stat";
+import { OnPeriodBefore } from "@/features/contracts/growth";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ValueBar } from "@/features/entity-shell";
 import { CallsStat } from "@/features/projects/calls-stat";
 import { InUseSince } from "@/features/projects/in-use-since";
+import { MoneyStats } from "@/features/project/money-stats";
+import type { Kept } from "@/features/project/use-kept";
 import type { Project } from "@/lib/labels";
 import type { TotalUse } from "@/lib/projects";
 
 const STAT = {
-  calls: { index: 0 },
+  calls: { index: 2 },
   contracts: {
-    index: 1,
+    index: 3,
     label: "Contracts",
     hint: "Those that are known by name. There can be more of them.",
   },
-  tokens: { index: 2, label: "Tokens" },
+  tokens: { index: 4, label: "Tokens" },
   since: {
-    index: 3,
+    index: 5,
     hint: "When a transaction called one of its contracts directly for the first time.",
   },
 };
@@ -34,7 +38,7 @@ function Contracts({
     use === undefined ? (
       <ValueBar className="h-4 w-32 max-w-full" />
     ) : (
-      `${use.called} called this week`
+      `${use.called} called directly this week`
     );
   return (
     <Stat
@@ -67,35 +71,52 @@ function Tokens({ tokens }: Pick<Project, "tokens">) {
 export function ProjectStats({
   contracts,
   tokens,
+  kept,
   use,
   isFailed,
 }: {
   contracts: number;
   tokens: Project["tokens"];
+  kept: Kept;
   /** how much its contracts are used; missing while it loads */
   use?: TotalUse;
   isFailed: boolean;
 }) {
   const isCounted = contracts > 0 && !isFailed;
+  // nothing to read moves aside for what is still to come
+  const shown = kept.isHolding ? undefined : use;
   return (
     <>
-      {isCounted ? <CallsStat {...STAT.calls} use={use} /> : null}
+      {kept.hasMoney ? <MoneyStats kept={kept} /> : null}
+      {isCounted ? <CallsStat {...STAT.calls} use={shown} /> : null}
       {contracts > 0 ? (
-        <Contracts contracts={contracts} use={use} isFailed={isFailed} />
+        <Contracts contracts={contracts} use={shown} isFailed={isFailed} />
       ) : null}
-      {tokens.length > 0 ? <Tokens tokens={tokens} /> : null}
-      {isCounted ? <InUseSince {...STAT.since} use={use} /> : null}
+      {tokens.length > 0 && !kept.hasMoney ? <Tokens tokens={tokens} /> : null}
+      {isCounted ? <InUseSince {...STAT.since} use={shown} /> : null}
     </>
   );
 }
 
 export function ProjectStatsSkeleton() {
+  // which numbers a project has is not known without the list
+  const label = (
+    <>
+      {/* for the height of its line */}
+      {"\u00a0"}
+      <Skeleton className="-ms-2.5 h-3.5 w-24" />
+    </>
+  );
   return (
     <>
-      <CallsStat {...STAT.calls} />
-      <StatSkeleton {...STAT.contracts} />
-      <StatSkeleton {...STAT.tokens} />
-      <InUseSince {...STAT.since} />
+      <StatSkeleton
+        index={0}
+        label={label}
+        sub={<OnPeriodBefore period="week" />}
+      />
+      <StatSkeleton index={1} label={label} />
+      <StatSkeleton index={2} label={label} />
+      <StatSkeleton index={3} label={label} lines={0} />
     </>
   );
 }

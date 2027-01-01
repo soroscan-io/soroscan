@@ -46,6 +46,8 @@ import { useSeo } from "@/lib/seo";
 const TITLE = "Projects";
 const ART: Art = { rows: BLOCKS, className: "text-chart" };
 const MANY = 12;
+const WORTH_HINT =
+  "About how much the contracts of each project keep for others, in dollars, as far as they say so and their tokens have a price. The page of a project tells how that is counted.";
 
 function Summary({ group }: { group: ProjectGroup }) {
   return (
@@ -157,7 +159,7 @@ function hasKinds({ kinds }: ProjectGroup): boolean {
 /** What a list of a group shows, which is what any of its projects has. */
 function partsOf(
   entries: ProjectEntry[] | undefined,
-  isCounted: boolean,
+  { isUncounted, isValuing }: Found,
   group: ProjectGroup,
 ): Parts {
   const has = (isMet: (entry: ProjectEntry) => boolean) =>
@@ -167,7 +169,9 @@ function partsOf(
     hasKinds: hasKinds(group),
     hasTokens: has(({ project }) => project.tokens.length > 0),
     hasContracts,
-    hasCalls: hasContracts && isCounted,
+    hasCalls: hasContracts && !isUncounted,
+    hasWorth:
+      hasContracts && (isValuing || has(({ worth }) => worth !== undefined)),
   };
 }
 
@@ -273,7 +277,9 @@ function Shown({
       ) : (
         <Part
           title={title}
-          hint={obstacle ? undefined : WEEK_HINT}
+          hint={
+            obstacle ? undefined : sort === "value" ? WORTH_HINT : WEEK_HINT
+          }
           about={reason}
           isWide={isList && obstacle === undefined}
         >
@@ -288,7 +294,8 @@ function Shown({
             <ProjectList
               entries={ordered}
               count={left ?? MANY}
-              parts={partsOf(within(group, entries), !isUncounted, group)}
+              parts={partsOf(within(group, entries), found, group)}
+              isValuing={found.isValuing}
               findings={findings}
               sort={sort}
               onSort={(by) => finder.choose({ sort: by })}
@@ -301,7 +308,13 @@ function Shown({
               isCounting={isCounting}
               findings={findings}
               hasFirst={isSearch({ text })}
-              note={sort === "newest" ? "start" : "change"}
+              note={
+                sort === "newest"
+                  ? "start"
+                  : sort === "value"
+                    ? "worth"
+                    : "change"
+              }
             />
           )}
         </Part>
@@ -358,6 +371,7 @@ function Finding({
           finder={{ ...finder, choices }}
           total={projects?.length}
           isUncounted={isUncounted}
+          isUnvalued={found.isUnvalued}
           countWith={(filters) =>
             within(group, found.leftWith({ filters }))?.length
           }

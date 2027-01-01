@@ -19,6 +19,8 @@ export interface ProjectEntry {
   /** missing without a contract, and as long as they are not counted */
   use?: TotalUse;
   calls?: number;
+  /** what they keep in dollars, missing where that is nothing or not known */
+  worth?: bigint;
 }
 
 export function entriesOf(
@@ -80,11 +82,15 @@ export function kept(entries: ProjectEntry[], filters: Filter[]) {
 }
 
 /** What a list can be put in order by, by its name in the url. */
-export type Sort = "best" | "used" | "rising" | "newest" | "name";
+export type Sort = "best" | "used" | "value" | "rising" | "newest" | "name";
 
 export const SORTS: Record<Sort, { label: string; sentence: string }> = {
   best: { label: "Best match", sentence: "The best match first." },
   used: { label: "Most used", sentence: "The most used first." },
+  value: {
+    label: "Most money kept",
+    sentence: "Those that keep the most money first.",
+  },
   rising: { label: "Rising", sentence: "The largest growth first." },
   newest: { label: "Newest", sentence: "The newest first." },
   name: { label: "Name", sentence: "From A to Z." },
@@ -129,6 +135,11 @@ export function inOrder(
 ): ProjectEntry[] {
   if (sort === "name") {
     return entries.toSorted((a, b) => a.name.localeCompare(b.name));
+  }
+  if (sort === "value") {
+    return mostToSeeFirst(entries).toSorted(
+      ({ worth: a = 0n }, { worth: b = 0n }) => (a < b ? 1 : a > b ? -1 : 0),
+    );
   }
   const amounts: Record<typeof sort, (entry: ProjectEntry) => number> = {
     best: ({ project }) => -misfit(project.id),

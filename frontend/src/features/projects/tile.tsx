@@ -16,6 +16,7 @@ import { sinceWhen, type ProjectEntry } from "@/lib/project-order";
 import type { Findings } from "@/lib/project-search";
 import { communityAwardsOf, type TotalUse } from "@/lib/projects";
 import { cn } from "@/lib/utils";
+import { dollarText } from "@/lib/value";
 
 const PICTURE_SIZE = 48;
 const FEW_TOKENS = 3;
@@ -27,8 +28,16 @@ const LAST_LINE =
 const ONE_LINE =
   "flex h-[1lh] w-min min-w-0 grow flex-wrap overflow-hidden whitespace-nowrap";
 
-/** What stands beside the calls: how they changed, or when they began. */
-export type Note = "change" | "start";
+/** What stands beside the calls: their change, their start, or the money kept. */
+export type Note = "change" | "start" | "worth";
+
+function Worth({ worth }: Pick<ProjectEntry, "worth">) {
+  return worth === undefined ? null : (
+    <span className="ms-auto shrink-0">
+      <span className="text-foreground">{dollarText(worth)}</span> kept
+    </span>
+  );
+}
 
 function Use({ use, note }: { use: TotalUse; note: Note }) {
   const { steps, calls } = use;
@@ -47,13 +56,15 @@ function Use({ use, note }: { use: TotalUse; note: Note }) {
         </span>{" "}
         <span>this week</span>
       </span>
-      <span className="shrink-0">
-        {note === "start" ? (
-          sinceWhen(use, chainNow())
-        ) : (
-          <CallGrowth {...use} />
-        )}
-      </span>
+      {note === "worth" ? null : (
+        <span className="shrink-0">
+          {note === "start" ? (
+            sinceWhen(use, chainNow())
+          ) : (
+            <CallGrowth {...use} />
+          )}
+        </span>
+      )}
     </>
   );
 }
@@ -87,7 +98,7 @@ function Funded({ awards }: { awards: Award[] }) {
 
 /** What there is to know at a glance: its use, its tokens, or who paid for it. */
 function LastLine({
-  entry: { project, contracts, use },
+  entry: { project, contracts, use, worth },
   isCounting,
   note,
 }: {
@@ -106,14 +117,21 @@ function LastLine({
       <Tokens tokens={tokens} />
     ) : use ? (
       use.firstCalledAt === undefined ? (
-        "Not called this week"
+        "Not called directly this week"
       ) : (
         "Its first day is not over yet"
       )
     ) : awards.length > 0 ? (
       <Funded awards={awards} />
     ) : null;
-  return content && <div className={LAST_LINE}>{content}</div>;
+  return (
+    content && (
+      <div className={LAST_LINE}>
+        {content}
+        {note === "worth" ? <Worth worth={worth} /> : null}
+      </div>
+    )
+  );
 }
 
 /** One project in a few words, all of which lead to its page. */

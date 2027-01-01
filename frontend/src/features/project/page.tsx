@@ -16,12 +16,14 @@ import { ContractList } from "@/features/contracts/contract-list";
 import { CallGrowth } from "@/features/contracts/growth";
 import { EntityShell, Facts, ValueBar } from "@/features/entity-shell";
 import { Accounts } from "@/features/project/accounts";
-import { Calls } from "@/features/project/calls";
+import { Calls, FirstPartSkeleton } from "@/features/project/calls";
 import { Funding } from "@/features/project/funding";
+import { Keeps } from "@/features/project/keeps";
 import { linksOf, type ProjectLink } from "@/features/project/links";
 import { MoreProjects, MoreProjectsSkeleton } from "@/features/project/more";
 import { ProjectStats, ProjectStatsSkeleton } from "@/features/project/stats";
 import { Tokens } from "@/features/project/tokens";
+import { useKept } from "@/features/project/use-kept";
 import { NoProjects } from "@/features/projects/no-projects";
 import { useCounted } from "@/features/projects/use-counted";
 import { identiconFace } from "@/lib/identicon";
@@ -86,13 +88,18 @@ function Links({ project, links }: { project: Project; links: ProjectLink[] }) {
 // shared with the placeholder, so that both are the same list
 const CONTRACTS = {
   title: "Contracts",
-  hint: "What the project runs on Stellar, the most called first. Each one with the function that was called the most in 7 days, and the change on the week before.",
+  hint: "What the project runs on Stellar, the most called first. Each one with the function that was called the most in 7 days, and the change on the week before. A contract that nobody calls directly can still be used by other contracts.",
   hasTrend: true,
   hasWholeNames: true,
   figure: {
     label: "Calls",
-    of: ({ calls }: ContractUse) => calls.toLocaleString("en-US"),
-    room: "min-w-[9ch]",
+    of: ({ calls }: ContractUse) =>
+      calls === 0 ? (
+        <span className="font-sans text-muted-foreground">none directly</span>
+      ) : (
+        calls.toLocaleString("en-US")
+      ),
+    room: "min-w-[11ch]",
   },
   note: { label: "Change", of: CallGrowth },
   atFirst: 10,
@@ -165,6 +172,7 @@ function KnownProject({
   const { tokens, addresses } = project;
   const awards = communityAwardsOf(project);
   const contracts = useMemo(() => contractsOf(project), [project]);
+  const kept = useKept(contracts, names);
   const accounts = accountsOf(project, names);
   const { entries, query, isCounting, isUncounted } = useCounted(projects);
   const links = linksOf(project, useLabels());
@@ -213,6 +221,7 @@ function KnownProject({
           <ProjectStats
             contracts={contracts.length}
             tokens={tokens}
+            kept={kept}
             use={counts && addUp(contracts, counts)}
             isFailed={isUncounted}
           />
@@ -225,11 +234,15 @@ function KnownProject({
             <PartNotLoaded what="how often it is used" query={query} />
           ) : null}
           <Columns aside={others}>
-            {isUncounted ? null : <Calls contracts={contracts} />}
+            <Keeps kept={kept} names={names} />
+            {/* nothing to read goes below what is still to come */}
+            {isUncounted ? null : (
+              <Calls contracts={kept.isHolding ? [] : contracts} />
+            )}
             <Contracts
               contracts={contracts}
               names={names}
-              counts={counts}
+              counts={kept.isHolding ? undefined : counts}
               isUncounted={isUncounted}
             />
             {itsOwn}
@@ -277,7 +290,7 @@ function ProjectSkeleton() {
       stats={<ProjectStatsSkeleton />}
     >
       <Columns aside={<MoreProjectsSkeleton />}>
-        <Calls contracts={[]} />
+        <FirstPartSkeleton />
         <ContractList {...CONTRACTS} />
       </Columns>
     </EntityShell>
