@@ -761,7 +761,9 @@ test("a contract that nobody ever called says so", async ({ page }) => {
   await expect(stat(page, "In use since")).toContainText(
     "-never called directly",
   );
-  await expect(stat(page, "Calls in 7 days")).toContainText("0");
+  await expect(stat(page, "Calls in 7 days")).toContainText(
+    "Nonedirectly, other contracts may still use it",
+  );
 });
 
 test("a contract is not said to be unused on its first day", async ({

@@ -287,3 +287,13 @@ export function ValueBar({ className }: { className?: string }) {
     </span>
   );
 }
+
+/** Stands in for the words of a title or a label; as wide as its padding. */
+export function TitleBar({ className }: { className: string }) {
+  return (
+    <span className={cn("relative", className)}>
+      {"\u00a0"}
+      <Skeleton className="absolute inset-0" />
+    </span>
+  );
+}

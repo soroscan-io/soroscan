@@ -36,7 +36,7 @@ export function signaturesAvailable(network: NetworkId): boolean {
 }
 
 /** An answer of the indexer, in which any part may be missing. */
-async function indexerGet<T>(
+export async function indexerGet<T>(
   network: NetworkId,
   path: string,
   signal?: AbortSignal,
@@ -305,7 +305,9 @@ function isPlace(value: unknown): value is string {
   return typeof value === "string" && readPlace(value) !== undefined;
 }
 
-function isTextOrNone(value: unknown): value is string | null | undefined {
+export function isTextOrNone(
+  value: unknown,
+): value is string | null | undefined {
   return value == null || typeof value === "string";
 }
 
@@ -560,7 +562,7 @@ export interface PostQuantumUse extends PostQuantumLists {
   totals: Record<keyof PostQuantumLists | "programs", number>;
 }
 
-type Entry = Record<string, unknown>;
+export type Entry = Record<string, unknown>;
 
 export async function fetchPostQuantumUse(
   network: NetworkId,
@@ -786,11 +788,11 @@ export interface ContractActivity {
   falling: ActiveContract[];
 }
 
-function isCount(value: unknown): value is number {
+export function isCount(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) >= 0;
 }
 
-function isMoment(value: unknown): value is string {
+export function isMoment(value: unknown): value is string {
   return typeof value === "string" && !Number.isNaN(Date.parse(value));
 }
 

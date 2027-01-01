@@ -35,6 +35,12 @@ export function CallsStat({
   if (calls === 0 && firstCalledAt !== undefined) {
     return answer("-", <StatNote>its first day is not over yet</StatNote>);
   }
+  if (calls === 0 && !callsBefore) {
+    return answer(
+      "None",
+      <StatNote>directly, other contracts may still use it</StatNote>,
+    );
+  }
   return answer(
     calls.toLocaleString("en-US"),
     callsBefore === undefined ? (

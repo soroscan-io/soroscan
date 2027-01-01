@@ -4,11 +4,13 @@ import { Notice } from "@/components/notice";
 import { Columns } from "@/components/panel";
 import { AboutContract } from "@/features/contract/about";
 import { Behind } from "@/features/contract/behind";
-import { Holdings } from "@/features/contract/holdings";
+import { FirstPartSkeleton, Holdings } from "@/features/contract/holdings";
 import { LatestCalls } from "@/features/contract/latest-calls";
 import { ContractStats } from "@/features/contract/stats";
 import { useBuildProof } from "@/features/contract/use-build-proof";
 import { useLatestCalls } from "@/features/contract/use-latest-calls";
+import { ContractFigures } from "@/features/figures/contract-figures";
+import { useContractFigures } from "@/features/figures/use-contract-figures";
 import { tokenOf, type ContractInstance } from "@/lib/contract";
 import { inChargeOf } from "@/lib/contract-admin";
 import { contractLife } from "@/lib/contract-life";
@@ -40,6 +42,7 @@ export function ContractDetails({
   const { liveUntilLedgerSeq: liveUntil, latestLedger } = data;
   const notes = code.data?.notes ?? {};
   const holdings = useQuery(holdingsQuery(ACTIVE_NETWORK, id, instance));
+  const figures = useContractFigures(id);
   const calls = useLatestCalls(id).query;
   const proof = useBuildProof(executable, notes);
   const hasIndex = indexerAvailable(ACTIVE_NETWORK);
@@ -60,7 +63,9 @@ export function ContractDetails({
   // a part waits until those above it are as tall as they will be, so that
   // nothing moves away from whoever reads it already
   const isCodeKnown = executable.kind === "stellarAsset" || !code.isPending;
-  const isUseKnown = !holdings.isPending && !(hasIndex && calls.isPending);
+  const { isHolding } = figures;
+  const isUseKnown =
+    !isHolding && !holdings.isPending && !(hasIndex && calls.isPending);
   const UNLESS_BELOW = "max-lg:hidden";
 
   return (
@@ -103,10 +108,22 @@ export function ContractDetails({
           className={cn(
             "flex min-w-0 flex-col gap-10",
             !isCodeKnown && UNLESS_BELOW,
+            // or the end of the page would jump with everything that comes
+            (isHolding || holdings.isPending) && "min-h-[70dvh]",
           )}
         >
-          <Holdings contractId={id} query={holdings} />
-          {holdings.isPending ? null : hasIndex ? (
+          {figures.isExpected && figures.query.isLoading ? (
+            <FirstPartSkeleton />
+          ) : (
+            <ContractFigures contractId={id} known={figures} />
+          )}
+          {/* what is above it can still turn out to be of any length */}
+          {isHolding &&
+          (figures.query.isLoading ||
+            figures.figures?.kind === "lending") ? null : (
+            <Holdings contractId={id} query={holdings} isWaiting={isHolding} />
+          )}
+          {holdings.isPending || isHolding ? null : hasIndex ? (
             <LatestCalls contractId={id} />
           ) : (
             functions

@@ -253,7 +253,9 @@ test("shows some of everything to whoever does not know yet what to look for", a
     ],
     [
       "Apps",
-      ["BlocksGameA game in which people stack blocks.Not called this week"],
+      [
+        "BlocksGameA game in which people stack blocks.Not called directly this week",
+      ],
     ],
     [
       "Infrastructure",
@@ -857,7 +859,7 @@ test("a project without a known address is there, behind those that have one", a
     "LibraryToolCode to build apps with.Funded by SCF in round #44",
   );
   await expect(tiles(part(page, "Apps"))).toHaveText([
-    "BlocksGameA game in which people stack blocks.Not called this week",
+    "BlocksGameA game in which people stack blocks.Not called directly this week",
     "AlmanacAppNo longer onlinePeople looked up dates here.Funded by SCF 2 times",
   ]);
 
@@ -885,7 +887,13 @@ test("the menu and the heads of the list put projects in the same order", async 
   await sortMenu(page).click();
   const orders = page.getByRole("menuitemradio");
   // nothing fits best as long as nobody looks for anything
-  await expect(orders).toHaveText(["Most used", "Rising", "Newest", "Name"]);
+  await expect(orders).toHaveText([
+    "Most used",
+    "Most money kept",
+    "Rising",
+    "Newest",
+    "Name",
+  ]);
   await orders.getByText("Newest").click();
   await expect(page).toHaveURL("/projects?sort=newest");
   const newest = ["Lender", "Price Feed", "Swap", "Gate", ...BY_USE.slice(4)];

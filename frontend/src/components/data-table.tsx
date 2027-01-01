@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFits } from "@/lib/use-fits";
 import { cn } from "@/lib/utils";
@@ -44,9 +44,12 @@ export function StackedWord({ children }: { children: ReactNode }) {
 export function DataTable({
   columns,
   stacks = false,
+  body,
   children,
 }: {
   columns: Column[];
+  /** for what moves the rows themselves */
+  body?: Ref<HTMLTableSectionElement>;
   /**
    * in a narrow panel each row becomes a block, in which its cells stand
    * beside each other as far as they fit, figures at the right
@@ -118,7 +121,7 @@ export function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody ref={body}>{children}</tbody>
       </table>
     </div>
   );
@@ -165,6 +168,30 @@ export function DataCell({
     >
       {children}
     </td>
+  );
+}
+
+/** Names what the rows below it have in common. */
+export function GroupRow({
+  columns,
+  className,
+  children,
+}: {
+  columns: number;
+  /** for one that is not always there */
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <tr className={className}>
+      <th
+        scope="rowgroup"
+        colSpan={columns}
+        className="max-w-0 px-3 pt-6 pb-2 text-left font-normal"
+      >
+        {children}
+      </th>
+    </tr>
   );
 }
 

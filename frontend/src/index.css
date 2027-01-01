@@ -33,6 +33,11 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-chart: var(--chart);
+  --color-part-1: var(--part-1);
+  --color-part-2: var(--part-2);
+  --color-part-3: var(--part-3);
+  --color-part-4: var(--part-4);
+  --color-part-5: var(--part-5);
   --color-link: var(--link);
   --color-link-hover: var(--link-hover);
   --color-popover-foreground: var(--popover-foreground);
@@ -74,6 +79,13 @@
      deeper and it turns to mud on a light page, so the numbers next to a
      drawing always say the same as text */
   --chart: #e3a008;
+  /* parts of a whole that lie side by side, the largest first. The order
+     keeps neighbors apart for every kind of color blindness */
+  --part-1: #c98a00;
+  --part-2: #257de0;
+  --part-3: #cf4f86;
+  --part-4: #6a4ce2;
+  --part-5: #009b80;
   /* hue 212 like dark, one step deeper than the classic product blue: with
      this many links on a light page a brighter blue would glare */
   --link: #124f9a;
@@ -103,6 +115,11 @@
   --popover-foreground: #e4e4e7;
   --primary: #f5c84c;
   --chart: #f5c84c;
+  --part-1: #d28e05;
+  --part-2: #338ced;
+  --part-3: #e24d8b;
+  --part-4: #9887ef;
+  --part-5: #00a888;
   --link: #6cb0ff;
   --link-hover: #93c5ff;
   --primary-foreground: #1c1400;
@@ -248,6 +265,53 @@
 }
 .reveal-in {
   animation: reveal-in var(--duration-slow) ease-in-out both;
+}
+
+/* a drawing that comes onto the screen appears once, from its first day on */
+@keyframes draw-across {
+  from {
+    clip-path: inset(-4px 100% -4px -4px);
+  }
+  to {
+    clip-path: inset(-4px);
+  }
+}
+.draws-across {
+  /* a year that shrinks to a week reaches far past the edge on its way */
+  clip-path: inset(-4px);
+  animation: draw-across 480ms var(--ease-smooth-out) backwards;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+.grows {
+  transform-origin: left;
+  animation: grow 480ms var(--ease-smooth-out) backwards;
+}
+[data-unseen].draws-across,
+[data-unseen].grows {
+  animation-play-state: paused;
+}
+@keyframes level-in {
+  from {
+    opacity: 0;
+  }
+}
+.level-in {
+  animation: level-in var(--duration-fast) ease-out;
+}
+
+/* paper never comes onto the screen */
+@media print {
+  .draws-across,
+  .grows {
+    animation: none;
+  }
 }
 
 /* the wall of logos: one rolls away, and the next one shines for a while */
@@ -529,6 +593,9 @@
   .t-digit-group .t-digit,
   .tx-row-in,
   .reveal-in,
+  .draws-across,
+  .grows,
+  .level-in,
   .ring-pop,
   .ai-typing-dot {
     animation: none !important;

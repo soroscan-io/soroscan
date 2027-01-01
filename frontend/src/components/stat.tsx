@@ -26,7 +26,7 @@ export function StatRow({
 
 /** What a number is, also while it loads. */
 export interface StatName {
-  label: string;
+  label: ReactNode;
   hint?: ReactNode;
   /** its place in the row, for the order they come in */
   index: number;

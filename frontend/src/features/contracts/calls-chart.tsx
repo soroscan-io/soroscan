@@ -8,7 +8,7 @@ import type { ActivityPeriod } from "@/lib/indexer/client";
 import { endOf, marksOf, momentOf, type Steps } from "@/lib/step-times";
 import { cn } from "@/lib/utils";
 
-const HEIGHT = "h-40 sm:h-52";
+export const CALLS_HEIGHT = "h-40 sm:h-52";
 
 /** A number of calls behind the word for it. */
 export function Amount({ word, calls }: { word: string; calls: number }) {
@@ -66,7 +66,7 @@ export function CallsChart({
           {children}
           {activity === undefined ? (
             <div className="pb-6">
-              <Skeleton className={cn("w-full", HEIGHT)} />
+              <Skeleton className={cn("w-full", CALLS_HEIGHT)} />
             </div>
           ) : (
             <BarChart
@@ -77,7 +77,7 @@ export function CallsChart({
                 value: count(activity.steps[index], "call"),
                 moment: momentOf(activity, index),
               })}
-              className={HEIGHT}
+              className={CALLS_HEIGHT}
             />
           )}
         </>

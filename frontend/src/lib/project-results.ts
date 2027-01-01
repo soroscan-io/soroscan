@@ -17,6 +17,11 @@ interface Results {
   corrected?: string;
 }
 
+/** The same choices where nobody can tell what projects keep. */
+export function withoutWorth(choices: Choices): Choices {
+  return { ...choices, sort: choices.sort === "value" ? "used" : choices.sort };
+}
+
 /** The same choices as far as they can be met without knowing any calls. */
 export function withoutCounts(choices: Choices): Choices {
   return {

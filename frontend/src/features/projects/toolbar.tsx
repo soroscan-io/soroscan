@@ -24,9 +24,11 @@ import { cn } from "@/lib/utils";
 function SortMenu({
   finder: { choices, choose },
   isUncounted,
+  isUnvalued,
 }: {
   finder: Finder;
   isUncounted: boolean;
+  isUnvalued: boolean;
 }) {
   const sort = sortOf(choices);
   const options = (Object.keys(SORTS) as Sort[])
@@ -34,7 +36,9 @@ function SortMenu({
     .map((value) => ({
       value,
       label: SORTS[value].label,
-      isOff: isUncounted && NEEDS_COUNTS.includes(value),
+      isOff:
+        (isUncounted && NEEDS_COUNTS.includes(value)) ||
+        (isUnvalued && value === "value"),
     }));
   return (
     <Menu icon={ArrowDownWideNarrow} title="Order" label={SORTS[sort].label}>
@@ -138,6 +142,7 @@ export function Toolbar({
   finder,
   total,
   isUncounted,
+  isUnvalued,
   countWith,
   onEnter,
   children,
@@ -147,6 +152,8 @@ export function Toolbar({
   total?: number;
   /** whether nobody knows how often they are called */
   isUncounted: boolean;
+  /** whether nobody knows what they keep */
+  isUnvalued: boolean;
   /** how many are left with other filters, if anybody can tell */
   countWith: (filters: Filter[]) => number | undefined;
   onEnter: () => void;
@@ -165,7 +172,11 @@ export function Toolbar({
           onType={finder.type}
           onEnter={onEnter}
         />
-        <SortMenu finder={finder} isUncounted={isUncounted} />
+        <SortMenu
+          finder={finder}
+          isUncounted={isUncounted}
+          isUnvalued={isUnvalued}
+        />
         <FilterMenu
           finder={finder}
           isUncounted={isUncounted}
