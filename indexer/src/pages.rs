@@ -18,7 +18,7 @@ mod horizon;
 mod html;
 mod index;
 mod letters;
-mod list;
+pub(crate) mod list;
 mod operation;
 mod sitemap;
 mod texts;

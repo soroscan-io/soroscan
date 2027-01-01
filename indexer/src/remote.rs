@@ -124,7 +124,7 @@ impl Rpc {
       return Err(failed(format!("server answered {}", response.status())));
     }
     let body = read_limited(response, MAX_RESULT_BYTES).await?;
-    let body = body.ok_or_else(|| failed("response is too large".to_owned()))?;
+    let body = body.ok_or_else(|| Error::TooLarge(format!("rpc, {method}")))?;
     let answer: RpcAnswer<T> = serde_json::from_slice(&body)?;
     if let Some(error) = answer.error {
       return Err(failed(error.message));
@@ -214,10 +214,10 @@ fn client(timeout: Duration) -> Result<Client> {
 
 async fn body_of(sequence: u32, response: Response) -> Result<Vec<u8>> {
   if response.status() != StatusCode::OK {
-    return Err(ledger_error(
-      sequence,
-      format!("server answered {}", response.status()),
-    ));
+    return Err(Error::Refused {
+      ledger: sequence,
+      status: response.status(),
+    });
   }
   read_limited(response, MAX_RESPONSE_BYTES)
     .await?
