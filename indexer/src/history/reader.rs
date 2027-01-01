@@ -195,7 +195,10 @@ async fn download(lake: Lake, sequence: u32, requests: Arc<Semaphore>) -> Result
 
 // a ledger that is missing, or a file that cannot be read, stays that way
 fn is_temporary(error: &Error) -> bool {
-  matches!(error, Error::Http(_) | Error::Ledger { .. })
+  matches!(
+    error,
+    Error::Http(_) | Error::Refused { .. } | Error::Ledger { .. }
+  )
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@ use crate::icons::{Icons, Web};
 use crate::query::{Cursor, Filter, freshness, ledger_stats};
 
 mod calls;
+mod figures;
 pub mod history;
 mod post_quantum;
 pub mod transaction;
@@ -62,6 +63,7 @@ pub fn routes<W: Web + 'static>(
     own = history::routes(Arc::clone(history));
   }
   own = own.merge(post_quantum::routes(pool.clone()));
+  own = own.merge(figures::routes(pool.clone()));
   Router::new()
     .route("/contracts/activity", get(contract_activity::<W>))
     .route("/contracts/busiest", get(busiest_contracts::<W>))
@@ -359,7 +361,12 @@ async fn contract_counts<W: Web>(
 fn parse_counts(
   params: &HashMap<String, String>,
 ) -> std::result::Result<(Period, Vec<[u8; 32]>), &'static str> {
-  let period = parse_period(params)?;
+  Ok((parse_period(params)?, parse_contracts(params)?))
+}
+
+fn parse_contracts(
+  params: &HashMap<String, String>,
+) -> std::result::Result<Vec<[u8; 32]>, &'static str> {
   let listed = params.get("contracts").map_or("", String::as_str);
   let contracts: Option<Vec<[u8; 32]>> = listed
     .split(',')
@@ -369,10 +376,9 @@ fn parse_counts(
     let different: HashSet<&[u8; 32]> = contracts.iter().collect();
     contracts.len() <= MAX_CONTRACTS && different.len() == contracts.len()
   };
-  let contracts = contracts
+  contracts
     .filter(allowed)
-    .ok_or("contracts must be 1 to 100 contract addresses, separated by commas, each one once")?;
-  Ok((period, contracts))
+    .ok_or("contracts must be 1 to 100 contract addresses, separated by commas, each one once")
 }
 
 async fn busiest_contracts<W: Web>(State(app): State<Arc<App<W>>>) -> Response {

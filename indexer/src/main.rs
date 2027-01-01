@@ -6,6 +6,10 @@ use mimalloc::MiMalloc;
 use reqwest::Url;
 use soroscan_indexer::api::history::History;
 use soroscan_indexer::error::{Error, Result};
+use soroscan_indexer::figures::chain::Servers;
+use soroscan_indexer::figures::past::Past;
+use soroscan_indexer::figures::prices::{Exchange, Keeper};
+use soroscan_indexer::figures::record::Recorder;
 use soroscan_indexer::history::reader::{Lake, SingleLedgers};
 use soroscan_indexer::icons::Icons;
 use soroscan_indexer::lake::STACK_BYTES;
@@ -19,6 +23,7 @@ use soroscan_indexer::store::{Range, Store, connect};
 use soroscan_indexer::transaction::find::{Older, Transactions};
 use soroscan_indexer::transaction::testnet::{BUCKET_URL, Testnet};
 use soroscan_indexer::{api, forget, history, post_quantum, run, watch};
+use stellar_strkey::Contract;
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
 use tokio::signal::unix::{SignalKind, signal};
@@ -29,6 +34,8 @@ const USAGE: &str = "usage:
   indexer check [--start N] [--sample N] [--seed N]
   indexer forget [--delete]
   indexer post-quantum [--start N] [--end N] [--concurrency N]
+  indexer figures
+  indexer past-figures [--days N] [CONTRACT...]
   indexer api
   indexer pages
   indexer watch
@@ -42,6 +49,8 @@ const FEW_AT_ONCE: u32 = 4; // other programs need the processor too
 const HORIZON_URL: &str = "https://horizon.stellar.org";
 const TESTNET_RPC_URL: &str = "https://soroban-testnet.stellar.org";
 const TESTNET_HORIZON_URL: &str = "https://horizon-testnet.stellar.org";
+const API_URL: &str = "https://api.soroscan.io";
+const DEFAULT_DAYS: u32 = 90;
 const LABELS_URL: &str = "https://soroscan-io.github.io/directory";
 
 // reading history makes billions of small pieces in one thread and drops them
@@ -149,6 +158,37 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
       };
       let folder = PathBuf::from(variable("HISTORY_DIR")?);
       forget::forget(&connect(&variable("DATABASE_URL")?)?, &folder, delete).await
+    }
+    "figures" if flags.is_empty() => {
+      let servers = FALLBACK_URLS.iter().map(|url| Rpc::new(url));
+      let servers = Arc::new(Servers::new(servers.collect::<Result<_>>()?));
+      let exchange = Exchange::new(url("HORIZON_URL", HORIZON_URL)?)?;
+      let list = url("LABELS_URL", LABELS_URL)?;
+      let pool = open().await?.pool().clone();
+      let ledgers = SingleLedgers::new(Lake::Archive(Archive::new(ARCHIVE_URL)?))?;
+      let mut prices = Keeper::new(pool.clone(), Arc::clone(&servers), exchange, list.clone())?;
+      let mut recorder = Recorder::new(pool, servers, ledgers, list)?;
+      tokio::join!(recorder.keep_recording(), prices.keep_up());
+      Ok(())
+    }
+    "past-figures" => {
+      let is_contract = |flag: &&str| flag.starts_with('C');
+      let (named, flags): (Vec<&str>, Vec<&str>) = flags.iter().partition(|flag| is_contract(flag));
+      let [days] = numbers(&flags, ["days"])?;
+      let contracts = named.iter().map(|name| Contract::from_string(name));
+      let contracts = contracts.map(|contract| contract.map(|contract| contract.0));
+      let contracts: Vec<[u8; 32]> = contracts
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|error| Error::Usage(format!("contract: {error}")))?;
+      let servers = FALLBACK_URLS.iter().map(|url| Rpc::new(url));
+      let mut past = Past::new(
+        open().await?.pool().clone(),
+        Servers::new(servers.collect::<Result<_>>()?),
+        SingleLedgers::new(Lake::Archive(Archive::new(ARCHIVE_URL)?))?,
+        url("LABELS_URL", LABELS_URL)?,
+        url("API_URL", API_URL)?,
+      )?;
+      past.fill(days.unwrap_or(DEFAULT_DAYS), &contracts).await
     }
     "api" if flags.is_empty() => {
       let pool = connect(&variable("DATABASE_URL")?)?;

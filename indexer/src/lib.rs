@@ -3,6 +3,7 @@ pub mod api;
 pub mod args;
 pub mod error;
 pub mod extract;
+pub mod figures;
 pub mod forget;
 pub mod history;
 pub mod icons;

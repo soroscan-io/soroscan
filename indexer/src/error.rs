@@ -40,6 +40,13 @@ pub enum Error {
     needed: u64,
     keep_free: u64,
   },
+  #[error("ledger {ledger}: server answered {status}")]
+  Refused {
+    ledger: u32,
+    status: reqwest::StatusCode,
+  },
+  #[error("{0}: response is too large")]
+  TooLarge(String),
   /// Data that decodes, but says something that cannot be.
   #[error("{0}")]
   Unexpected(String),

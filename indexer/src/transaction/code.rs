@@ -1,10 +1,14 @@
 //! What the code of a contract says about itself.
 
+use std::collections::BTreeSet;
+
 use stellar_xdr::{Limited, Limits, ReadXdr, ScSpecEntry};
 
 const HEADER: [u8; 8] = *b"\0asm\x01\0\0\0";
 const CUSTOM: u8 = 0;
 const IMPORTS: u8 = 2;
+const EXPORTS: u8 = 7;
+const FUNCTION: u8 = 0;
 const SPEC: &[u8] = b"contractspecv0";
 const SPEC_DEPTH: u32 = 100;
 
@@ -101,6 +105,28 @@ impl Code {
   pub fn error(&self, number: u32) -> Option<&ErrorName> {
     self.errors.iter().find(|error| error.number == number)
   }
+}
+
+/// The names of what others can call. None when it is no program.
+pub fn functions(wasm: &[u8]) -> Option<BTreeSet<&[u8]>> {
+  let mut rest = Bytes(wasm.strip_prefix(&HEADER)?);
+  let mut functions = BTreeSet::new();
+  while !rest.0.is_empty() {
+    let id = rest.byte()?;
+    let mut section = Bytes(rest.sized()?);
+    if id != EXPORTS {
+      continue;
+    }
+    for _ in 0..section.number()? {
+      let name = section.sized()?;
+      let kind = section.byte()?;
+      section.number()?;
+      if kind == FUNCTION {
+        functions.insert(name);
+      }
+    }
+  }
+  Some(functions)
 }
 
 struct Bytes<'a>(&'a [u8]);
@@ -224,6 +250,22 @@ mod tests {
       ("Empty", "Nothing is left")
     );
     assert_eq!(code.error(5), None);
+  }
+
+  #[test]
+  fn tells_which_functions_can_be_called() {
+    let exports = [
+      vec![3],
+      [sized(b"balance"), vec![0, 1]].concat(),
+      [sized(b"memory"), vec![2, 0]].concat(),
+      [sized(b"total_supply"), vec![0, 2]].concat(),
+    ];
+    let program = [program(), section(EXPORTS, &exports.concat())].concat();
+    let found = functions(&program).unwrap();
+    let names: Vec<&[u8]> = found.into_iter().collect();
+    assert_eq!(names, [b"balance".as_slice(), b"total_supply"]);
+    assert_eq!(functions(&program[..program.len() - 1]), None);
+    assert_eq!(functions(b"text"), None);
   }
 
   #[test]
