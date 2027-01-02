@@ -10,10 +10,10 @@ import { answeredStateQuery } from "@/lib/state-queries";
  */
 export function useContractState(
   contract: string,
-  instance: ContractInstance,
+  instance?: ContractInstance,
   code?: ContractInterfaceInfo,
 ): ContractState | undefined {
-  const kept = stateOf(instance);
+  const kept = instance && stateOf(instance);
   const { data } = useQuery(
     answeredStateQuery(
       ACTIVE_NETWORK,

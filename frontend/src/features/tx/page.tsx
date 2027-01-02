@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Address } from "@/components/address";
+import { questionsAbout } from "@/lib/ai/questions";
 import { useSeo } from "@/lib/seo";
 import { FunctionChip, OpTag } from "@/components/op-tag";
 import { CopyButton } from "@/components/copy-button";
@@ -1297,6 +1298,16 @@ function Transaction({ hash, ledger }: { hash: string; ledger?: number }) {
       notice={
         website && <WebsiteNotice website={website} whose="in the memo" />
       }
+      questions={
+        isMissing
+          ? undefined
+          : tx.isPending
+            ? []
+            : questionsAbout({
+                kind: "tx",
+                isFailed: tx.data?.successful === false,
+              })
+      }
       tabs={tabs}
     >
       {message}
@@ -1323,6 +1334,7 @@ function Unnamed() {
           </div>
         </div>
       }
+      questions={[]}
       tabs={PENDING_TABS}
     />
   );

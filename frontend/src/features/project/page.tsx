@@ -27,6 +27,7 @@ import { useKept } from "@/features/project/use-kept";
 import { NoProjects } from "@/features/projects/no-projects";
 import { useCounted } from "@/features/projects/use-counted";
 import { States } from "@/features/state/states";
+import { questionsAbout } from "@/lib/ai/questions";
 import type { ContractState } from "@/lib/contract-state";
 import { identiconFace } from "@/lib/identicon";
 import type { ContractUse } from "@/lib/indexer/client";
@@ -191,6 +192,9 @@ function KnownProject({
     [contracts, kept.figures, kept.query.isLoading],
   );
   const states = useQuery(statesQuery(ACTIVE_NETWORK, everyOne));
+  const isStopped = [...(states.data ?? NO_STATES).values()].some(
+    ({ stopped }) => stopped !== undefined,
+  );
   const accounts = accountsOf(project, names);
   const { entries, query, isCounting, isUncounted } = useCounted(projects);
   const links = linksOf(project, useLabels());
@@ -233,6 +237,7 @@ function KnownProject({
         </>
       }
       notice={noticeFor(project, reported)}
+      questions={questionsAbout({ kind: "project", isStopped })}
       stats={
         // the list of tokens right below would say the same as their number
         hasContracts ? (
@@ -308,6 +313,7 @@ function ProjectSkeleton() {
           <ValueBar className="h-4 w-full max-w-72" />
         </>
       }
+      questions={[]}
       stats={<ProjectStatsSkeleton />}
     >
       <Columns aside={<MoreProjectsSkeleton />}>

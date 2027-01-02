@@ -1,9 +1,11 @@
 import {
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
 } from "react";
 import { useLocation } from "react-router";
 import { AiAnalysisView } from "@/components/ai/analysis";
@@ -20,13 +22,10 @@ import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { AiPage, AiRef } from "@/lib/ai/client";
-import {
-  GENERAL_SUGGESTIONS,
-  kindLabel,
-  routeEntityFromPath,
-  suggestionsFor,
-} from "@/lib/ai/entity";
+import type { AskAi } from "@/lib/ai/assistant";
+import { kindLabel, routeEntityFromPath } from "@/lib/ai/entity";
 import { readPageText } from "@/lib/ai/page-text";
+import { GENERAL_QUESTIONS } from "@/lib/ai/questions";
 import { useAiChat } from "@/lib/ai/use-ai-chat";
 import { ACTIVE_NETWORK, NETWORKS } from "@/lib/network";
 import { explain, hasPhrase, hasSecret } from "@/lib/search-problem";
@@ -36,7 +35,15 @@ function keyOf(entity: AiRef | null | undefined): string {
   return entity ? `${entity.kind}:${entity.id}` : "";
 }
 
-export function AiChatWidget() {
+export function AiChatWidget({
+  ref,
+  offered,
+}: {
+  /** asks about the open page, from outside of the chat */
+  ref: Ref<AskAi>;
+  /** the questions that the open page offers */
+  offered: string[];
+}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [removed, setRemoved] = useState<"secret" | "phrase">();
@@ -60,10 +67,16 @@ export function AiChatWidget() {
   const subject = useRouteContext ? routeCtx : null;
   const lastTurn = chat.turns.at(-1);
   // the conversation goes on across pages, so a new page offers its questions
-  const movedTo =
-    lastTurn && subject && keyOf(lastTurn.page?.entity) !== routeKey
-      ? subject
-      : null;
+  const hasMoved =
+    lastTurn !== undefined &&
+    subject !== null &&
+    keyOf(lastTurn.page?.entity) !== routeKey;
+
+  useImperativeHandle(ref, () => (question) => {
+    setOpen(true);
+    setMutedRoute(null);
+    void send(question, true);
+  });
 
   useEffect(() => {
     if (open) {
@@ -100,10 +113,7 @@ export function AiChatWidget() {
     setRemoved(undefined);
   }
 
-  function readOpenPage(): AiPage | null {
-    if (routeCtx && !useRouteContext) {
-      return null;
-    }
+  function readOpenPage(): AiPage {
     const main = document.querySelector("main");
     return {
       entity: routeCtx,
@@ -119,12 +129,15 @@ export function AiChatWidget() {
     setRemoved(isSecret ? "secret" : undefined);
   }
 
-  async function send(question: string) {
+  async function send(
+    question: string,
+    isAboutPage = routeCtx === null || useRouteContext,
+  ) {
     const trimmed = question.trim();
     if (!trimmed || isBusy) {
       return;
     }
-    const page = readOpenPage();
+    const page = isAboutPage ? readOpenPage() : null;
     setChecking(true);
     const isPhrase = await hasPhrase(trimmed);
     setChecking(false);
@@ -220,6 +233,11 @@ export function AiChatWidget() {
         {chat.turns.length === 0 ? (
           <EmptyState
             context={subject}
+            questions={
+              offered.length > 0 && (routeCtx === null || useRouteContext)
+                ? offered
+                : GENERAL_QUESTIONS
+            }
             onPick={(question) => void send(question)}
           />
         ) : (
@@ -253,9 +271,9 @@ export function AiChatWidget() {
       </div>
 
       <form onSubmit={handleSubmit} className="border-t border-border p-3">
-        {movedTo ? (
+        {hasMoved && offered.length > 0 ? (
           <div className="mb-2.5 flex flex-wrap gap-1.5">
-            {suggestionsFor(movedTo.kind).map((question) => (
+            {offered.map((question) => (
               <button
                 key={question}
                 type="button"
@@ -346,14 +364,13 @@ function ContextBar({
 
 function EmptyState({
   context,
+  questions,
   onPick,
 }: {
   context: AiRef | null;
+  questions: string[];
   onPick: (question: string) => void;
 }) {
-  const suggestions = context
-    ? suggestionsFor(context.kind)
-    : GENERAL_SUGGESTIONS;
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
@@ -362,7 +379,7 @@ function EmptyState({
           : "Ask me anything about Stellar or Soroban, or mention an id. Try:"}
       </p>
       <div className="flex flex-col gap-2">
-        {suggestions.map((question) => (
+        {questions.map((question) => (
           <button
             key={question}
             type="button"

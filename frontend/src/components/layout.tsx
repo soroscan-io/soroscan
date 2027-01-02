@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   Navigate,
@@ -21,6 +21,7 @@ import { ConnectionNotice } from "@/components/connection-notice";
 import { LogoMark } from "@/components/logo";
 import { Omnibox } from "@/components/omnibox";
 import { SiteFooter } from "@/components/site-footer";
+import { Assistant, type AskAi } from "@/lib/ai/assistant";
 import { indexerAvailable } from "@/lib/indexer/client";
 import { useHasProjects } from "@/lib/labels";
 import { API_URL } from "@/lib/links";
@@ -167,6 +168,15 @@ export function Layout() {
   const isStart = location.pathname === "/";
   const elsewhere = pageWithoutIt(location);
   const hasProjects = useHasProjects();
+  const [questions, offer] = useState<string[]>([]);
+  const askAi = useRef<AskAi>(null);
+  const assistant = useMemo(
+    () => ({
+      ask: (question: string) => askAi.current?.(question),
+      offer,
+    }),
+    [],
+  );
   useTopOfNewPage();
 
   useEffect(() => {
@@ -237,14 +247,16 @@ export function Layout() {
       <TestNetworkLine />
       <div className="flex-1">
         {elsewhere === undefined ? (
-          <Outlet />
+          <Assistant value={assistant}>
+            <Outlet />
+          </Assistant>
         ) : (
           <Navigate to={appPath(elsewhere)} replace />
         )}
       </div>
       <SiteFooter />
       <ConnectionNotice />
-      <AiChatWidget />
+      <AiChatWidget ref={askAi} offered={questions} />
     </div>
   );
 }

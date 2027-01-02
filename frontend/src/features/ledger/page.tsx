@@ -22,6 +22,7 @@ import { EntityShell, Row, ValueBar } from "@/features/entity-shell";
 import { HistorySkeleton } from "@/features/history-table";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Transactions } from "@/features/ledger/transactions";
+import { questionsAbout } from "@/lib/ai/questions";
 import { count, formatMinute, formatSpan } from "@/lib/flow/text";
 import {
   formatAgo,
@@ -514,6 +515,9 @@ function Ledger({ sequence: seq }: { sequence: number }) {
         ) : isLoading ? (
           <ValueBar className="h-4 w-full max-w-72" />
         ) : null
+      }
+      questions={
+        isMissing && !isLoading ? undefined : questionsAbout({ kind: "ledger" })
       }
     >
       {body}

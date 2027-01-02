@@ -1237,6 +1237,9 @@ test("a failed transaction says why, and which operation it was", async ({
   await expect(reason).toContainText("less than the minimum the sender");
   await expect(reason).toContainText("This was operation 2 of 2.");
   await expect(reason).toContainText("PATH_PAYMENT_STRICT_SEND_UNDER_DESTMIN");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Why did this fail?" }),
+  ).toBeVisible();
   await expect(page.getByText("Fee paid by")).toBeVisible();
 
   await reason.getByRole("link", { name: "See all operations" }).click();
@@ -1273,6 +1276,7 @@ test("an unknown hash explains ingestion lag instead of a bare 404", async ({
     page.getByRole("heading", { name: "This transaction cannot be found" }),
   ).toBeVisible();
   await expect(page.getByText("It was sent just now.")).toBeVisible();
+  await expect(page.getByText("Ask AI")).toHaveCount(0);
 });
 
 test("a malformed hash is rejected before any request", async ({ page }) => {

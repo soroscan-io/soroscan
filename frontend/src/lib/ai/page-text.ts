@@ -38,7 +38,8 @@ export function readPageText(root: Element): string {
     }
     if (
       !(node instanceof HTMLElement) ||
-      node.getAttribute("aria-hidden") === "true"
+      node.getAttribute("aria-hidden") === "true" ||
+      node.dataset.slot === "questions"
     ) {
       return "";
     }
