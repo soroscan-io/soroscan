@@ -11,6 +11,8 @@ import { useBuildProof } from "@/features/contract/use-build-proof";
 import { useLatestCalls } from "@/features/contract/use-latest-calls";
 import { ContractFigures } from "@/features/figures/contract-figures";
 import { useContractFigures } from "@/features/figures/use-contract-figures";
+import { StoppedNotice } from "@/features/state/notice";
+import { useContractState } from "@/features/state/use-state";
 import { tokenOf, type ContractInstance } from "@/lib/contract";
 import { inChargeOf } from "@/lib/contract-admin";
 import { contractLife } from "@/lib/contract-life";
@@ -43,6 +45,7 @@ export function ContractDetails({
   const notes = code.data?.notes ?? {};
   const holdings = useQuery(holdingsQuery(ACTIVE_NETWORK, id, instance));
   const figures = useContractFigures(id);
+  const state = useContractState(id, instance, code.data?.interface);
   const calls = useLatestCalls(id).query;
   const proof = useBuildProof(executable, notes);
   const hasIndex = indexerAvailable(ACTIVE_NETWORK);
@@ -77,6 +80,9 @@ export function ContractDetails({
           gone: whoever uses it next pays to bring it back.
         </Notice>
       ) : null}
+      {state?.stopped === undefined ? null : (
+        <StoppedNotice contract={id} state={state} />
+      )}
       <Columns
         lead={
           hasIndex || isAnythingKnown ? (
@@ -99,6 +105,7 @@ export function ContractDetails({
                 instance={instance}
                 data={data}
                 code={code}
+                state={state}
               />
             </div>
           ) : null

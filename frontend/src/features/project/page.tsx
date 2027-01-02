@@ -26,6 +26,8 @@ import { Tokens } from "@/features/project/tokens";
 import { useKept } from "@/features/project/use-kept";
 import { NoProjects } from "@/features/projects/no-projects";
 import { useCounted } from "@/features/projects/use-counted";
+import { States } from "@/features/state/states";
+import type { ContractState } from "@/lib/contract-state";
 import { identiconFace } from "@/lib/identicon";
 import type { ContractUse } from "@/lib/indexer/client";
 import {
@@ -52,6 +54,7 @@ import {
 } from "@/lib/projects";
 import { reportedWebsiteIn } from "@/lib/reported-websites";
 import { useSeo } from "@/lib/seo";
+import { statesQuery } from "@/lib/state-queries";
 
 /** What it is, with the way to all of those, and where it speaks for itself. */
 function Links({ project, links }: { project: Project; links: ProjectLink[] }) {
@@ -134,6 +137,8 @@ function Contracts({
   );
 }
 
+const NO_STATES = new Map<string, ContractState>();
+
 function NoAddresses({ project: { name } }: { project: Project }) {
   return (
     <Panel title="Contracts and accounts">
@@ -173,6 +178,19 @@ function KnownProject({
   const awards = communityAwardsOf(project);
   const contracts = useMemo(() => contractsOf(project), [project]);
   const kept = useKept(contracts, names);
+  const everyOne = useMemo(
+    () =>
+      kept.query.isLoading
+        ? []
+        : [
+            ...new Set([
+              ...contracts,
+              ...kept.figures.map(({ contract }) => contract),
+            ]),
+          ],
+    [contracts, kept.figures, kept.query.isLoading],
+  );
+  const states = useQuery(statesQuery(ACTIVE_NETWORK, everyOne));
   const accounts = accountsOf(project, names);
   const { entries, query, isCounting, isUncounted } = useCounted(projects);
   const links = linksOf(project, useLabels());
@@ -229,7 +247,7 @@ function KnownProject({
       }
     >
       {hasContracts ? (
-        <>
+        <States value={states.data ?? NO_STATES}>
           {isUncounted ? (
             <PartNotLoaded what="how often it is used" query={query} />
           ) : null}
@@ -245,9 +263,12 @@ function KnownProject({
               counts={kept.isHolding ? undefined : counts}
               isUncounted={isUncounted}
             />
+            {states.isLoadingError ? (
+              <PartNotLoaded what="whether anything is paused" query={states} />
+            ) : null}
             {itsOwn}
           </Columns>
-        </>
+        </States>
       ) : (
         // too little to stand beside a column of others
         <>

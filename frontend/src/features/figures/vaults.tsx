@@ -18,6 +18,7 @@ import { BeforeTrades, ResultChange } from "@/features/figures/result";
 import { useCourses, type Course } from "@/features/figures/use-courses";
 import { useOrder } from "@/features/figures/use-order";
 import type { Tokens } from "@/features/figures/use-tokens";
+import { PausedMark } from "@/features/state/paused-mark";
 import { Brief } from "@/lib/brief";
 import { isEmpty, resultSpots } from "@/lib/figures";
 import type { Figures, Vault } from "@/lib/indexer/figures";
@@ -194,7 +195,10 @@ export function VaultTable({
             return (
               <DataRow key={vault.contract} ref={list.refOf(index)}>
                 <DataCell className="w-full max-w-0 stacked:max-w-none stacked:grow stacked:basis-[55%]">
-                  <ContractName value={vault.contract} />
+                  <span className="flex items-center gap-x-1.5">
+                    <ContractName value={vault.contract} />
+                    <PausedMark contract={vault.contract} />
+                  </span>
                 </DataCell>
                 <DataCell
                   numeric

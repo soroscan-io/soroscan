@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
+  CirclePause,
   Clock,
   CodeXml,
   History,
@@ -20,6 +21,7 @@ import { KeptBy } from "@/features/contract/life-rows";
 import { Row, ValueBar } from "@/features/entity-shell";
 import type { ContractExecutable, ContractInstance } from "@/lib/contract";
 import { contractLife } from "@/lib/contract-life";
+import type { ContractState } from "@/lib/contract-state";
 import { formatSpan } from "@/lib/flow/text";
 import { formatAmount, truncateMiddle } from "@/lib/format";
 import { indexerAvailable } from "@/lib/indexer/client";
@@ -124,11 +126,14 @@ export function AboutContract({
   instance: { executable, storage },
   data,
   code,
+  state,
 }: {
   contractId: string;
   instance: ContractInstance;
   data: ContractInstanceDetails;
   code: UseQueryResult<ContractCodeDetails>;
+  /** missing when the contract does not say */
+  state?: ContractState;
 }) {
   const { version, sdk } = code.data?.notes ?? {};
   const checks = code.data?.checks ?? [];
@@ -171,6 +176,15 @@ export function AboutContract({
         >
           {storage.length === 1 ? "1 entry" : `${storage.length} entries`}
         </Row>
+        {state === undefined ? null : (
+          <Row
+            icon={CirclePause}
+            label="Status"
+            hint="What the contract says itself. Some contracts can be stopped by whoever runs them, in whole or in part."
+          >
+            {state.stopped ?? "Not paused"}
+          </Row>
+        )}
         <LifeRow contractId={contractId} data={data} />
         {lastModified === undefined ? null : (
           <Row

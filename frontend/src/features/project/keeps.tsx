@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PartNotLoaded } from "@/components/explanation";
 import { TokensNotLoaded } from "@/features/figures/kept-amount";
+import { LendingPools } from "@/features/figures/lending-pools";
 import { LendingTable } from "@/features/figures/lending";
 import { Markets } from "@/features/figures/markets";
 import { OldFigures } from "@/features/figures/old-figures";
@@ -62,7 +63,9 @@ export function Keeps({
         {main !== undefined || vaults.length === 0 ? null : (
           <VaultTable vaults={vaults} newest={value.newest} tokens={tokens} />
         )}
-        {lending.length === 0 ? null : (
+        {lending.length > 1 ? (
+          <LendingPools pools={lending} newest={value.newest} {...known} />
+        ) : lending.length === 0 ? null : (
           <LendingTable
             hasNames
             pools={lending}
