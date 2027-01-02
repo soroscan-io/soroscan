@@ -40,6 +40,7 @@ import {
   PagerSkeleton,
 } from "@/features/history-table";
 import { useKinds } from "@/features/use-kinds";
+import { questionsAbout } from "@/lib/ai/questions";
 import { assetCodeOf } from "@/lib/activity";
 import { codeQuery } from "@/lib/code-query";
 import { formatMinute, formatSpan } from "@/lib/flow/text";
@@ -496,6 +497,9 @@ function Account({ id }: { id: string }) {
           )}
           {end}
         </>
+      }
+      questions={
+        isUnknown ? undefined : questionsAbout({ kind: "account", isReported })
       }
       tabs={tabs}
     >

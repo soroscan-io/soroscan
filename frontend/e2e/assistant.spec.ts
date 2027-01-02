@@ -64,11 +64,11 @@ test("an answer is about the open page and links into it", async ({ page }) => {
   ]);
   await page.goto(`/contract/${CONTRACT}`);
   await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
-  await page
+  const chat = page.getByRole("dialog", { name: "Soroscan AI" });
+  await chat
     .getByRole("button", { name: "What does this contract do?" })
     .click();
 
-  const chat = page.getByRole("dialog", { name: "Soroscan AI" });
   await expect(chat.getByText("A farming contract.")).toBeVisible();
   await expect(chat.getByText("Most calls are plant.")).toBeVisible();
   await expect(chat.getByText("Only recent calls were read.")).toBeVisible();
@@ -83,6 +83,32 @@ test("an answer is about the open page and links into it", async ({ page }) => {
       page_text: expect.stringContaining(CONTRACT) as string,
     },
   ]);
+});
+
+test("a question on the page opens the chat and is answered there", async ({
+  page,
+}) => {
+  const asked = await answerWith(page, [
+    saying({ summary: "A quiet ledger.", entities: [] }),
+  ]);
+  await page.goto("/ledger/5");
+  await page.getByRole("button", { name: "Ask Soroscan AI" }).click();
+  await page
+    .getByRole("button", { name: "Using this page as context" })
+    .click();
+  await page.keyboard.press("Escape");
+  const question = "What stands out in this ledger?";
+  await page.getByRole("main").getByRole("button", { name: question }).click();
+
+  const chat = page.getByRole("dialog", { name: "Soroscan AI" });
+  await expect(chat.getByText("A quiet ledger.")).toBeVisible();
+  expect(asked).toHaveLength(1);
+  // the page counts again, and the offered questions are no part of it
+  expect(asked[0]).toMatchObject({
+    question,
+    context: { kind: "ledger", id: "5" },
+  });
+  expect(asked[0].page_text).not.toContain(question);
 });
 
 test("a page about many things is sent as what can be read on it", async ({

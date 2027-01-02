@@ -57,26 +57,3 @@ export function routeEntityFromPath(pathname: string): AiRef | null {
   const target = readId(raw);
   return target?.type === kind ? { kind, id: target.value } : null;
 }
-
-export function suggestionsFor(kind: AiEntityKind): string[] {
-  switch (kind) {
-    case "tx":
-      return [
-        "What happened in this transaction?",
-        "Were any contracts called?",
-      ];
-    case "contract":
-      return ["What does this contract do?", "Which functions are used most?"];
-    case "account":
-      return ["What has this account been doing?", "What does it hold?"];
-    case "ledger":
-      return ["What is notable in this ledger?", "How busy was this ledger?"];
-    case "asset":
-      return ["What is this token?", "How many holders does it have?"];
-  }
-}
-
-export const GENERAL_SUGGESTIONS = [
-  "What is Soroban?",
-  "How do trustlines work on Stellar?",
-];

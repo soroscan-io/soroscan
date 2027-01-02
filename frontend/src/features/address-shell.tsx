@@ -19,6 +19,7 @@ export function AddressShell({
   shown = address,
   sort,
   notice,
+  questions,
   tabs,
   children,
 }: {
@@ -28,6 +29,7 @@ export function AddressShell({
   sort: keyof typeof SORTS;
   /** what else to warn about */
   notice?: ReactNode;
+  questions?: string[];
   tabs?: EntityTab[];
   children?: ReactNode;
 }) {
@@ -75,6 +77,7 @@ export function AddressShell({
           {notice}
         </>
       }
+      questions={questions}
       tabs={tabs}
     >
       {children}

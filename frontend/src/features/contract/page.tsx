@@ -20,6 +20,8 @@ import { HISTORY_TAB } from "@/features/contract/use-history-filter";
 import { ValueBar, type EntityTab } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
+import { useContractState } from "@/features/state/use-state";
+import { questionsAbout } from "@/lib/ai/questions";
 import { Brief } from "@/lib/brief";
 import { makerOf, pathTo } from "@/lib/contract-history";
 import { indexerAvailable } from "@/lib/indexer/client";
@@ -94,6 +96,7 @@ function Contract({ id }: { id: string }) {
     enabled: wasmHash !== undefined,
   });
   const { title, description } = code.data?.notes ?? {};
+  const state = useContractState(id, live, code.data?.interface);
   const isReported = labels?.reports.has(id) ?? false;
   const website = reportedWebsiteIn(labels, [title, description].join(" "));
   useSeo({
@@ -165,6 +168,15 @@ function Contract({ id }: { id: string }) {
         isReported || website === undefined ? null : (
           <WebsiteNotice website={website} whose="that its author names" />
         )
+      }
+      questions={
+        instance.isSuccess && live === undefined
+          ? undefined
+          : questionsAbout({
+              kind: "contract",
+              isReported,
+              isStopped: state?.stopped !== undefined,
+            })
       }
       tabs={tabs}
     >

@@ -168,6 +168,11 @@ test("a contract that is paused has a sign beside its name", async ({
   await expect(signs(page)).toHaveCount(2);
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await sideways(page)).toEqual([]);
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("button", { name: "What is paused, and what still works?" }),
+  ).toBeVisible();
 });
 
 test("a project without a paused contract has no sign", async ({ page }) => {
@@ -205,6 +210,11 @@ test("a paused pool says so above the rest, and since when", async ({
     page.getByText(/^No new loans right now\. Paused .* pay back loans\.$/),
   ).toBeVisible();
   await expect(page.locator(`a[href="/tx/${HASH}"]`)).toBeVisible();
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("button", { name: "What is paused, and what still works?" }),
+  ).toBeVisible();
 });
 
 test("a contract that is not paused says that among its facts", async ({
@@ -215,4 +225,7 @@ test("a contract that is not paused says that among its facts", async ({
   await expect(
     page.locator("dl > div", { hasText: /^Status/ }).locator("dd"),
   ).toHaveText("Not paused");
+  await expect(
+    page.getByText("What is paused, and what still works?"),
+  ).toHaveCount(0);
 });

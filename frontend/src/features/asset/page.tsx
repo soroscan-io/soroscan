@@ -19,6 +19,7 @@ import { useReportedWebsite } from "@/features/asset/use-reported-website";
 import { EntityShell, Facts } from "@/features/entity-shell";
 import { InvalidEntity } from "@/features/invalid-entity";
 import { Missing } from "@/features/missing";
+import { questionsAbout } from "@/lib/ai/questions";
 import { assetName, useAssetMeta } from "@/lib/asset-meta";
 import { NotFoundError, type AssetRef } from "@/lib/horizon/client";
 import { markOf, useLabels, warningOf } from "@/lib/labels";
@@ -37,12 +38,14 @@ function AssetShell({
   asset: { code, issuer },
   hasWarning = false,
   notice,
+  questions,
   stats,
   children,
 }: {
   asset: AssetRef;
   hasWarning?: boolean;
   notice?: ReactNode;
+  questions?: string[];
   stats?: ReactNode;
   children?: ReactNode;
 }) {
@@ -86,6 +89,7 @@ function AssetShell({
         )
       }
       notice={notice}
+      questions={questions}
       stats={stats}
     >
       {children}
@@ -96,7 +100,11 @@ function AssetShell({
 function XlmPage() {
   useSeo(tokenText(XLM));
   return (
-    <AssetShell asset={XLM} stats={<XlmStats asset={XLM} />}>
+    <AssetShell
+      asset={XLM}
+      questions={questionsAbout({ kind: "asset", ...XLM, isReported: false })}
+      stats={<XlmStats asset={XLM} />}
+    >
       {hasMarket(ACTIVE_NETWORK) ? (
         <Columns aside={<AboutXlm />}>
           <Price asset={XLM} />
@@ -151,11 +159,12 @@ function TokenPage({ asset }: { asset: Required<AssetRef> }) {
       </>
     ),
   };
+  const questions = questionsAbout({ kind: "asset", ...asset, isReported });
   const isUnheld = stat.error instanceof NotFoundError;
   useSeo({ ...tokenText(asset, mark), noindex: isUnheld });
   if (stat.isError) {
     return (
-      <AssetShell {...shell}>
+      <AssetShell {...shell} questions={isUnheld ? undefined : questions}>
         {isUnheld ? (
           <NoHolders {...asset} />
         ) : (
@@ -171,6 +180,7 @@ function TokenPage({ asset }: { asset: Required<AssetRef> }) {
   return (
     <AssetShell
       {...shell}
+      questions={questions}
       stats={<TokenStats asset={asset} stat={stat.data} reported={reported} />}
     >
       {stat.isPending ? null : (

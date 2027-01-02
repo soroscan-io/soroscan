@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { Questions } from "@/components/ai/questions";
 import { Backdrop } from "@/components/backdrop";
 import type { Icon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
@@ -42,6 +43,8 @@ interface HeroProps {
   hasWarning?: boolean;
   /** a warning that goes before everything else */
   notice?: ReactNode;
+  /** what to ask about it; an empty list keeps the room while that is unknown */
+  questions?: string[];
 }
 
 const BACKDROP_SIZE = 256;
@@ -57,6 +60,7 @@ function Hero({
   wall,
   hasWarning,
   notice,
+  questions,
   stats,
   children,
 }: HeroProps & {
@@ -108,6 +112,7 @@ function Hero({
           </div>
         </div>
         {notice}
+        {questions === undefined ? null : <Questions questions={questions} />}
         {children}
       </div>
       {stats === undefined ? null : <StatRow>{stats}</StatRow>}
