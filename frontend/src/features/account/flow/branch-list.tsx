@@ -6,7 +6,7 @@ import { useFlowScene } from "@/features/account/flow/context";
 import type { Branch } from "@/features/account/flow/use-branches";
 import type { Flow } from "@/features/account/flow/use-flow";
 import type { Side } from "@/lib/flow/parties";
-import { columnTitle } from "@/lib/flow/text";
+import { columnTitle, OTHER_MONEY } from "@/lib/flow/text";
 import { START } from "@/lib/flow/trail";
 
 export function FollowButton({ side }: { side: Side }) {
@@ -67,7 +67,8 @@ export function BranchList({ branch }: { branch: Branch }) {
             {child === undefined ? null : layout === undefined ? (
               <div className="ms-3 mt-2 border-s-2 border-chart ps-3">
                 <p className="pb-2 text-muted-foreground">
-                  {columnTitle(child.side === "out" ? 2 : -2)}
+                  {columnTitle(child.side === "out" ? 2 : -2)}{" "}
+                  <span className="text-xs">({OTHER_MONEY})</span>
                 </p>
                 <BranchList branch={child} />
               </div>

@@ -1,10 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use mimalloc::MiMalloc;
 use reqwest::Url;
 use soroscan_indexer::api::history::History;
+use soroscan_indexer::api::transfers::Transfers;
 use soroscan_indexer::error::{Error, Result};
 use soroscan_indexer::figures::chain::Servers;
 use soroscan_indexer::figures::past::Past;
@@ -22,7 +23,7 @@ use soroscan_indexer::source::{FALLBACK_URLS, Source};
 use soroscan_indexer::store::{Range, Store, connect};
 use soroscan_indexer::transaction::find::{Older, Transactions};
 use soroscan_indexer::transaction::testnet::{BUCKET_URL, Testnet};
-use soroscan_indexer::{api, forget, history, post_quantum, run, watch};
+use soroscan_indexer::{api, forget, history, post_quantum, run, transfers, watch};
 use stellar_strkey::Contract;
 use tokio::net::TcpListener;
 use tokio::runtime::{Builder, Runtime};
@@ -40,6 +41,7 @@ const USAGE: &str = "usage:
   indexer pages
   indexer watch
   indexer history build|merge|follow|dump|sizes|calls|lives|totals
+  indexer transfers build|check|dump
 DATABASE_URL names the database; watch also needs ALERT_URL, pages WEB_DIR,
 forget HISTORY_DIR";
 
@@ -77,7 +79,7 @@ fn main() -> ExitCode {
 
 fn runtime(command: &str, flags: &[&str]) -> Result<Runtime> {
   let mut builder = Builder::new_multi_thread();
-  if command == "history" {
+  if matches!(command, "history" | "transfers") {
     builder.max_blocking_threads(history::command::blocking_threads(flags));
   }
   let runtime = builder.enable_all().thread_stack_size(STACK_BYTES).build();
@@ -222,10 +224,33 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
       let routes = api::routes(pool, icons, history.clone())
         .merge(api::transaction::routes(Arc::new(transactions)))
         .merge(api::transaction::testnet_routes(Arc::new(testnet)));
+      let transfers = match setting("TRANSFERS_DIR") {
+        Some(folder) => {
+          // the rest of the API does not need them
+          match transfers::store::Index::open(Path::new(&folder)) {
+            Ok(index) => Some(Arc::new(Transfers::new(index)?)),
+            Err(error) => {
+              eprintln!("api: no transfers: {error}");
+              None
+            }
+          }
+        }
+        None => None,
+      };
+      let routes = match &transfers {
+        Some(transfers) => routes.merge(api::transfers::routes(Arc::clone(transfers))),
+        None => routes,
+      };
+      let list = url("LABELS_URL", LABELS_URL)?;
+      let names = async {
+        if let Some(transfers) = &transfers {
+          transfers.keep_names(&list).await;
+        }
+      };
       let serve = server::serve(listener, routes, Limits::default());
       match history {
-        Some(history) => drop(tokio::join!(serve, history.current.keep_up())),
-        None => serve.await,
+        Some(history) => drop(tokio::join!(serve, names, history.current.keep_up())),
+        None => drop(tokio::join!(serve, names)),
       }
       Ok(())
     }
@@ -250,6 +275,7 @@ async fn work(command: &str, flags: &[&str]) -> Result<()> {
       watch::watch(&pool, &variable("ALERT_URL")?).await
     }
     "history" => history::command::run(flags).await,
+    "transfers" => transfers::command::run(flags).await,
     _ => Err(Error::Usage(USAGE.to_owned())),
   }
 }

@@ -149,8 +149,14 @@ function horizonHandler(route: Route) {
   return route.abort();
 }
 
+const TRAILS = "https://trails.example/**";
+
 test.beforeEach(async ({ page }) => {
   await blockLiveHosts(page);
+  // none of these payments is in the table of transfers
+  await page.route(TRAILS, (route) =>
+    route.fulfill({ status: 404, json: { error: "no such transfer" } }),
+  );
   for (const pattern of HORIZON_PROVIDERS) {
     await page.route(pattern, horizonHandler);
   }
@@ -468,4 +474,273 @@ test("a map wider than the page keeps the newest account in view", async ({
   await page.goto(`/account/${ME}?tab=flow`);
   await page.getByRole("button", { name: "Follow the largest" }).click();
   await expect(page.getByText(THE_END)).toBeInViewport({ ratio: 1 });
+});
+
+const ALL = {
+  first_ledger: 2,
+  last_ledger: 66200000,
+  first_closed_at: "2015-09-30T17:15:54Z",
+  last_closed_at: "2026-08-26T12:00:00Z",
+  is_complete: true,
+};
+const AT = (number: number) => ({
+  operation_id: PAYMENTS[number].id,
+  closed_at: PAYMENTS[number].created_at,
+});
+const NOTHING = { total: "0", count: 0, party_count: 0, parties: [] };
+
+const ENDS = {
+  ...ALL,
+  amount: "30000000000",
+  count: 2,
+  oldest: { closed_at: PAYMENTS[2].created_at },
+  newest: { closed_at: PAYMENTS[5].created_at },
+  step_count: 3,
+  end_count: 2,
+  ends: [
+    {
+      address: EXCHANGE,
+      token: "XLM",
+      amount: "24000000000",
+      share: "24000000000",
+      reason: "exchange",
+    },
+    {
+      address: FRIEND,
+      token: `USDC-${USDC.asset_issuer}`,
+      amount: "1500000000",
+      share: "6000000000",
+      reason: "kept",
+    },
+  ],
+};
+
+/** Answers for ME and FRIEND as the table of all transfers does. */
+async function withTable(
+  page: Page,
+  { ends, ledgers = ALL }: { ends?: object; ledgers?: object } = {},
+) {
+  const asked: URL[] = [];
+  const party = (address: string, amount: string, count: number) => ({
+    address,
+    token: "XLM",
+    amount,
+    other_amount: amount,
+    count,
+    oldest: AT(2),
+    newest: AT(5),
+  });
+  await page.route(TRAILS, (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url);
+    const [, , address, , payments] = url.pathname.split("/");
+    if (payments === "payments") {
+      const money = { token: "XLM", amount: "30000000000" };
+      return route.fulfill({
+        json: {
+          ...ledgers,
+          payments: [{ ...AT(2), sent: money, received: money }],
+        },
+      });
+    }
+    if (payments === "ends" && ends !== undefined) {
+      return route.fulfill({ json: ends });
+    }
+    if (!url.pathname.endsWith("/flow")) {
+      return route.fulfill({ status: 404, json: { error: "none" } });
+    }
+    const isMe = address === ME;
+    const parties = isMe
+      ? [party(FRIEND, "90000000000", 1234), party(TRADER, "10000000000", 2)]
+      : [party(BROKER, "25000000000", 1)];
+    const token = url.searchParams.get("token") ?? "XLM";
+    const flow = {
+      ...ledgers,
+      token,
+      tokens: ["XLM", `USDC-${USDC.asset_issuer}`],
+      count: isMe ? 98765 : 1,
+      oldest: AT(0),
+      newest: AT(5),
+      sent: {
+        total: isMe ? "100000000000" : "25000000000",
+        count: isMe ? 1236 : 1,
+        party_count: isMe ? 702 : 1,
+        parties,
+      },
+      received: NOTHING,
+    };
+    return route.fulfill({ json: flow });
+  });
+  return asked;
+}
+
+test("with the table, all payments are there at once", async ({ page }) => {
+  const asked = await withTable(page);
+  await page.goto(`/account/${ME}?tab=flow`);
+  await expect(
+    page.getByText("Based on all 98,765 payments and trades from Aug"),
+  ).toBeVisible();
+  await expect(page.getByText("Sent10,000 XLM")).toBeVisible();
+  await expect(
+    page.getByText("No XLM reached this account up to Aug 26"),
+  ).toBeVisible();
+  await expect(page.getByText("700 others got less than these.")).toBeVisible();
+
+  await card(page, short(FRIEND)).click();
+  await expect(card(page, short(BROKER))).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Read/ })).toHaveCount(0);
+  expect(
+    asked.filter(({ pathname }) => pathname === `/accounts/${FRIEND}/flow`),
+  ).not.toEqual([]);
+
+  await page.getByRole("button", { name: "1,234 payments" }).click();
+  const list = page.getByRole("dialog");
+  await expect(list.getByText("The newest 1 of 1,234.")).toBeVisible();
+  await expect(list.getByRole("listitem").getByRole("link")).toHaveAttribute(
+    "href",
+    /^\/tx\/\d+-\d+$/,
+  );
+  await expect(list.getByRole("listitem")).toHaveText(/^3,000 XLM/);
+});
+
+test("the table on a phone never scrolls sideways", async ({ page }) => {
+  await withTable(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/account/${ME}?tab=flow`);
+  await expect(page.getByText("10,000 XLM sent")).toBeVisible();
+  await expect(page.getByText("700 others got less than these.")).toBeVisible();
+  expect(await sideways(page)).toEqual([]);
+});
+
+const ENDED = "Where it may have gone";
+
+test("below the trail stands where the money of the account may have gone", async ({
+  page,
+}) => {
+  const asked = await withTable(page, { ends: ENDS });
+  await page.goto(`/account/${ME}?tab=flow`);
+  const title = page.getByRole("heading", { name: ENDED });
+  await expect(card(page, short(FRIEND))).toBeVisible();
+  await expect(title).toBeHidden();
+
+  await card(page, short(FRIEND)).click();
+  await expect(title).toBeVisible();
+  await expect(
+    page.getByText("followed through 3 later payments and trades"),
+  ).toBeVisible();
+  await expect(page.getByText("in 2 payments from")).toBeVisible();
+  await expect(page.getByText("one way to read it, not proof")).toBeVisible();
+  await expect(page.getByText("only a part of it")).toBeHidden();
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows.nth(1)).toContainText("Big Exchange");
+  await expect(rows.nth(1)).toContainText("2,400 XLM80%Reached an exchange");
+  await expect(rows.nth(2)).toContainText("150 USDC20%Not sent on by Aug 26");
+
+  // the next cards are about the money of others too, and this is not
+  await card(page, short(BROKER)).click();
+  await expect(page.getByText("not only this money").first()).toBeVisible();
+  await expect(title).toBeVisible();
+  const ends = asked.filter(({ pathname }) => pathname.endsWith("/ends"));
+  expect(ends.length).toBeGreaterThan(0);
+  for (const { pathname, searchParams } of ends) {
+    expect(pathname).toBe(`/accounts/${ME}/flow/ends`);
+    expect(searchParams.get("with")).toBe(FRIEND);
+    expect(searchParams.get("token")).toBe("XLM");
+  }
+});
+
+test("a trail that stopped or was cut says so", async ({ page }) => {
+  const [exchange] = ENDS.ends;
+  await withTable(page, {
+    ends: {
+      ...ENDS,
+      is_complete: false,
+      step_count: 0,
+      end_count: 1,
+      ends: [exchange],
+    },
+  });
+  await page.goto(`/account/${ME}?tab=flow`);
+  await card(page, short(FRIEND)).click();
+  await expect(
+    page.getByText("From there it was not followed further."),
+  ).toBeVisible();
+  await expect(page.getByText("only a part of it")).toBeVisible();
+  await expect(page.getByText("No later payment")).toBeHidden();
+});
+
+test("a payment that nobody followed to its end leaves the trail as it is", async ({
+  page,
+}) => {
+  await withTable(page);
+  await page.goto(`/account/${ME}?tab=flow`);
+  const answer = page.waitForResponse(/\/flow\/ends/);
+  await card(page, short(FRIEND)).click();
+  await answer;
+  await expect(card(page, short(BROKER))).toBeVisible();
+  await expect(page.getByText(ENDED)).toBeHidden();
+});
+
+test("a trail that did not load can be asked for again", async ({ page }) => {
+  await withTable(page, { ends: ENDS });
+  let isDown = true;
+  await page.route(/\/flow\/ends/, (route) =>
+    isDown ? route.fulfill({ status: 503, body: "" }) : route.fallback(),
+  );
+  await page.goto(`/account/${ME}?tab=flow`);
+  await card(page, short(FRIEND)).click();
+  await expect(
+    page.getByText("Could not load where the money may have gone"),
+  ).toBeVisible({ timeout: 20_000 });
+  isDown = false;
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(page.getByRole("heading", { name: ENDED })).toBeVisible();
+});
+
+test("payments that are newer than the table come from Horizon", async ({
+  page,
+}) => {
+  await withTable(page, {
+    ends: ENDS,
+    ledgers: { ...ALL, last_ledger: 66175999 },
+  });
+  await page.goto(`/tx/${PAYMENTS[2].transaction_hash}`);
+  await page.getByRole("link", { name: "Follow this money" }).click();
+  await expect(page.getByText("Sent3,000 XLM")).toBeVisible();
+  await expect(card(page, short(BROKER))).toBeVisible();
+  await expect(page.getByText("Not among the payments")).toBeHidden();
+  await expect(page.getByText(ENDED)).toBeHidden();
+});
+
+test("nothing is counted as none while another token loads", async ({
+  page,
+}) => {
+  await withTable(page);
+  let answer = () => {};
+  const isAsked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/flow\?.*token=USDC/, async (route) => {
+    await isAsked;
+    return route.fallback();
+  });
+  await page.goto(`/account/${ME}?tab=flow`);
+  await expect(page.getByText("Sent10,000 XLM")).toBeVisible();
+  await page.getByRole("button", { name: "USDC" }).click();
+  await expect(page.getByText("Sent10,000 XLM")).toBeHidden();
+  await expect(page.getByText("Sent", { exact: true })).toBeVisible();
+  await expect(page.getByText(/(Sent|Received)0/)).toHaveCount(0);
+  answer();
+  await expect(page.getByText("Sent10,000 USDC")).toBeVisible();
+});
+
+test("on a phone the places load in the shape they will have", async ({
+  page,
+}) => {
+  await withTable(page, { ends: ENDS });
+  await page.route(/\/flow\/ends/, () => {}); // never answers
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/account/${ME}?tab=flow`);
+  await card(page, short(FRIEND)).click();
+  await expect(page.getByRole("heading", { name: ENDED })).toBeVisible();
+  await expect(page.getByText("Last seen at")).toBeHidden();
+  expect(await sideways(page)).toEqual([]);
 });

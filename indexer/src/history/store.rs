@@ -201,7 +201,7 @@ fn is_named_like_a_segment(index: &Path, path: &Path) -> bool {
   ends.is_some_and(|(first, last)| segment_folder(index, first, last) == path)
 }
 
-struct Lock(File);
+pub(crate) struct Lock(File);
 
 impl Drop for Lock {
   // a process that is just starting can hold a copy of the file, and closing
@@ -211,7 +211,7 @@ impl Drop for Lock {
   }
 }
 
-fn lock(folder: &Path) -> Result<Lock> {
+pub(crate) fn lock(folder: &Path) -> Result<Lock> {
   let path = folder.join("lock");
   let file = File::create(&path).map_err(at(&path))?;
   file.try_lock().map_err(|_| Error::Damaged {

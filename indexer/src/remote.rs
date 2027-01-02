@@ -201,7 +201,7 @@ fn meta_of(sequence: u32, body: &[u8]) -> Result<LedgerCloseMeta> {
   decode_meta(&raw)
 }
 
-fn client(timeout: Duration) -> Result<Client> {
+pub(crate) fn client(timeout: Duration) -> Result<Client> {
   Ok(
     Client::builder()
       .user_agent(USER_AGENT)

@@ -1,7 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
-import { isBusy, paymentsQuery, rangeOf, type Payments } from "./queries";
-import { START } from "./trail";
+import { isBusy, paymentsQuery, type Payments } from "./queries";
 
 const ME = "GCWB3T4MQEGXN6SYLRS35IRQSBA7P5GKYVGXNAJQXM6WIRVIIY6SXDJL";
 const CLOSED = "GDMKDK7NHW3YFHHGVYBKAEDRO5EJ7OUTSYZNGWDMSXMGNIGGP2BRXPTA";
@@ -109,22 +108,6 @@ test("reading further goes on after the last payment, until there are no more", 
     null,
     last,
   ]);
-});
-
-test("the payments of a step start with the one that brought the money", () => {
-  const step = { address: ME, parent: START, since: "100", asset: "XLM" };
-  expect(rangeOf({ ...step, side: "out" }, 1)).toEqual({
-    address: ME,
-    order: "asc",
-    cursor: "99",
-    pages: 1,
-  });
-  expect(rangeOf({ ...step, side: "in" }, 2)).toEqual({
-    address: ME,
-    order: "desc",
-    cursor: "101",
-    pages: 2,
-  });
 });
 
 test("an account is busy when a page of payments takes less than a day", () => {

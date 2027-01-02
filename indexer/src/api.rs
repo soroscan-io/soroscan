@@ -30,6 +30,7 @@ mod figures;
 pub mod history;
 mod post_quantum;
 pub mod transaction;
+pub mod transfers;
 
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 50;
@@ -106,6 +107,9 @@ fn failed(what: &str, error: &Error) -> Response {
   eprintln!("api: {what}: {error}");
   if let Error::Forgotten(_) = error {
     return refuse(StatusCode::SERVICE_UNAVAILABLE, "the history is not open");
+  }
+  if let Error::TooLate = error {
+    return refuse(StatusCode::SERVICE_UNAVAILABLE, "no answer in time");
   }
   refuse(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
 }

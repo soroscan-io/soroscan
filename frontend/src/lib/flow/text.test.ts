@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { formatGlance, formatLarge, formatShare, formatSpan } from "./text";
+import {
+  emptyText,
+  movedText,
+  formatGlance,
+  formatLarge,
+  formatShare,
+  formatSpan,
+} from "./text";
 
 test.each([
   [400_040_000_000_000n, "40,004,000"],
@@ -44,4 +51,39 @@ test("writes a large amount in words", () => {
   expect(formatLarge(9_223_372_036_854_775_807n * one)).toBe(
     "9,223,372 trillion",
   );
+});
+
+test("what did not happen is only said of the days that are known", () => {
+  const known = {
+    since: "2026-12-21T12:00:00Z",
+    until: "2026-12-25T12:00:00Z",
+  };
+  const all = { until: known.until };
+  expect(emptyText("in", "EURC-GA", true, known, false)).toBe(
+    "No EURC reached this account from Dec 21, 2026 up to Dec 25, 2026.",
+  );
+  expect(emptyText("out", "XLM", true, all, false)).toBe(
+    "No XLM left this account up to Dec 25, 2026.",
+  );
+  expect(emptyText("out", "XLM", false, known, false)).toBe(
+    "No XLM has left this account since the money arrived, up to Dec 25, 2026.",
+  );
+  expect(emptyText("in", "XLM", false, known, false)).toMatch(
+    /back to Dec 21, 2026\.$/,
+  );
+  expect(emptyText("out", "XLM", false, known, true)).toMatch(
+    /but there are more\.$/,
+  );
+  expect(emptyText("out", "XLM", false, undefined, true)).toBe(
+    "No XLM has left this account since the money arrived.",
+  );
+});
+
+test("money that was not followed is not said to have stayed", () => {
+  const until = "2026-12-25T12:00:00Z";
+  expect(movedText(0, true, until)).toMatch(/^No later payment or trade/);
+  expect(movedText(0, false, until)).toBe(
+    "From there it was not followed further.",
+  );
+  expect(movedText(1, true, until)).toContain("1 later payment or trade,");
 });

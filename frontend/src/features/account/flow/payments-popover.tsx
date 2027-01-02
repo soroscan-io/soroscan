@@ -1,21 +1,26 @@
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { Address } from "@/components/address";
 import { WarningNotice } from "@/components/address-label";
+import { PartNotLoaded } from "@/components/explanation";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UntrustedText } from "@/components/untrusted-text";
 import { useFlowScene } from "@/features/account/flow/context";
+import type { Branch } from "@/features/account/flow/use-branches";
 import { LookAlikeWarning } from "@/features/account/flow/warning";
 import type { Party } from "@/lib/flow/parties";
+import { betweenQuery } from "@/lib/flow/table";
 import { codeOf, count, formatMinute } from "@/lib/flow/text";
 import type { Money, Transfer } from "@/lib/flow/transfers";
 import { formatAmount } from "@/lib/format";
 import { kindOf, markOf, warningOf } from "@/lib/labels";
-import { appPath } from "@/lib/network";
+import { ACTIVE_NETWORK, appPath } from "@/lib/network";
 
 function Amount({ money }: { money: Money }) {
   return (
@@ -50,11 +55,64 @@ function PaymentLine({ transfer }: { transfer: Transfer }) {
   );
 }
 
+function PaymentLines({ transfers }: { transfers: Transfer[] }) {
+  return (
+    <ul className="max-h-72 overflow-y-auto p-2">
+      {transfers.map((transfer, index) => (
+        <li key={`${transfer.id}-${index}`}>
+          <PaymentLine transfer={transfer} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The newest of them, which the table gives one card at a time. */
+function NewestPayments({ branch, party }: { branch: Branch; party: Party }) {
+  const { flow } = useFlowScene();
+  const { address, side, asset } = branch;
+  const past = flow.pastOf(branch);
+  const query = useQuery(
+    betweenQuery(ACTIVE_NETWORK, { address, side, asset, party, past }),
+  );
+  if (query.isError) {
+    return (
+      <div className="p-4">
+        <PartNotLoaded what="these payments" query={query} />
+      </div>
+    );
+  }
+  if (query.data === undefined) {
+    return (
+      <div className="flex flex-col gap-3 p-4">
+        <Skeleton className="h-4" />
+        <Skeleton className="h-4" />
+      </div>
+    );
+  }
+  const { transfers, isComplete } = query.data;
+  const all = party.count.toLocaleString("en-US");
+  return (
+    <>
+      <PaymentLines transfers={transfers} />
+      {transfers.length < party.count ? (
+        <p className="border-t px-4 py-2 text-muted-foreground">
+          {isComplete
+            ? `The newest ${transfers.length} of ${all}.`
+            : `${transfers.length} of ${all}. There were too many payments to look through all of them, so newer ones can be missing.`}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /** Every payment behind a card, each with the way to its transaction. */
 export function PaymentsPopover({
+  branch,
   party,
   isTrade,
 }: {
+  branch: Branch;
   party: Party;
   isTrade: boolean;
 }) {
@@ -69,7 +127,7 @@ export function PaymentsPopover({
           type="button"
           className="pointer-events-auto relative rounded-sm underline decoration-dotted underline-offset-3 outline-none after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {count(transfers.length, isTrade ? "time" : "payment")}
+          {count(party.count, isTrade ? "time" : "payment")}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -92,7 +150,7 @@ export function PaymentsPopover({
             </p>
           )}
           <Address value={address} full />
-          {isTrade || address.startsWith("C") ? null : (
+          {isTrade || !address.startsWith("G") ? null : (
             <Link
               to={appPath(`/account/${address}?tab=flow&asset=${asset}`)}
               className="self-start text-link transition-colors hover:text-link-hover"
@@ -109,13 +167,11 @@ export function PaymentsPopover({
         ) : (
           <WarningNotice mark={mark} className="rounded-none border-b" />
         )}
-        <ul className="max-h-72 overflow-y-auto p-2">
-          {transfers.map((transfer, index) => (
-            <li key={`${transfer.id}-${index}`}>
-              <PaymentLine transfer={transfer} />
-            </li>
-          ))}
-        </ul>
+        {transfers === undefined ? (
+          <NewestPayments branch={branch} party={party} />
+        ) : (
+          <PaymentLines transfers={transfers} />
+        )}
       </PopoverContent>
     </Popover>
   );

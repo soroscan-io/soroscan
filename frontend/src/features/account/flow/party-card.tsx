@@ -37,10 +37,9 @@ function TradeLine({
 
 function Age({ party }: { party: Party }) {
   const now = useNow();
-  const latest = party.transfers
-    .map((transfer) => transfer.at)
-    .reduce((a, b) => (a > b ? a : b));
-  return <span>{formatAgo(latest, now)}</span>;
+  return party.newest === undefined ? null : (
+    <span>{formatAgo(party.newest.at, now)}</span>
+  );
 }
 
 function Kind({ address }: { address: string }) {
@@ -74,7 +73,7 @@ function PaymentBody({ branch, party }: { branch: Branch; party: Party }) {
   return (
     <>
       <Who address={party.address} />
-      {party.transfers.length === 0 ? null : (
+      {party.count === 0 ? null : (
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate">
             <span className="font-medium">
@@ -148,11 +147,15 @@ export function PartyCard({
           <PaymentBody branch={branch} party={party} />
         )}
         <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-          {party.transfers.length === 0 ? (
+          {party.count === 0 ? (
             "Not among the payments read here"
           ) : (
             <>
-              <PaymentsPopover party={party} isTrade={isTrade} />
+              <PaymentsPopover
+                branch={branch}
+                party={party}
+                isTrade={isTrade}
+              />
               <Age party={party} />
               {isTrade ? null : <Kind address={party.address} />}
             </>

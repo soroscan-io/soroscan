@@ -32,15 +32,9 @@ function party(to: string, ids: string[], asset = "XLM", share = 0.5): Party {
     total: 5n,
     otherTotal: 5n,
     share,
-    transfers: ids.map((id) => ({
-      id,
-      txHash: "",
-      at: "",
-      from: A,
-      to,
-      sent: { asset: "XLM", stroops: 5n },
-      received: { asset, stroops: 5n },
-    })),
+    count: ids.length,
+    oldest: { id: ids[0], at: "" },
+    newest: { id: ids[ids.length - 1], at: "" },
   };
 }
 
@@ -54,8 +48,7 @@ const step = (to: string, parent = START, more: Partial<Step> = {}): Step => ({
 });
 
 test("the next hop starts when the money first arrived, looking back when it last left", () => {
-  // ids are compared as numbers: as text "9" would come after "10"
-  const several = party(B, ["10", "9", "11"], USDC);
+  const several = party(B, ["9", "10", "11"], USDC);
   expect(openStep([], START, "out", several)).toEqual([
     step(B, START, { since: "9", asset: USDC }),
   ]);
@@ -113,6 +106,7 @@ test("a trail ends where money cannot be followed", () => {
   expect(endAfter([step(B), step(A, 0)])).toBe("loop");
   expect(endAfter([step(B), step(C, 0), step(B, 1)])).toBe("loop");
   expect(endAfter([step(CONTRACT)])).toBe("contract");
+  expect(endAfter([step("L" + "A".repeat(55))])).toBe("pool");
   expect(endAfter([step(address("U"), START, { asset: USDC })])).toBe("issuer");
 });
 

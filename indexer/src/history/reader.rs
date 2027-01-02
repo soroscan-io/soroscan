@@ -140,6 +140,15 @@ impl Reader {
     &self,
     sequences: impl Iterator<Item = u32> + Send,
   ) -> impl Stream<Item = Result<LedgerFacts>> {
+    self.each(sequences, LedgerFacts::read)
+  }
+
+  /// What `take` finds in each of these ledgers, in their order.
+  pub fn each<T: Send + 'static>(
+    &self,
+    sequences: impl Iterator<Item = u32> + Send,
+    take: fn(u32, &LedgerCloseMeta) -> Result<T>,
+  ) -> impl Stream<Item = Result<T>> {
     let lake = self.lake.clone();
     let requests = Arc::new(Semaphore::new(self.requests));
     let threads = Arc::new(Semaphore::new(self.threads));
@@ -150,7 +159,7 @@ impl Reader {
       })
       .buffered(self.requests.saturating_mul(WAITING));
     downloads
-      .map(move |object| tokio::spawn(read(object, threads.clone())))
+      .map(move |object| tokio::spawn(read(object, threads.clone(), take)))
       .buffered(self.threads.saturating_mul(4))
       .map(|outcome| outcome?)
   }
@@ -158,16 +167,17 @@ impl Reader {
 
 type Object = (u32, Vec<u8>);
 
-async fn read(
+async fn read<T: Send + 'static>(
   object: std::result::Result<Result<Object>, tokio::task::JoinError>,
   threads: Arc<Semaphore>,
-) -> Result<LedgerFacts> {
+  take: fn(u32, &LedgerCloseMeta) -> Result<T>,
+) -> Result<T> {
   let (sequence, compressed) = object??;
   let permit = threads.acquire_owned().await;
   tokio::task::spawn_blocking(move || {
-    let facts = LedgerFacts::read(sequence, &decode(sequence, &compressed)?);
+    let found = take(sequence, &decode(sequence, &compressed)?);
     drop(permit);
-    facts
+    found
   })
   .await?
 }

@@ -11,11 +11,16 @@ export interface NetworkConfig {
   indexerUrls: string[];
   /** where soroscan tells how a transaction was signed; empty = not here */
   signatureUrls: string[];
+  /** where soroscan follows money to all of its ends; empty = not here */
+  trailUrls: string[];
   /** soroscan's own list of names and reports; empty = none here */
   labelUrls: string[];
   /** the contract that lets other contracts hold and move XLM */
   xlmContract: string;
 }
+
+// only where somebody runs the table of transfers
+const TRAIL_URL = import.meta.env.VITE_TRAIL_URL;
 
 // URL order is the failover order; none of the public endpoints carry an SLA
 export const NETWORKS: Record<NetworkId, NetworkConfig> = {
@@ -35,6 +40,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     ],
     indexerUrls: ["https://api.soroscan.io"],
     signatureUrls: ["https://api.soroscan.io"],
+    trailUrls: TRAIL_URL ? [TRAIL_URL] : [],
     labelUrls: [
       "https://soroscan-io.github.io/directory",
       // where the list was before, as long as it still is
@@ -50,6 +56,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     rpcUrls: ["https://soroban-testnet.stellar.org"],
     indexerUrls: [],
     signatureUrls: ["https://api.soroscan.io/testnet"],
+    trailUrls: [],
     labelUrls: [],
     xlmContract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   },
@@ -61,6 +68,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     rpcUrls: ["https://rpc-futurenet.stellar.org"],
     indexerUrls: [],
     signatureUrls: [],
+    trailUrls: [],
     labelUrls: [],
     xlmContract: "CB64D3G7SM2RTH6JSGG34DDTFTQ5CFDKVDZJZSODMCX4NJ2HV2KN7OHT",
   },

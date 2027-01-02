@@ -5,8 +5,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { TrailState } from "@/lib/flow/link";
-import { assetsOf, partiesOf, type Party, type Side } from "@/lib/flow/parties";
-import { paymentsQuery, rangeOf, type Payments } from "@/lib/flow/queries";
+import { NOTHING_FLOWED, type Flowed, type Side } from "@/lib/flow/parties";
+import {
+  assetsIn,
+  flowedAt,
+  readingQuery,
+  stepWanted,
+  type Reading,
+} from "@/lib/flow/reading";
 import {
   endOf,
   pathTo,
@@ -19,7 +25,7 @@ import { useLabels } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
 
 /** The accounts next to one account on the trail, on one side of it. */
-export interface Branch {
+export interface Branch extends Flowed {
   key: string;
   /** the step whose neighbours these are, or START */
   parent: number;
@@ -31,9 +37,8 @@ export interface Branch {
   asset: string;
   /** why the money is not followed any further */
   end?: TrailEnd;
-  parties: Party[];
-  /** undefined while they load, or when loading them failed */
-  payments?: Payments;
+  /** undefined while it loads, or when loading it failed */
+  reading?: Reading;
   isError: boolean;
   isReadingMore: boolean;
   /** how many parties the reader asked to see */
@@ -52,14 +57,13 @@ export function keyOf({ side, address, since, asset }: Step): string {
   return [side, address, since, asset].join("/");
 }
 
-export function partiesAt(
-  payments: Payments | undefined,
+function readAt(
+  reading: Reading | undefined,
   side: Side,
-  { address, asset }: Origin,
-): Party[] {
-  return payments === undefined
-    ? []
-    : partiesOf(payments.transfers, address, side, asset);
+  origin: Origin,
+): Flowed & Pick<Branch, "reading"> {
+  const flowed = reading && flowedAt(reading, side, origin);
+  return flowed === undefined ? NOTHING_FLOWED : { ...flowed, reading };
 }
 
 /** Loads the start and every open step, and lists who is next to them. */
@@ -71,23 +75,22 @@ export function useBranches(
   const client = useQueryClient();
   const { steps } = trail;
   const start = useQuery({
-    ...paymentsQuery(ACTIVE_NETWORK, {
+    ...readingQuery(ACTIVE_NETWORK, {
       address,
-      order: "desc",
-      cursor: trail.until,
+      asset: trail.asset,
+      past: { before: trail.until },
       pages: trail.pages,
     }),
     placeholderData: keepPreviousData,
   });
-  const assets =
-    start.data === undefined ? [] : assetsOf(start.data.transfers, address);
+  const assets = start.data === undefined ? [] : assetsIn(start.data, address);
   const origin = { address, asset: trail.asset ?? assets[0] ?? "XLM" };
 
   const stepResults = useQueries({
     queries: steps.map((step, index) => {
       const pages = views[keyOf(step)]?.pages ?? 1;
       const query = (count: number) =>
-        paymentsQuery(ACTIVE_NETWORK, rangeOf(step, count));
+        readingQuery(ACTIVE_NETWORK, stepWanted(step, count));
       return {
         ...query(pages),
         enabled: endOf(steps, index, origin) === undefined,
@@ -96,21 +99,15 @@ export function useBranches(
     }),
   });
 
-  const incoming = partiesAt(start.data, "in", origin);
-  const outgoing = partiesAt(start.data, "out", origin);
-  const stepParties = steps.map((step, index) =>
-    partiesAt(stepResults[index].data, step.side, step),
-  );
   const labels = useLabels();
 
-  const startBranch = (side: Side, parties: Party[]): Branch => ({
+  const startBranch = (side: Side): Branch => ({
     ...origin,
+    ...readAt(start.data, side, origin),
     key: side,
     parent: START,
     side,
     depth: 1,
-    parties,
-    payments: start.data,
     isError: start.isError,
     isReadingMore: start.isPlaceholderData,
     shown: views[side]?.shown,
@@ -130,9 +127,8 @@ export function useBranches(
       depth: pathTo(steps, index, origin).length,
       address: step.address,
       asset: step.asset,
+      ...readAt(result.data, step.side, step),
       end: end === "exchange" && isFollowedAnyway ? undefined : end,
-      parties: stepParties[index],
-      payments: result.data,
       isError: result.isError,
       isReadingMore: result.isPlaceholderData,
       shown: views[key]?.shown,
@@ -140,8 +136,8 @@ export function useBranches(
     };
   };
   const branches = [
-    startBranch("in", incoming),
-    startBranch("out", outgoing),
+    startBranch("in"),
+    startBranch("out"),
     ...steps.map(stepBranch),
   ];
 

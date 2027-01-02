@@ -14,6 +14,13 @@ const FOOTER_BYTES: u64 = 20;
 const CHECKSUM_BYTES: u64 = 4;
 const ENTRY_BYTES: usize = 12;
 
+/// A kind of file made of blocks.
+pub trait Layout: Copy {
+  fn name(self) -> &'static str;
+
+  fn version(self) -> u16;
+}
+
 /// The files of a segment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Part {
@@ -55,6 +62,12 @@ impl Part {
       Self::Lives => "lives",
     }
   }
+}
+
+impl Layout for Part {
+  fn name(self) -> &'static str {
+    Self::name(self)
+  }
 
   // changes with every change of the bytes in this part, so a file of another
   // version is refused and never misread; for calls the head of `args` says it,
@@ -72,21 +85,21 @@ impl Part {
       | Self::Lives => 1,
     }
   }
+}
 
-  // the name and the first ledger of its segment stand in every part, so a
-  // file that ended up in the wrong place is noticed
-  fn header(self, first_ledger: u32) -> [u8; 12] {
-    let mut header = [0; 12];
-    let fields = MAGIC
-      .into_iter()
-      .chain(self.version().to_le_bytes())
-      .chain(self.name().bytes().take(2))
-      .chain(first_ledger.to_le_bytes());
-    for (slot, byte) in header.iter_mut().zip(fields) {
-      *slot = byte;
-    }
-    header
+// the name and the first ledger of its segment stand in every part, so a
+// file that ended up in the wrong place is noticed
+fn header(part: impl Layout, first_ledger: u32) -> [u8; 12] {
+  let mut header = [0; 12];
+  let fields = MAGIC
+    .into_iter()
+    .chain(part.version().to_le_bytes())
+    .chain(part.name().bytes().take(2))
+    .chain(first_ledger.to_le_bytes());
+  for (slot, byte) in header.iter_mut().zip(fields) {
+    *slot = byte;
   }
+  header
 }
 
 /// Writes a part as blocks that can be read one by one. Each has a key; keys
@@ -99,9 +112,9 @@ pub struct BlockWriter {
 }
 
 impl BlockWriter {
-  pub fn create(folder: &Path, part: Part, first_ledger: u32) -> Result<Self> {
+  pub fn create(folder: &Path, part: impl Layout, first_ledger: u32) -> Result<Self> {
     let mut file = NewFile::create(folder.join(part.name()))?;
-    let header = part.header(first_ledger);
+    let header = header(part, first_ledger);
     file.write(&header)?;
     Ok(Self {
       file,
@@ -171,13 +184,13 @@ pub struct BlockReader {
 }
 
 impl BlockReader {
-  pub fn open(folder: &Path, part: Part, first_ledger: u32) -> Result<Self> {
+  pub fn open(folder: &Path, part: impl Layout, first_ledger: u32) -> Result<Self> {
     let path = folder.join(part.name());
     let file = File::open(&path).map_err(at(&path))?;
     let mut reader = Self {
       file,
       path,
-      header: part.header(first_ledger),
+      header: header(part, first_ledger),
       head: Vec::new(),
       keys: NumberList::default(),
       starts: NumberList::default(),

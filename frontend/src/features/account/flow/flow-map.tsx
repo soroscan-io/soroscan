@@ -11,7 +11,7 @@ import {
   type Group,
   type MapLayout,
 } from "@/lib/flow/layout";
-import { columnTitle } from "@/lib/flow/text";
+import { columnTitle, OTHER_MONEY } from "@/lib/flow/text";
 import { cn } from "@/lib/utils";
 
 interface FlowMapProps {
@@ -129,7 +129,11 @@ export function FlowMap({ groups, layout }: FlowMapProps) {
               </h2>
               {Math.abs(column) === 1 ? (
                 <FollowButton side={column > 0 ? "out" : "in"} />
-              ) : null}
+              ) : column === 0 ? null : (
+                <span className="text-xs text-muted-foreground">
+                  {OTHER_MONEY}
+                </span>
+              )}
             </div>
           ))}
         </div>

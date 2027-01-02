@@ -51,8 +51,12 @@ export function codeOf(asset: string): string {
   return asset.split("-")[0];
 }
 
-export function count(amount: number, noun: string): string {
-  return `${amount.toLocaleString("en-US")} ${noun}${amount === 1 ? "" : "s"}`;
+export function count(
+  amount: number,
+  noun: string,
+  plural = `${noun}s`,
+): string {
+  return `${amount.toLocaleString("en-US")} ${amount === 1 ? noun : plural}`;
 }
 
 /** What stands above a column, by its signed distance to the start. */
@@ -77,21 +81,64 @@ export function endText(end: TrailEnd, side: Side, asset: string): string {
         : `This account issues ${codeOf(asset)}, so the money was created here.`;
     case "contract":
       return "This is a contract. Its code decides what happens to the money.";
+    case "pool":
+      return "This is a liquidity pool. It mixes the money of everybody in it.";
     case "exchange":
       return "Money of many customers is kept together here, so the trail ends.";
   }
 }
 
-export function emptyText(side: Side, asset: string, isStart: boolean) {
+/** Beside the title of a column that is further away than the next account. */
+export const OTHER_MONEY = "not only this money";
+
+/** From when to when everything is known; `since` is missing for always. */
+export interface Known {
+  since?: string;
+  until: string;
+}
+
+/** Why there are no cards. `known` is missing where more can be read. */
+export function emptyText(
+  side: Side,
+  asset: string,
+  isStart: boolean,
+  known: Known | undefined,
+  hasMore: boolean,
+) {
   const code = codeOf(asset);
-  if (isStart) {
-    return side === "out"
-      ? `No ${code} left this account in the payments read so far.`
-      : `No ${code} reached this account in the payments read so far.`;
+  const moved = side === "out" ? "left" : "reached";
+  const until = known && `up to ${formatDay(known.until)}`;
+  const since = known?.since && formatDay(known.since);
+  if (known !== undefined && hasMore) {
+    return `No ${code} ${moved} this account in the payments that were read, but there are more.`;
   }
-  return side === "out"
-    ? `No ${code} has left this account since the money arrived.`
-    : `No earlier ${code} payment to this account was found.`;
+  if (isStart) {
+    if (known === undefined) {
+      return `No ${code} ${moved} this account in the payments read so far.`;
+    }
+    return since === undefined
+      ? `No ${code} ${moved} this account ${until}.`
+      : `No ${code} ${moved} this account from ${since} ${until}.`;
+  }
+  if (side === "out") {
+    return `No ${code} has left this account since the money arrived${until === undefined ? "" : `, ${until}`}.`;
+  }
+  return `No earlier ${code} payment to this account was found${since === undefined ? "" : `, back to ${since}`}.`;
+}
+
+/** What is known of money that came to an address and was not followed on. */
+export function movedText(
+  stepCount: number,
+  isAllKept: boolean,
+  readUntil: string,
+): string {
+  const until = formatMinute(readUntil);
+  if (stepCount > 0) {
+    return `From there it was followed through ${count(stepCount, "later payment or trade", "later payments and trades")}, up to ${until}.`;
+  }
+  return isAllKept
+    ? `No later payment or trade of it was found, up to ${until}.`
+    : "From there it was not followed further.";
 }
 
 /** A length of time, to the nearest whole minute, hour, day or year. */
@@ -119,5 +166,13 @@ export function formatMinute(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+  }).format(Date.parse(iso));
+}
+
+function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
   }).format(Date.parse(iso));
 }

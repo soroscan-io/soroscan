@@ -1,9 +1,9 @@
 import { queryOptions } from "@tanstack/react-query";
 import { joinTrades } from "@/lib/flow/parties";
-import type { Step } from "@/lib/flow/trail";
 import {
   mergedStroops,
   transfersOf,
+  type Mark,
   type Transfer,
 } from "@/lib/flow/transfers";
 import {
@@ -89,22 +89,6 @@ export interface PaymentRange {
   /** leaves out this operation and everything on the other side of it */
   cursor?: string;
   pages: number;
-}
-
-/** The payments that can be the money of a step: after it came, or before. */
-export function rangeOf(
-  { address, side, since }: Step,
-  pages: number,
-): PaymentRange {
-  return side === "out"
-    ? { address, order: "asc", cursor: String(BigInt(since) - 1n), pages }
-    : { address, order: "desc", cursor: String(BigInt(since) + 1n), pages };
-}
-
-/** A payment record by its operation id and time. */
-interface Mark {
-  id: string;
-  at: string;
 }
 
 export interface Payments {

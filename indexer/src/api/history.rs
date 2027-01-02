@@ -97,12 +97,12 @@ pub(super) fn unanswered(what: &str, reason: &Unanswered) -> Response {
 
 /// Whoever asks has to know which ledgers the answer is about.
 #[derive(Serialize)]
-struct Covered<T> {
-  first_ledger: u32,
-  last_ledger: u32,
-  last_closed_at: Timestamp,
+pub(super) struct Covered<T> {
+  pub(super) first_ledger: u32,
+  pub(super) last_ledger: u32,
+  pub(super) last_closed_at: Timestamp,
   #[serde(flatten)]
-  answer: T,
+  pub(super) answer: T,
 }
 
 async fn answer<T: Serialize + Send + 'static>(
@@ -269,7 +269,7 @@ impl RowsOut {
   }
 }
 
-fn parse_address(raw: &str) -> Option<Address> {
+pub(super) fn parse_address(raw: &str) -> Option<Address> {
   match Strkey::from_string(raw).ok()? {
     Strkey::PublicKeyEd25519(ed25519::PublicKey(id)) => Some(Address::Account(id)),
     Strkey::Contract(Contract(id)) => Some(Address::Contract(id)),
