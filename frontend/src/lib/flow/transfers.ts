@@ -8,10 +8,17 @@ export interface Money {
   stroops: bigint;
 }
 
+/** A moment: an operation by its id, and when its ledger closed. */
+export interface Mark {
+  id: string;
+  at: string;
+}
+
 /** Money that moved from one address to another. */
 export interface Transfer {
   /** the operation's id; ids grow over the whole network, so they order time */
   id: string;
+  /** or its place in its ledger, where the hash is not known */
   txHash: string;
   at: string;
   from: string;
@@ -45,7 +52,8 @@ function operationResults(result: unknown): unknown[] {
   return Array.isArray(outcome?.tx_success) ? outcome.tx_success : [];
 }
 
-const ADDRESS = /^[GC][A-Z2-7]{55}$/;
+// of an account, a contract or a liquidity pool
+const ADDRESS = /^[GCL][A-Z2-7]{55}$/;
 
 export function isAddress(value: string | undefined): value is string {
   return value !== undefined && ADDRESS.test(value);

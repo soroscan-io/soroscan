@@ -1,4 +1,4 @@
-import type { Transfer } from "@/lib/flow/transfers";
+import type { Mark, Transfer } from "@/lib/flow/transfers";
 
 /** Which way to look from an account: at money coming in or going out. */
 export type Side = "in" | "out";
@@ -15,9 +15,31 @@ export interface Party {
   otherTotal: bigint;
   /** the part of all money on this side, from 0 to 1 */
   share: number;
-  /** in the order they were read */
-  transfers: Transfer[];
+  /** how many payments or trades, and the first and the last of them */
+  count: number;
+  oldest?: Mark;
+  newest?: Mark;
+  /** in the order they were read; missing where only their sum was */
+  transfers?: Transfer[];
 }
+
+/** All that came in, or went out, as one asset. */
+export interface Flowed {
+  /** the largest of them */
+  parties: Party[];
+  /** how many there are in all, and what all of them add up to */
+  partyCount: number;
+  total: bigint;
+  /** how many payments or trades */
+  count: number;
+}
+
+export const NOTHING_FLOWED: Flowed = {
+  parties: [],
+  partyCount: 0,
+  total: 0n,
+  count: 0,
+};
 
 function ends({ from, to, sent, received }: Transfer, side: Side) {
   const sender = { address: from, money: sent };
@@ -61,24 +83,44 @@ export function partiesOf(
       total: 0n,
       otherTotal: 0n,
       share: 0,
+      count: 0,
       transfers: [],
     };
+    const { id, at } = transfer;
     all += own.money.stroops;
     party.total += own.money.stroops;
     party.otherTotal += other.money.stroops;
-    party.transfers.push(transfer);
+    party.count += 1;
+    party.transfers?.push(transfer);
+    if (party.oldest === undefined || BigInt(id) < BigInt(party.oldest.id)) {
+      party.oldest = { id, at };
+    }
+    if (party.newest === undefined || BigInt(id) > BigInt(party.newest.id)) {
+      party.newest = { id, at };
+    }
     parties.set(key, party);
   }
   return [...parties.values()]
     .map((party) => ({
       ...party,
-      share: Number((party.total * 10000n) / all) / 10000,
+      share: shareOf(party.total, all),
     }))
     .sort((a, b) => (a.total === b.total ? 0 : a.total > b.total ? -1 : 1));
 }
 
-export function totalOf(parties: Party[]): bigint {
-  return parties.reduce((sum, party) => sum + party.total, 0n);
+/** A part of something, from 0 to 1. */
+export function shareOf(part: bigint, whole: bigint): number {
+  return whole === 0n ? 0 : Number((part * 10_000n) / whole) / 10_000;
+}
+
+/** The same for parties that are all there. */
+export function flowedOf(parties: Party[]): Flowed {
+  return {
+    parties,
+    partyCount: parties.length,
+    total: parties.reduce((sum, party) => sum + party.total, 0n),
+    count: parties.reduce((sum, party) => sum + party.count, 0),
+  };
 }
 
 /**

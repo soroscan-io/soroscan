@@ -8,8 +8,7 @@ import { SHOW_MORE, type Item } from "@/features/account/flow/items";
 import { Amount, FlowCard, Who } from "@/features/account/flow/parts";
 import { PartyCard } from "@/features/account/flow/party-card";
 import type { Branch } from "@/features/account/flow/use-branches";
-import { totalOf } from "@/lib/flow/parties";
-import type { Payments } from "@/lib/flow/queries";
+import { isFromTable } from "@/lib/flow/reading";
 import { count, emptyText, endText, formatSpan } from "@/lib/flow/text";
 import { START } from "@/lib/flow/trail";
 import { appPath } from "@/lib/network";
@@ -27,7 +26,11 @@ export function StartCard() {
       ].map(({ label, branch }) => (
         <span key={label} className="flex justify-between gap-2">
           <span className="text-muted-foreground">{label}</span>
-          <Amount stroops={totalOf(branch.parties)} asset={flow.asset} />
+          {branch.reading === undefined ? (
+            <Skeleton className="h-3.5 w-24 self-center" />
+          ) : (
+            <Amount stroops={branch.total} asset={flow.asset} />
+          )}
         </span>
       ))}
     </FlowCard>
@@ -43,7 +46,9 @@ function Note({ text, children }: { text: string; children?: ReactNode }) {
   );
 }
 
-function busyText({ count: read, first, last }: Payments): string {
+function busyText({ reading, ...branch }: Branch): string {
+  const { first, last } = reading!;
+  const read = isFromTable(reading!) ? branch.count : reading!.count;
   const span = Math.abs(
     Date.parse(first?.at ?? "") - Date.parse(last?.at ?? ""),
   );
@@ -83,11 +88,21 @@ export function ItemCard({ branch, item }: { branch: Branch; item: Item }) {
     case "empty":
       return (
         <Note
-          text={emptyText(branch.side, branch.asset, branch.parent === START)}
+          text={emptyText(
+            branch.side,
+            branch.asset,
+            branch.parent === START,
+            isFromTable(branch.reading!) ? branch.reading : undefined,
+            branch.reading!.hasMore,
+          )}
         />
       );
+    case "part":
+      return (
+        <Note text="There were too many payments to add up all of them. These sums are only a part." />
+      );
     case "busy":
-      return <Note text={busyText(branch.payments!)} />;
+      return <Note text={busyText(branch)} />;
     case "error":
       return (
         <Note text="Could not load these payments.">
@@ -106,10 +121,16 @@ export function ItemCard({ branch, item }: { branch: Branch; item: Item }) {
             )
           }
         >
-          {item.hidden > SHOW_MORE
-            ? `Show ${SHOW_MORE} more of ${item.hidden}`
+          {item.all > SHOW_MORE
+            ? `Show ${Math.min(SHOW_MORE, item.hidden)} more of ${item.all.toLocaleString("en-US")}`
             : `Show ${item.hidden} more`}
         </MoreButton>
+      );
+    case "rest":
+      return (
+        <Note
+          text={`${count(item.count, "other")} ${branch.side === "out" ? "got" : "sent"} less than these.`}
+        />
       );
     case "read-more":
       return (

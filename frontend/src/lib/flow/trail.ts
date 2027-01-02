@@ -31,12 +31,12 @@ export function openStep(
   steps: Step[],
   parent: number,
   side: Side,
-  { address, asset, transfers }: Party,
+  { address, asset, oldest, newest }: Party,
 ): Step[] {
-  const since = transfers
-    .map((transfer) => BigInt(transfer.id))
-    .reduce((a, b) => ((side === "out" ? b < a : b > a) ? b : a));
-  return [...steps, { address, side, parent, since: since.toString(), asset }];
+  const since = side === "out" ? oldest : newest;
+  return since === undefined
+    ? steps
+    : [...steps, { address, side, parent, since: since.id, asset }];
 }
 
 /** Drops steps together with everything that was reached through them. */
@@ -66,7 +66,7 @@ export function pathTo(steps: Step[], index: number, origin: Origin): Origin[] {
 }
 
 /** Why the money cannot be followed past an account. */
-export type TrailEnd = "loop" | "issuer" | "contract" | "exchange";
+export type TrailEnd = "loop" | "issuer" | "contract" | "pool" | "exchange";
 
 export function endOf(
   steps: Step[],
@@ -88,11 +88,14 @@ export function endOf(
   if (address.startsWith("C")) {
     return "contract";
   }
+  if (address.startsWith("L")) {
+    return "pool";
+  }
   return known?.kind === "exchange" ? "exchange" : undefined;
 }
 
 const STEP =
-  /^(\d{1,2})([io])([GC][A-Z2-7]{55})(\d{1,19})(?:_([A-Za-z0-9]{1,12}(?:-[A-Z2-7]{56})?))?$/;
+  /^(\d{1,2})([io])([GCL][A-Z2-7]{55})(\d{1,19})(?:_([A-Za-z0-9]{1,12}(?:-[A-Z2-7]{56})?))?$/;
 
 const MAX_STEPS = 60;
 

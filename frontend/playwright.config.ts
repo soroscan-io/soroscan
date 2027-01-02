@@ -14,6 +14,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run build && npm run preview -- --port 4173 --strictPort",
+    env: { VITE_TRAIL_URL: "https://trails.example" },
     url: "http://localhost:4173",
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

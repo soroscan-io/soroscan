@@ -9,7 +9,6 @@ import { Amount } from "@/features/account/flow/parts";
 import type { Branch } from "@/features/account/flow/use-branches";
 import type { Flow } from "@/features/account/flow/use-flow";
 import { layoutMap, type Group } from "@/lib/flow/layout";
-import { totalOf } from "@/lib/flow/parties";
 import { columnTitle } from "@/lib/flow/text";
 import { START } from "@/lib/flow/trail";
 
@@ -29,12 +28,9 @@ function FlowList() {
                 <h2 className="font-medium">
                   {columnTitle(branch.side === "out" ? 1 : -1)}
                 </h2>
-                {branch.payments === undefined ? null : (
+                {branch.reading === undefined ? null : (
                   <p className="text-muted-foreground">
-                    <Amount
-                      stroops={totalOf(branch.parties)}
-                      asset={branch.asset}
-                    />
+                    <Amount stroops={branch.total} asset={branch.asset} />
                     {branch.side === "out" ? " sent" : " received"}
                   </p>
                 )}

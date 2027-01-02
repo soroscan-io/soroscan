@@ -36,11 +36,11 @@ test("payments to the same address add up, and the largest total leads", () => {
     "XLM",
   );
   expect(
-    parties.map(({ address, total, share, transfers }) => [
+    parties.map(({ address, total, share, transfers, count }) => [
       address,
       total,
       share,
-      transfers.length,
+      count === transfers?.length && count,
     ]),
   ).toEqual([
     ["friend", 60n, 0.6, 1],
@@ -131,4 +131,15 @@ test("a flood of incoming payments does not hide what the account uses", () => {
       "me",
     ),
   ).toEqual(["USDC", "SPAM", "XLM"]);
+});
+
+test("a party knows its first and its last payment, whatever their order", () => {
+  // as text "9" would come after "10"
+  const payments = ["10", "9", "11"].map((id) =>
+    pay("me", "shop", [1n, "XLM"], undefined, id),
+  );
+  expect(partiesOf(payments, "me", "out", "XLM")[0]).toMatchObject({
+    oldest: { id: "9" },
+    newest: { id: "11" },
+  });
 });

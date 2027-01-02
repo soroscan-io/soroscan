@@ -20,5 +20,6 @@ pub mod server;
 pub mod source;
 pub mod store;
 pub mod transaction;
+pub mod transfers;
 pub mod verify;
 pub mod watch;

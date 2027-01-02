@@ -50,6 +50,9 @@ pub enum Error {
   /// Data that decodes, but says something that cannot be.
   #[error("{0}")]
   Unexpected(String),
+  /// Whoever asked has gone by now.
+  #[error("took too long")]
+  TooLate,
   /// An answer would lack the calls that were deleted.
   #[error("calls up to ledger {0} are not stored any more")]
   Forgotten(u32),

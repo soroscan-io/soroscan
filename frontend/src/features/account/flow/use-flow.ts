@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import {
   keyOf,
-  partiesAt,
   useBranches,
   type Branch,
   type BranchView,
@@ -11,8 +10,15 @@ import {
 import { useFollowing } from "@/features/account/flow/use-following";
 import { readTrail, writeTrail, type TrailState } from "@/lib/flow/link";
 import { lookAlikesIn } from "@/lib/flow/look-alikes";
-import { totalOf, type Party, type Side } from "@/lib/flow/parties";
-import { isBusy, paymentsQuery, rangeOf } from "@/lib/flow/queries";
+import type { Party, Side } from "@/lib/flow/parties";
+import {
+  flowedAt,
+  isBusy,
+  pastOf,
+  readingQuery,
+  stepWanted,
+} from "@/lib/flow/reading";
+import type { Past } from "@/lib/flow/table";
 import { dropSteps, openStep, START, type Step } from "@/lib/flow/trail";
 import { labelsQuery, NO_LABELS } from "@/lib/labels";
 import { ACTIVE_NETWORK } from "@/lib/network";
@@ -33,7 +39,7 @@ export function useFlow(address: string) {
   const parties = branches.flatMap((branch) => branch.parties);
   const own = branches
     .filter((branch) => branch.parent === START)
-    .map((branch) => ({ address, total: totalOf(branch.parties) }));
+    .map(({ total }) => ({ address, total }));
 
   function change(next: Partial<TrailState>) {
     setParams(writeTrail(params, { ...trail, ...next }), {
@@ -47,10 +53,10 @@ export function useFlow(address: string) {
   }
 
   function startQuery(until: string | undefined) {
-    return paymentsQuery(ACTIVE_NETWORK, {
+    return readingQuery(ACTIVE_NETWORK, {
       address,
-      order: "desc",
-      cursor: until,
+      asset: origin.asset,
+      past: { before: until },
       pages: trail.pages,
     });
   }
@@ -74,21 +80,21 @@ export function useFlow(address: string) {
 
   async function reach(side: Side, trailSteps: Step[], index: number) {
     const step = index === START ? undefined : trailSteps[index];
-    const payments = await client.fetchQuery(
+    const reading = await client.fetchQuery(
       step === undefined
         ? startQuery(fixedUntil())
-        : paymentsQuery(
+        : readingQuery(
             ACTIVE_NETWORK,
-            rangeOf(step, views[keyOf(step)]?.pages ?? 1),
+            stepWanted(step, views[keyOf(step)]?.pages ?? 1),
           ),
     );
     const { names } = await client
       .fetchQuery(labelsQuery(ACTIVE_NETWORK))
       .catch(() => NO_LABELS);
     return {
-      parties: partiesAt(payments, side, step ?? origin),
+      parties: flowedAt(reading, side, step ?? origin)?.parties ?? [],
       names,
-      isBusy: isBusy(payments),
+      isBusy: isBusy(reading, side),
     };
   }
 
@@ -99,9 +105,11 @@ export function useFlow(address: string) {
     following,
     labels,
     lookAlikes: lookAlikesIn([...own, ...parties]),
+    origin,
     pages: trail.pages,
     start,
     steps,
+    until: trail.until,
     chooseAsset(asset: string) {
       stop();
       change({ asset, until: undefined, steps: [] });
@@ -130,6 +138,10 @@ export function useFlow(address: string) {
     },
     showParties(branch: Branch, shown: number) {
       changeView(branch, { shown });
+    },
+    /** which payments a branch is made of */
+    pastOf({ parent }: Branch): Past {
+      return parent === START ? { before: trail.until } : pastOf(steps[parent]);
     },
     /** opens a party of a branch as the next hop, or closes it again */
     toggle(branch: Branch, party: Party, step: number | undefined) {

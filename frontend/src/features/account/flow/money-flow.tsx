@@ -8,9 +8,13 @@ import { UntrustedText } from "@/components/untrusted-text";
 import { FlowView } from "@/features/account/flow/flow-view";
 import { useFlow, type Flow } from "@/features/account/flow/use-flow";
 import { LookAlikeWarning } from "@/features/account/flow/warning";
+import { WholeTrail } from "@/features/account/flow/whole-trail";
 import { HORIZON_SPAN, IS_INDEXED } from "@/features/account/use-history-page";
 import { TabLink } from "@/features/entity-shell";
 import { MAX_PAGES } from "@/lib/flow/link";
+import type { Payments } from "@/lib/flow/queries";
+import { isFromTable, type Reading } from "@/lib/flow/reading";
+import type { TableFlow } from "@/lib/flow/table";
 import { codeOf, count, formatMinute } from "@/lib/flow/text";
 import { issuerOf } from "@/lib/flow/transfers";
 import { truncateMiddle } from "@/lib/format";
@@ -94,22 +98,32 @@ function CopyLinkButton() {
   );
 }
 
-/** How far the account's own payments were read, and how to read further. */
+function pagesText({ count: read, hasMore, last }: Payments): string {
+  const back = formatMinute(last!.at);
+  return hasMore
+    ? `Based on the last ${count(read, "payment")}, back to ${back}.`
+    : `Based on ${count(read, "payment")} in ${HORIZON_SPAN}, back to ${back}.`;
+}
+
+function tableText({ count: read, hasMore, last, since, until }: TableFlow) {
+  const moves = count(read, "payment or trade", "payments and trades");
+  const start = formatMinute(hasMore || since === undefined ? last!.at : since);
+  return hasMore
+    ? `Based on the last ${moves}, back to ${start}.`
+    : `Based on all ${moves} from ${start} to ${formatMinute(until)}.`;
+}
+
+/** What the map is made of, and how to read further where that is not all. */
 function ReadingLine({ flow }: { flow: Flow }) {
-  const { data: payments, isPlaceholderData } = flow.start;
-  if (payments?.last === undefined) {
+  const { data: reading, isPlaceholderData } = flow.start;
+  if (reading?.last === undefined) {
     return null;
   }
-  const read = count(payments.count, "payment");
-  const back = formatMinute(payments.last.at);
-  const canReadMore = payments.hasMore && flow.pages < MAX_PAGES;
+  const canReadMore =
+    !isFromTable(reading) && reading.hasMore && flow.pages < MAX_PAGES;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-      <p>
-        {payments.hasMore
-          ? `Based on the last ${read}, back to ${back}.`
-          : `Based on ${read} in ${HORIZON_SPAN}, back to ${back}.`}
-      </p>
+      <p>{isFromTable(reading) ? tableText(reading) : pagesText(reading)}</p>
       {canReadMore ? (
         <Button
           variant="outline"
@@ -141,13 +155,18 @@ function Intro() {
 }
 
 /** What a trail cannot say, and where the names in it come from. */
-function Limits() {
+function Limits({ isAll, hasSteps }: { isAll: boolean; hasSteps: boolean }) {
   const hasNames = NETWORKS[ACTIVE_NETWORK].labelUrls.length > 0;
   return (
     <p className="max-w-[80ch] text-muted-foreground">
       A trail shows where the money could have gone, not proof: an account can
-      mix it with money it already had. Trades on the order book, claimable
-      balances, and pool deposits are not payments, so they do not appear.
+      mix it with money it already had.{" "}
+      {hasSteps
+        ? "After the first step, the cards add up everything that an account sent or got, other money too. "
+        : null}
+      {isAll
+        ? "A claimable balance counts from the moment somebody claims it."
+        : "Trades on the order book, claimable balances, and pool deposits are not payments, so the cards leave them out."}
       {hasNames ? (
         <>
           {" "}
@@ -177,6 +196,18 @@ function ChipsSkeleton() {
   );
 }
 
+function nothingText(reading: Reading): string {
+  if (!isFromTable(reading)) {
+    return `There is no money to follow: this account has no payments in ${HORIZON_SPAN}.`;
+  }
+  const { count: moves, since, until } = reading;
+  if (moves > 0) {
+    return "There is no money to follow: this account only moved tokens that contracts made themselves.";
+  }
+  const span = since === undefined ? "" : ` from ${formatMinute(since)}`;
+  return `There is no money to follow: this account has no payments or trades${span} up to ${formatMinute(until)}.`;
+}
+
 /**
  * Where the money of an account came from and where it went, one hop after
  * another. It reads public payment records only, so it shows what could have
@@ -193,12 +224,12 @@ export function MoneyFlow({ address }: { address: string }) {
   if (flow.start.data !== undefined && flow.assets.length === 0) {
     return (
       <p className="text-muted-foreground">
-        There is no money to follow: this account has no payments in{" "}
-        {HORIZON_SPAN}.{" "}
+        {nothingText(flow.start.data)}{" "}
         {IS_INDEXED ? <TabLink tab="history">Full history</TabLink> : null}
       </p>
     );
   }
+  const isAll = flow.start.data !== undefined && isFromTable(flow.start.data);
   return (
     <div className="flex flex-col gap-5">
       <Intro />
@@ -213,7 +244,8 @@ export function MoneyFlow({ address }: { address: string }) {
       )}
       <ReadingLine flow={flow} />
       <FlowView flow={flow} isWide={isWide} />
-      <Limits />
+      {isAll ? <WholeTrail flow={flow} /> : null}
+      <Limits isAll={isAll} hasSteps={flow.steps.length > 0} />
     </div>
   );
 }

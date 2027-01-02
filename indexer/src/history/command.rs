@@ -167,7 +167,7 @@ fn chunks(list: &str) -> Result<Vec<Span>> {
   Ok(spans)
 }
 
-fn room(options: &mut Options<'_>) -> Result<Room> {
+pub(crate) fn room(options: &mut Options<'_>) -> Result<Room> {
   let folder = options.path("dir");
   Ok(Room {
     folder: folder.ok_or_else(|| Error::Usage("--dir is missing".to_owned()))?,
@@ -175,7 +175,7 @@ fn room(options: &mut Options<'_>) -> Result<Room> {
   })
 }
 
-fn reader(options: &mut Options<'_>) -> Result<Reader> {
+pub(crate) fn reader(options: &mut Options<'_>) -> Result<Reader> {
   let requests = options.count("requests")?.unwrap_or(DEFAULT_REQUESTS);
   if requests > MAX_REQUESTS {
     let reason = format!("--requests must be at most {MAX_REQUESTS}");
@@ -231,13 +231,13 @@ async fn dump(reader: &Reader, first: u32, last: u32, out: &Path) -> Result<()> 
 
 /// Options of a command as they were given, taken out one by one so that an
 /// unknown one is left over.
-struct Options<'a> {
+pub(crate) struct Options<'a> {
   given: Vec<(&'a str, Option<&'a str>)>,
 }
 
 impl<'a> Options<'a> {
   // accepts "--name value" and "--name=value"
-  fn read(words: &[&'a str]) -> Result<Self> {
+  pub(crate) fn read(words: &[&'a str]) -> Result<Self> {
     let mut words = words.iter().flat_map(|word| {
       let parts = if word.starts_with("--") { 2 } else { 1 };
       word.splitn(parts, '=')
@@ -268,7 +268,7 @@ impl<'a> Options<'a> {
     self.take(name).and_then(|(_, value)| value)
   }
 
-  fn path(&mut self, name: &str) -> Option<PathBuf> {
+  pub(crate) fn path(&mut self, name: &str) -> Option<PathBuf> {
     self.text(name).map(PathBuf::from)
   }
 
@@ -276,7 +276,7 @@ impl<'a> Options<'a> {
     self.take(name).is_some()
   }
 
-  fn number(&mut self, name: &str) -> Result<Option<u32>> {
+  pub(crate) fn number(&mut self, name: &str) -> Result<Option<u32>> {
     let value = self.text(name).map(str::parse).transpose();
     value.map_err(|_| Error::Usage(format!("--{name} needs a number")))
   }
@@ -289,7 +289,7 @@ impl<'a> Options<'a> {
     Ok(number.and_then(|number| usize::try_from(number).ok()))
   }
 
-  fn finish(self) -> Result<()> {
+  pub(crate) fn finish(self) -> Result<()> {
     match self.given.first() {
       Some((name, _)) => Err(Error::Usage(format!(
         "unknown option --{name}\nusage:\n{USAGE}"
