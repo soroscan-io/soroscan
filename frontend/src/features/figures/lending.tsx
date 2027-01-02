@@ -14,6 +14,7 @@ import { Dollars, NotCounted } from "@/features/figures/dollars";
 import { KeptAmount, TokenName } from "@/features/figures/kept-amount";
 import { useOrder } from "@/features/figures/use-order";
 import type { Tokens } from "@/features/figures/use-tokens";
+import { PausedMark } from "@/features/state/paused-mark";
 import { shareText } from "@/lib/figures";
 import type { Figures, Lending, Reserve } from "@/lib/indexer/figures";
 import type { Value } from "@/lib/indexer/value";
@@ -234,7 +235,10 @@ export function LendingTable({
                       isOnlyOne ? "hidden stacked:table-row" : undefined
                     }
                   >
-                    <ContractName value={contract} />
+                    <span className="flex items-center gap-x-1.5">
+                      <ContractName value={contract} />
+                      <PausedMark contract={contract} />
+                    </span>
                     <NotCounted {...countedOf(contract)} />
                   </GroupRow>,
                 ]

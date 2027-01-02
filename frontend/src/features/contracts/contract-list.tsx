@@ -13,6 +13,7 @@ import { ShowRest } from "@/components/show-more";
 import { Sparkline } from "@/components/sparkline";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ValueBar } from "@/features/entity-shell";
+import { PausedMark } from "@/features/state/paused-mark";
 import { Brief } from "@/lib/brief";
 import { pulseOf } from "@/lib/curve";
 import type { ContractUse } from "@/lib/indexer/client";
@@ -104,10 +105,15 @@ function ContractRow<Entry extends ContractUse>({
           // a warning has to know how little room there is. The height is set,
           // because two fonts beside each other can make a line taller
           <div className={hasWholeNames ? WHOLE_NAME : "@container h-[1lh]"}>
-            <Address
-              value={row.contract}
-              byName={hasWholeNames ? "whole" : true}
-            />
+            {hasWholeNames ? (
+              // the sign comes later than the name, and would widen the column
+              <span className="flex items-center gap-x-1.5 pe-5 has-[button]:pe-0">
+                <Address value={row.contract} byName="whole" />
+                <PausedMark contract={row.contract} />
+              </span>
+            ) : (
+              <Address value={row.contract} byName />
+            )}
           </div>
         )}
         {hasNumbers ? (

@@ -1,3 +1,9 @@
+import {
+  Account,
+  Contract,
+  StrKey,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk/base";
 import { fetchJsonWithFailover, UpstreamError } from "@/lib/failover";
 import { NETWORKS, type NetworkId } from "@/lib/network";
 
@@ -217,4 +223,32 @@ export async function fetchLedgerEntries(
     };
   });
   return { entries, latestLedger: result.latestLedger };
+}
+
+/**
+ * What a contract answers to a question without arguments, as base64. Nothing
+ * is sent to the network, so this needs no account that exists. Undefined when
+ * the contract gives no answer.
+ */
+export async function askContract(
+  network: NetworkId,
+  contractId: string,
+  question: string,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const nobody = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
+  const transaction = new TransactionBuilder(new Account(nobody, "0"), {
+    fee: "100",
+    networkPassphrase: NETWORKS[network].passphrase,
+  })
+    .addOperation(new Contract(contractId).call(question))
+    .setTimeout(0)
+    .build()
+    .toEnvelope()
+    .toXdr("base64");
+  const { error, results } = await rpcCall<{
+    error?: string;
+    results?: { xdr?: string }[];
+  }>(network, "simulateTransaction", { transaction }, signal);
+  return error === undefined ? results?.[0]?.xdr : undefined;
 }

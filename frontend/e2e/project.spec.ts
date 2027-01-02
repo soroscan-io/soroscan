@@ -8,6 +8,7 @@ import {
   countsOf,
   HORIZON_PROVIDERS,
   INDEXER,
+  keepInLedger,
   LABELS,
   labelWith,
   places,
@@ -151,6 +152,7 @@ test.beforeEach(async ({ page }) => {
   await blockLiveHosts(page);
   await page.clock.install({ time: new Date("2026-12-26T19:20:00Z") });
   await labelWith(page, LIST);
+  await keepInLedger(page, []);
   await page.route(INDEXER, (route) => {
     const { pathname } = new URL(route.request().url());
     return pathname === `/assets/SWAP/${ISSUER}/meta`
@@ -219,7 +221,7 @@ test("says who a project is, and shows everything that is its own", async ({
   }
   await expect(rows(page, "Tokens")).toHaveText([
     /^SWAPSwap Token12,345.*1 billion$/,
-    /^vSWAP-1.*250\.5$/,
+    /^vSWAP1.*250\.5$/,
   ]);
   // the issuer stands with its tokens already
   await expect(rows(page, "Accounts")).toHaveText([
@@ -638,8 +640,8 @@ test("the rest of the contracts comes at once, and that of the tokens in tens", 
   await page.goto("/project/big-bank");
   const more = panel(page, "Tokens").getByRole("button", { name: "Show" });
   for (const [shown, text] of [
-    [10, "Show 10 more of 23"],
-    [20, "Show 3 more"],
+    [5, "Show 10 more of 23"],
+    [15, "Show 8 more"],
     [23, "Show fewer"],
   ] as const) {
     await expect(rows(page, "Tokens")).toHaveCount(shown);
@@ -647,14 +649,14 @@ test("the rest of the contracts comes at once, and that of the tokens in tens", 
     await expect.poll(() => new Set(asked).size).toBe(shown);
     await more.click();
   }
-  await expect(rows(page, "Tokens")).toHaveCount(10);
+  await expect(rows(page, "Tokens")).toHaveCount(5);
 
   // whoever looks at one of them finds the list as it was
   await more.click();
-  await rows(page, "Tokens").nth(15).getByRole("link").click();
-  await expect(page).toHaveURL(`/asset/FUNDP-${BANK}`);
+  await rows(page, "Tokens").nth(12).getByRole("link").click();
+  await expect(page).toHaveURL(`/asset/FUNDM-${BANK}`);
   await page.goBack();
-  await expect(rows(page, "Tokens")).toHaveCount(20);
+  await expect(rows(page, "Tokens")).toHaveCount(15);
 });
 
 test("a project has only the parts it has something for", async ({ page }) => {
@@ -666,7 +668,7 @@ test("a project has only the parts it has something for", async ({ page }) => {
 
   await page.goto("/project/big-bank");
   // nobody holds these, which is a number as well
-  await expect(rows(page, "Tokens").first()).toHaveText(/^FUNDA-0.*0$/);
+  await expect(rows(page, "Tokens").first()).toHaveText(/^FUNDA0.*0$/);
   await expect(page.getByRole("heading")).toHaveText(["Big Bank", "Tokens"]);
   await expect(page.getByRole("term")).toHaveCount(0);
   await expect(page.getByText("Could not load")).toHaveCount(0);
@@ -793,12 +795,12 @@ test("holders that could not be read are no zero, and are asked for again", asyn
   ).toBeVisible();
   await expect(rows(page, "Tokens")).toHaveText([
     /^SWAPSwap Token12,345.*1 billion$/,
-    /^vSWAP---$/,
+    /^vSWAP--$/,
   ]);
   isBroken = false;
   await page.getByRole("button", { name: "Try again now" }).click();
   await page.clock.runFor(5000);
-  await expect(rows(page, "Tokens").nth(1)).toHaveText(/^vSWAP-1.*250\.5$/);
+  await expect(rows(page, "Tokens").nth(1)).toHaveText(/^vSWAP1.*250\.5$/);
   await expect(page.getByText("Could not load")).toHaveCount(0);
 });
 

@@ -6,6 +6,7 @@ import { Dollars, NotCounted } from "@/features/figures/dollars";
 import { KeptAmount, TokenName } from "@/features/figures/kept-amount";
 import { useOrder } from "@/features/figures/use-order";
 import type { Tokens } from "@/features/figures/use-tokens";
+import { PausedMark } from "@/features/state/paused-mark";
 import { isEmpty } from "@/lib/figures";
 import type { Figures, Pool } from "@/lib/indexer/figures";
 import type { Value } from "@/lib/indexer/value";
@@ -88,7 +89,10 @@ export function PoolTable({
           return (
             <DataRow key={pool.contract} ref={list.refOf(index)}>
               <DataCell className="w-full max-w-0 stacked:max-w-none stacked:grow stacked:basis-[55%]">
-                <ContractName value={pool.contract} />
+                <span className="flex items-center gap-x-1.5">
+                  <ContractName value={pool.contract} />
+                  <PausedMark contract={pool.contract} />
+                </span>
               </DataCell>
               <DataCell
                 numeric
